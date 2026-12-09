@@ -122,6 +122,9 @@ def create_engines(settings: Settings) -> dict[EngineName, SegmentationEngine]  
 #     torch threads fixed per process; weights from cellpose's model dir (respect CELLPOSE_LOCAL_MODELS_PATH);
 #     missing weights while offline or unreachable → MODEL_UNAVAILABLE; CUDA failure → CPU retry recorded
 #     in effective_params["device_fallback"].
+#     CellposeEngine(settings, *, model_dir=None, weights_url=WEIGHTS_URL); ensure_weights(cancel, progress)
+#     downloads the pinned files (size + SHA-256 checked, TLS verified) from https://www.cellpose.org/models,
+#     the one fixed download host outside the image allow-list; it also prefetches weights for images.
 
 # measure.py
 def measure(labels: np.ndarray, intensity: np.ndarray, pixel_size: PixelSize | None) -> pd.DataFrame
@@ -131,9 +134,14 @@ def measure(labels: np.ndarray, intensity: np.ndarray, pixel_size: PixelSize | N
     # empty labels → zero-row frame with the same columns and dtypes
 def write_csv(df: pd.DataFrame, path: Path) -> None     # UTF-8, comma, header, dot decimal, NaN → empty
 def read_csv(path: Path) -> pd.DataFrame
+def empty_table() -> pd.DataFrame                # zero rows, MEASUREMENT_COLUMNS, COLUMN_DTYPES
+COLUMN_DTYPES: dict[str, str]                    # int64 for label/bbox/touches_border/area_px, else float64
+UNIT_COLUMNS: tuple[str, ...]                    # the *_um and *_um2 columns
 
 # qc.py
-def qc_findings(labels: np.ndarray, table: pd.DataFrame, *, downsample: float) -> list[QcFinding]
+def qc_findings(labels: np.ndarray, table: pd.DataFrame, *, downsample: float,
+                intensity: np.ndarray | None = None) -> list[QcFinding]
+    # intensity (the raw analysis plane) enables low_contrast; without it that rule is skipped.
     # flags: tiny (area < 0.25 × median), border (touches_border), low_contrast (mean intensity
     # below the 5th percentile of object means and < 1.2 × local background), over_split_candidate
     # (adjacent labels whose union is convex: solidity of union ≥ 0.9 and each part < 0.7 × median area),
@@ -145,6 +153,8 @@ def write_labels(path: Path, labels: np.ndarray, pixel_size: PixelSize | None) -
     # OME-TIFF, uint16 when max ≤ 65535 else uint32, axes YX, PhysicalSizeX/Y in µm, zlib compression
 def read_labels(path: Path) -> tuple[np.ndarray, PixelSize | None]
 def labels_sha256(labels: np.ndarray) -> str    # hash of C-order little-endian bytes + dtype + shape header
+def storage_dtype(labels: np.ndarray) -> np.dtype          # uint16 when max ≤ 65535 else uint32
+def to_storage_dtype(labels: np.ndarray) -> np.ndarray     # labels cast to storage_dtype
 
 # fixtures.py
 def synthetic_nuclei(seed: int = 7, size: int = 256) -> tuple[np.ndarray, np.ndarray]   # F2: uint16 image, uint16 labels
@@ -157,7 +167,14 @@ Run store layout: `<runs_dir>/<run_id>/{manifest.json, labels.ome.tif,
 measurements.csv, overlay.png, run.log.jsonl}`. A run is written under
 `<runs_dir>/.partial/<run_id>/` and committed by one directory rename; startup
 sweeps `.partial`. Failed runs are committed with `status: failed`, the error
-and `run.log.jsonl` only. Cancelled jobs commit nothing. Job records persist in
+and `run.log.jsonl` only. A failure in `fetch` fails the job without writing
+a run (a manifest pins input hashes it could not compute). Cancelled jobs
+commit nothing. Liveness: each store instance holds an OS lock on
+`<runs_dir>/.owners/<instance>.lock` for its lifetime and writes
+`<runs_dir>/.partial/<run_id>.owner` beside every partial run; job records
+carry an `owner` field. The startup sweep removes only partial runs, and job
+recovery cancels only unfinished records, whose owner lock can be acquired
+(the writer is gone), so a CLI run and a server share one run store safely. Job records persist in
 `<runs_dir>/.jobs/<job_id>.json`. Run IDs: `run_<YYYYMMDDTHHMMSSZ>_<8 hex>`
 (UTC); job IDs: `job_<12 hex>`. A finished run is never modified.
 
@@ -316,7 +333,7 @@ latency; sessions through `mcp_client_seen`/`mcp_client_gone`. Byte budgets:
 `bia mcp [--transport stdio|http] [--server-url URL]` ·
 `bia overview` · `bia find [QUERY] [--folder F]` · `bia inspect REF` ·
 `bia segment REF [--channel N] [--z N|mid|max] [--t N] [--level N] [--engine cellpose|baseline]
-[--diameter PX] [--flow-threshold F] [--cellprob-threshold F] [--min-size PX] [--parent-run ID] [--wait/--no-wait]` ·
+[--diameter PX] [--flow-threshold F] [--cellprob-threshold F] [--min-size PX] [--parent-run ID]` (always waits: the embedded App's worker ends with the command) ·
 `bia runs [--limit N]` · `bia show RUN_ID [--filter EXPR] [--sort COL] [--desc] [--limit N]` ·
 `bia reproduce RUN_ID` (waits, prints `ReproduceReport`, exit 0 only when identical) ·
 `bia jobs` · `bia demo-data` · `bia export-schemas [--out DIR]`.

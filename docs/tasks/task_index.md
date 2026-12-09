@@ -5,7 +5,7 @@ Generated from single task cards; update after physical moves.
 | ID | Task | Status | File |
 |---|---|---|---|
 | task_0001 | Prepare requirements and the first slice | done | `docs/tasks/done/task_0001_specification.md` |
-| task_0002 | Images workspace and navigation shell: segment and measure an IDR plane through Studio, CLI, MCP and Docker | active | `docs/tasks/active/task_0002_first_slice.md` |
+| task_0002 | Images workspace and navigation shell: segment and measure an IDR plane through Studio, CLI, MCP and Docker | blocked | `docs/tasks/active/task_0002_first_slice.md` |
 | task_0003 | Continuous integration with in-container smoke tests | planned | `docs/tasks/planned/task_0003_ci.md` |
 | task_0004 | Run a pinned bioimage.io model as a second engine | planned | `docs/tasks/planned/task_0004_bioimageio_engine.md` |
 | task_0005 | Runs & Provenance and Evaluation tab with MLflow tracking | planned | `docs/tasks/planned/task_0005_evaluation_mlflow.md` |

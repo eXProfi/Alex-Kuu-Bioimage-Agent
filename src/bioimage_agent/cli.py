@@ -1,0 +1,704 @@
+"""``bia`` command line (connection packet §6).
+
+Every command except ``serve``, ``mcp`` and ``export-schemas`` embeds its own
+``App`` for the duration of the call (commands that run jobs start the compute
+worker); a running server picks the new runs up by watching the run store.
+
+Output: human-readable text by default; ``--json`` prints the domain model
+(ASCII-escaped JSON on stdout). Failures print the ``ErrorPayload`` (JSON on
+stdout with ``--json``, text on stderr otherwise) and exit with ``EXIT_CODE``:
+0 ok, 2 usage, 3 input, 4 engine/internal, 5 busy or cancelled. ``reproduce``
+exits 1 when the new labels differ from the original. Logs are JSON lines on
+stderr.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import secrets
+import signal
+import sys
+import threading
+import time
+import webbrowser
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from enum import StrEnum
+from pathlib import Path
+from typing import TYPE_CHECKING, Annotated, Any
+from urllib.parse import quote
+
+import typer
+from pydantic import BaseModel, SecretStr, ValidationError
+from typer.exceptions import TyperException
+
+from bioimage_agent import __version__
+from bioimage_agent.domain.errors import EXIT_CODE, BiaError, ErrorCode, ErrorPayload
+from bioimage_agent.domain.types import (
+    ImageMetadata,
+    ImagePage,
+    JobInfo,
+    MeasurementsPage,
+    Overview,
+    ReproduceReport,
+    RunManifest,
+    RunPage,
+    SegmentRequest,
+)
+from bioimage_agent.logging_setup import configure_logging
+from bioimage_agent.settings import Settings
+
+if TYPE_CHECKING:
+    from bioimage_agent.app import App
+
+__all__ = ["EXIT_NOT_IDENTICAL", "cli", "launch_url", "main", "parse_z", "run_server"]
+
+EXIT_NOT_IDENTICAL = 1
+TERMINAL_STATES = frozenset({"succeeded", "failed", "cancelled"})
+PROGRESS_WAIT_S = 2.0  # wait slice while printing stage progress
+QUIET_WAIT_S = 30.0
+READY_TIMEOUT_S = 120.0
+SHOW_DEFAULT_COLUMNS = (
+    "label",
+    "area_px",
+    "area_um2",
+    "centroid_x_px",
+    "centroid_y_px",
+    "equivalent_diameter_um",
+    "circularity",
+    "mean_intensity",
+    "touches_border",
+)
+SUMMARY_PREFERENCE = ("area_um2", "area_px", "equivalent_diameter_um", "equivalent_diameter_px", "mean_intensity")
+
+logger = logging.getLogger("bioimage_agent.cli")
+
+cli = typer.Typer(
+    name="bia",
+    help="Bioimage Agent Studio: segment and measure open microscopy images.",
+    no_args_is_help=True,
+    add_completion=False,
+    pretty_exceptions_enable=False,
+    context_settings={"help_option_names": ["-h", "--help"]},
+)
+
+JsonFlag = Annotated[bool, typer.Option("--json", help="Print the result as JSON (the domain model).")]
+
+
+class Transport(StrEnum):
+    stdio = "stdio"
+    http = "http"
+
+
+class EngineChoice(StrEnum):
+    cellpose = "cellpose"
+    baseline = "baseline"
+
+
+# ====================================================================== plumbing
+
+
+def _build_app(settings: Settings, *, start_worker: bool, watch_store: bool = False) -> App:
+    """Composition root for CLI processes (patched in tests)."""
+    from bioimage_agent.app import build_app
+
+    return build_app(settings, start_worker=start_worker, watch_store=watch_store)
+
+
+def _load_settings(**overrides: Any) -> Settings:
+    try:
+        settings = Settings()
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        name = ".".join(str(p) for p in first.get("loc", ())) or "settings"
+        raise BiaError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"Invalid configuration BIA_{name.upper()}: {first.get('msg', 'invalid value')}",
+            field=f"BIA_{name.upper()}",
+            recovery="Fix or unset the environment variable.",
+        ) from exc
+    updates = {key: value for key, value in overrides.items() if value is not None}
+    return settings.model_copy(update=updates) if updates else settings
+
+
+def _configure_command_logging(settings: Settings) -> None:
+    # One-shot commands stay quiet unless BIA_LOG_LEVEL is set explicitly.
+    explicit = "log_level" in settings.model_fields_set
+    configure_logging(settings.log_level if explicit else "WARNING")
+
+
+def _jsonable(value: Any) -> Any:
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json", by_alias=True)
+    if isinstance(value, list | tuple):
+        return [_jsonable(item) for item in value]
+    return value
+
+
+def _print_json(value: Any) -> None:
+    typer.echo(json.dumps(_jsonable(value), indent=2, ensure_ascii=True))
+
+
+def _err(text: str) -> None:
+    typer.echo(text, err=True)
+
+
+def _fail(payload: ErrorPayload, as_json: bool) -> None:
+    if as_json:
+        _print_json(payload)
+    else:
+        _err(f"error {payload.code.value}: {payload.message}")
+        if payload.field:
+            _err(f"  field: {payload.field}")
+        if payload.recovery:
+            _err(f"  recovery: {payload.recovery}")
+        if payload.retry_after_s is not None:
+            _err(f"  retry after: {payload.retry_after_s:g} s")
+    raise typer.Exit(EXIT_CODE[payload.code])
+
+
+@contextmanager
+def _cli_errors(as_json: bool) -> Iterator[None]:
+    """Map failures to an ``ErrorPayload`` print and the matching exit code."""
+    try:
+        yield
+    except (typer.Exit, typer.Abort, TyperException):
+        # Exit codes and usage errors are already decided (Typer vendors its own Click).
+        raise
+    except BiaError as exc:
+        _fail(exc.payload(), as_json)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        name = ".".join(str(p) for p in first.get("loc", ())) or None
+        message = f"{name}: {first.get('msg')}" if name else str(first.get("msg"))
+        _fail(BiaError(ErrorCode.INVALID_ARGUMENT, message, field=name).payload(), as_json)
+    except Exception as exc:
+        logger.exception("command failed")
+        payload = BiaError(ErrorCode.INTERNAL, f"Unexpected error: {type(exc).__name__}: {exc}").payload()
+        _fail(payload, as_json)
+
+
+@contextmanager
+def _embedded_app(as_json: bool, *, start_worker: bool = False) -> Iterator[App]:
+    with _cli_errors(as_json):
+        settings = _load_settings()
+        _configure_command_logging(settings)
+        bia = _build_app(settings, start_worker=start_worker)
+        try:
+            yield bia
+        finally:
+            bia.close()
+
+
+def _table(headers: Sequence[str], rows: Sequence[Sequence[Any]]) -> str:
+    cells = [[_cell(value) for value in row] for row in rows]
+    widths = [max([len(h), *(len(r[i]) for r in cells)]) for i, h in enumerate(headers)]
+    lines = ["  ".join(h.ljust(w) for h, w in zip(headers, widths, strict=True)).rstrip()]
+    lines += ["  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip() for row in cells]
+    return "\n".join(lines)
+
+
+def _cell(value: Any) -> str:
+    if value is None:
+        return "-"
+    if isinstance(value, float):
+        return f"{value:.4g}"
+    if hasattr(value, "strftime"):
+        return value.strftime("%Y-%m-%d %H:%M:%S")
+    return str(value)
+
+
+def _output(value: Any, as_json: bool, human: Callable[[Any], None]) -> None:
+    if as_json:
+        _print_json(value)
+    else:
+        human(value)
+
+
+def parse_z(value: str) -> int | str | None:
+    """``--z`` value: an index, ``max`` (projection) or ``mid`` (middle plane → ``None``)."""
+    text = value.strip().lower()
+    if text == "mid":
+        return None
+    if text == "max":
+        return "max"
+    if text.isdigit():
+        return int(text)
+    raise typer.BadParameter("expected an integer ≥ 0, 'mid' or 'max'", param_hint="--z")
+
+
+def _job_exit_code(job: JobInfo) -> int:
+    if job.state == "succeeded":
+        return 0
+    if job.state == "cancelled":
+        return EXIT_CODE[ErrorCode.CANCELLED]
+    if job.error is not None:
+        return EXIT_CODE.get(job.error.code, EXIT_CODE[ErrorCode.INTERNAL])
+    return EXIT_CODE[ErrorCode.INTERNAL]
+
+
+def _wait_for(bia: App, job: JobInfo, *, progress: bool) -> JobInfo:
+    """Block until ``job`` is terminal; Ctrl+C requests cancellation and exits with the CANCELLED code."""
+    shown: tuple[str, str | None] | None = None
+    try:
+        while job.state not in TERMINAL_STATES:
+            if progress and (job.state, job.stage) != shown:
+                shown = (job.state, job.stage)
+                position = f" (queue position {job.queue_position})" if job.queue_position else ""
+                _err(f"{job.job_id}: {job.state}{' / ' + job.stage if job.stage else ''}{position}")
+            job = bia.job(job.job_id, "wait", PROGRESS_WAIT_S if progress else QUIET_WAIT_S)
+    except KeyboardInterrupt:
+        bia.job(job.job_id, "cancel")
+        _err(f"{job.job_id}: cancellation requested; it takes effect at the next stage boundary")
+        raise typer.Exit(EXIT_CODE[ErrorCode.CANCELLED]) from None
+    return job
+
+
+def _report_job_failure(job: JobInfo) -> None:
+    if job.state == "cancelled":
+        _err(f"{job.job_id}: cancelled")
+    elif job.error is not None:
+        _err(f"{job.job_id}: failed with {job.error.code.value}: {job.error.message}")
+        if job.error.recovery:
+            _err(f"  recovery: {job.error.recovery}")
+
+
+# ====================================================================== human formatting
+
+
+def _print_overview(ov: Overview) -> None:
+    typer.echo(f"{ov.product} {ov.version}")
+    typer.echo(f"data root: {ov.data_root}")
+    typer.echo(f"queue: {ov.queue.running} running, {ov.queue.queued} queued (capacity {ov.queue.capacity})")
+    typer.echo("engines:")
+    for engine in ov.engines:
+        state = "available" if engine.available else f"unavailable ({engine.reason or 'no reason given'})"
+        typer.echo(f"  {engine.name} {engine.version} [{', '.join(engine.models)}]: {state}")
+    typer.echo("sources: " + "; ".join(ov.sources))
+    if ov.recent_runs:
+        typer.echo("recent runs:")
+        rows = [(r.run_id, r.status, r.image_name, r.engine, r.object_count, r.client) for r in ov.recent_runs]
+        typer.echo(_table(("run", "status", "image", "engine", "objects", "client"), rows))
+    typer.echo(f"next: {ov.next}")
+
+
+def _print_images(page: ImagePage) -> None:
+    rows = [(i.ref, i.name, i.format, i.size_bytes, i.modified) for i in page.items]
+    typer.echo(_table(("ref", "name", "format", "bytes", "modified"), rows))
+    if page.total is not None:
+        typer.echo(f"{len(page.items)} of {page.total}")
+    if page.next_cursor:
+        typer.echo(f"next page: --cursor {page.next_cursor}")
+
+
+def _print_metadata(md: ImageMetadata) -> None:
+    typer.echo(f"{md.name}  ({md.ref})")
+    typer.echo(f"source: {md.source}  format: {md.format}  axes on disk: {md.original_axes}  dtype: {md.dtype}")
+    typer.echo(f"size: t={md.size_t} c={md.size_c} z={md.size_z} y={md.size_y} x={md.size_x}")
+    if md.pixel_size is not None:
+        z = f" × {md.pixel_size.z:g}" if md.pixel_size.z is not None else ""
+        typer.echo(f"pixel size: {md.pixel_size.x:g} × {md.pixel_size.y:g}{z} µm")
+    else:
+        typer.echo("pixel size: unknown (µm columns will be empty)")
+    rows = [(lv.level, lv.size_x, lv.size_y, lv.size_z, lv.downsample) for lv in md.levels]
+    typer.echo(_table(("level", "x", "y", "z", "downsample"), rows))
+    rows = [(ch.index, ch.name, ch.color, ch.window) for ch in md.channels]
+    typer.echo(_table(("channel", "name", "color", "window"), rows))
+    for label, value in (("url", md.url), ("study", md.study), ("organism", md.organism), ("licence", md.licence)):
+        if value:
+            typer.echo(f"{label}: {value}")
+
+
+def _print_job(job: JobInfo) -> None:
+    stage = f" / {job.stage} {job.progress:.0%}" if job.state == "running" and job.stage else ""
+    typer.echo(f"job {job.job_id}: {job.state}{stage}")
+    typer.echo(f"run: {job.run_id}  ref: {job.ref}  engine: {job.engine}  client: {job.client or '-'}")
+    if job.object_count is not None:
+        typer.echo(f"objects: {job.object_count}")
+    if job.queue_position:
+        typer.echo(f"queue position: {job.queue_position}")
+
+
+def _print_summary(page: MeasurementsPage) -> None:
+    units = "µm and px" if page.units_available else "px only (no pixel size)"
+    typer.echo(f"measurements: {page.total} objects, units {units}")
+    by_column = {s.column: s for s in page.summary}
+    shown = [c for c in SUMMARY_PREFERENCE if c in by_column][:3] or list(by_column)[:3]
+    for column in shown:
+        s = by_column[column]
+        typer.echo(
+            f"  {column}: median {_cell(s.median)}  mean {_cell(s.mean)}  min {_cell(s.min)}  max {_cell(s.max)}"
+        )
+
+
+def _print_jobs(jobs: list[JobInfo]) -> None:
+    if not jobs:
+        typer.echo("no jobs")
+        return
+    rows = [(j.job_id, j.state, j.stage, f"{j.progress:.0%}", j.ref, j.engine, j.run_id, j.client) for j in jobs]
+    typer.echo(_table(("job", "state", "stage", "progress", "ref", "engine", "run", "client"), rows))
+
+
+def _print_runs(page: RunPage) -> None:
+    rows = [
+        (r.run_id, r.status, r.image_name, r.z_resolved, r.engine, r.object_count, f"{r.duration_s:.1f}", r.client)
+        for r in page.items
+    ]
+    typer.echo(_table(("run", "status", "image", "z", "engine", "objects", "seconds", "client"), rows))
+    typer.echo(f"{len(page.items)} of {page.total}")
+    if page.next_cursor:
+        typer.echo(f"next page: --cursor {page.next_cursor}")
+
+
+def _print_measurements(page: MeasurementsPage, manifest: RunManifest | None = None) -> None:
+    if manifest is not None:
+        typer.echo(f"run {manifest.run_id}: {manifest.status}, {manifest.input.name} ({manifest.input.ref})")
+        engine = manifest.engine.model_id if manifest.engine else manifest.params.model
+        typer.echo(f"engine: {manifest.params.engine} / {engine}  objects: {manifest.object_count}")
+        if manifest.error is not None:
+            typer.echo(f"error: {manifest.error.code.value}: {manifest.error.message}")
+    matched = f", {page.matched} match '{page.filter}'" if page.filter else ""
+    typer.echo(f"{page.total} objects{matched}")
+    if page.rows:
+        typer.echo(_table(page.columns, page.rows))
+    if page.next_cursor:
+        typer.echo(f"next page: --cursor {page.next_cursor}")
+
+
+def _print_report(report: ReproduceReport) -> None:
+    verdict = "identical" if report.identical else "DIFFERENT"
+    typer.echo(f"reproduce {report.original_run} -> {report.new_run}: labels {verdict}")
+    typer.echo(f"  original sha256: {report.original_labels_sha256}")
+    typer.echo(f"  new sha256:      {report.new_labels_sha256}")
+
+
+# ====================================================================== commands
+
+
+@cli.command()
+def serve(
+    host: Annotated[str | None, typer.Option(help="Bind address (default BIA_HOST, 127.0.0.1).")] = None,
+    port: Annotated[int | None, typer.Option(min=1, max=65535, help="Port (default BIA_PORT, 8765).")] = None,
+    open_browser: Annotated[
+        bool, typer.Option("--open-browser/--no-browser", help="Open the Studio once the server is ready.")
+    ] = True,
+) -> None:
+    """Serve the Studio, REST API and MCP endpoint (/mcp) in one process."""
+    with _cli_errors(False):
+        settings = _load_settings(host=host, port=port)
+        configure_logging(settings.log_level)
+        if settings.token is None and settings.requires_token:
+            settings = settings.model_copy(update={"token": SecretStr(secrets.token_urlsafe(32))})
+        code = run_server(settings, open_browser=open_browser)
+    raise typer.Exit(code)
+
+
+@cli.command("mcp")
+def mcp_command(
+    transport: Annotated[Transport, typer.Option(help="MCP transport; HTTP is served by `bia serve` at /mcp.")] = (
+        Transport.stdio
+    ),
+    server_url: Annotated[
+        str | None, typer.Option(help="Running server to bridge to (default http://127.0.0.1:<BIA_PORT>).")
+    ] = None,
+) -> None:
+    """Product MCP over stdio: bridges to a running server, otherwise embeds an App."""
+    if transport is Transport.http:
+        raise typer.BadParameter(
+            "MCP over HTTP is served by `bia serve` at /mcp; this command supports stdio only.",
+            param_hint="--transport",
+        )
+    with _cli_errors(False):
+        settings = _load_settings()
+        configure_logging(settings.log_level)
+        from bioimage_agent.mcp_server import run_stdio
+
+        code = run_stdio(settings, server_url)
+    raise typer.Exit(code)
+
+
+@cli.command()
+def overview(json_out: JsonFlag = False) -> None:
+    """Scope, engines, queue and recent runs."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.overview(), json_out, _print_overview)
+
+
+@cli.command()
+def find(
+    query: Annotated[str | None, typer.Argument(help="Text to match in image names.")] = None,
+    folder: Annotated[str | None, typer.Option(help="Folder under the data root.")] = None,
+    limit: Annotated[int, typer.Option(min=1, max=200)] = 25,
+    cursor: Annotated[str | None, typer.Option(help="Cursor from the previous page.")] = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """List images under the data root."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.find_images(query=query, folder=folder, limit=limit, cursor=cursor), json_out, _print_images)
+
+
+@cli.command()
+def inspect(
+    ref: Annotated[str, typer.Argument(help="idr:<id>, zarr:https://<host>/<path> or file:<path>.")],
+    json_out: JsonFlag = False,
+) -> None:
+    """Axes, sizes, pyramid levels, channels and pixel size of an image."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.inspect_image(ref), json_out, _print_metadata)
+
+
+@cli.command()
+def segment(
+    ref: Annotated[str, typer.Argument(help="Image reference.")],
+    channel: Annotated[int, typer.Option(min=0, help="Channel to segment.")] = 0,
+    z: Annotated[str, typer.Option(help="Z index, 'mid' (middle plane) or 'max' (projection).")] = "mid",
+    t: Annotated[int, typer.Option(min=0)] = 0,
+    level: Annotated[int, typer.Option(min=0, help="Pyramid level to analyse.")] = 0,
+    engine: Annotated[EngineChoice | None, typer.Option(help="Segmentation engine (default cellpose).")] = None,
+    diameter: Annotated[float | None, typer.Option(help="Expected object diameter in analysis pixels.")] = None,
+    flow_threshold: Annotated[float | None, typer.Option()] = None,
+    cellprob_threshold: Annotated[float | None, typer.Option()] = None,
+    min_size: Annotated[int | None, typer.Option(help="Remove objects smaller than this many pixels.")] = None,
+    parent_run: Annotated[str | None, typer.Option(help="Record the run as a revision of this run.")] = None,
+    idempotency_key: Annotated[str | None, typer.Option(help="Repeat-safe key for this request.")] = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Segment one plane; waits for the result and prints a measurement summary.
+
+    The command embeds its own App, whose worker stops when the command exits, so it
+    always waits; submit without waiting through a running server (Studio, REST or MCP).
+    """
+    plane_z = parse_z(z)
+    with _embedded_app(json_out, start_worker=True) as bia:
+        params: dict[str, Any] = {
+            "engine": engine.value if engine is not None else None,
+            "diameter_px": diameter,
+            "flow_threshold": flow_threshold,
+            "cellprob_threshold": cellprob_threshold,
+            "min_size_px": min_size,
+        }
+        # One nested validation so errors name the same field paths as REST and MCP (params.diameter_px).
+        request = SegmentRequest.model_validate(
+            {
+                "ref": ref,
+                "plane": {"t": t, "c": channel, "z": plane_z, "level": level},
+                "params": {k: v for k, v in params.items() if v is not None},
+                "parent_run": parent_run,
+                "idempotency_key": idempotency_key,
+            }
+        )
+        job = _wait_for(bia, bia.start_segmentation(request, client="cli"), progress=not json_out)
+        _output(job, json_out, _print_job)
+        if job.state == "succeeded" and not json_out:
+            try:
+                _print_summary(bia.measurements(job.run_id, limit=1))
+            except BiaError as exc:
+                _err(f"measurement summary unavailable: {exc.code.value}: {exc.message}")
+        elif not json_out:
+            _report_job_failure(job)
+    raise typer.Exit(_job_exit_code(job))
+
+
+@cli.command()
+def runs(
+    limit: Annotated[int, typer.Option(min=1, max=500)] = 50,
+    cursor: Annotated[str | None, typer.Option(help="Cursor from the previous page.")] = None,
+    ref: Annotated[str | None, typer.Option(help="Only runs of this image reference.")] = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Stored runs, newest first."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.list_runs(limit=limit, cursor=cursor, ref=ref), json_out, _print_runs)
+
+
+@cli.command()
+def show(
+    run_id: Annotated[str, typer.Argument(help="Run ID.")],
+    filter_expr: Annotated[
+        str | None, typer.Option("--filter", help="e.g. 'area_um2 > 30 and solidity >= 0.9'.")
+    ] = None,
+    sort: Annotated[str | None, typer.Option(help="Column to sort by.")] = None,
+    desc: Annotated[bool, typer.Option("--desc", help="Sort descending.")] = False,
+    columns: Annotated[str | None, typer.Option(help="Comma-separated columns (default: a compact set).")] = None,
+    limit: Annotated[int, typer.Option(min=1, max=5000)] = 50,
+    cursor: Annotated[str | None, typer.Option(help="Cursor from the previous page.")] = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Measurements of a run (filter, sort, page)."""
+    with _embedded_app(json_out) as bia:
+        selected = [c.strip() for c in columns.split(",") if c.strip()] if columns else None
+        manifest = None
+        if not json_out:
+            manifest = bia.get_run(run_id)
+            if selected is None:
+                has_units = manifest.input.pixel_size is not None
+                selected = [c for c in SHOW_DEFAULT_COLUMNS if has_units or not c.endswith(("_um", "_um2"))]
+        page = bia.measurements(
+            run_id, filter=filter_expr, sort=sort, descending=desc, columns=selected, limit=limit, cursor=cursor
+        )
+        _output(page, json_out, lambda p: _print_measurements(p, manifest))
+
+
+@cli.command()
+def reproduce(
+    run_id: Annotated[str, typer.Argument(help="Run to recompute.")],
+    json_out: JsonFlag = False,
+) -> None:
+    """Recompute a run with its recorded inputs; exit 0 only when the labels are identical."""
+    with _embedded_app(json_out, start_worker=True) as bia:
+        job = _wait_for(bia, bia.reproduce(run_id, client="cli"), progress=not json_out)
+        if job.state != "succeeded":
+            if job.error is not None:
+                _fail(job.error, json_out)
+            _report_job_failure(job)
+            raise typer.Exit(_job_exit_code(job))
+        report = bia.reproduce_report(run_id, job.run_id)
+        _output(report, json_out, _print_report)
+    raise typer.Exit(0 if report.identical else EXIT_NOT_IDENTICAL)
+
+
+@cli.command()
+def jobs(json_out: JsonFlag = False) -> None:
+    """Known jobs and their states."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.list_jobs(), json_out, _print_jobs)
+
+
+@cli.command("demo-data")
+def demo_data(json_out: JsonFlag = False) -> None:
+    """Write the synthetic demo image (F2) into the data root and print its references."""
+    with _embedded_app(json_out) as bia:
+        refs = bia.ensure_demo_data()
+        _output(refs, json_out, lambda items: [typer.echo(ref) for ref in items])
+
+
+@cli.command("export-schemas")
+def export_schemas_command(
+    out: Annotated[Path, typer.Option(help="Directory for the schema files.")] = Path("schemas"),
+    check: Annotated[bool, typer.Option("--check", help="Only verify that the files are up to date.")] = False,
+) -> None:
+    """Write run.schema.json, events.schema.json and openapi.json; verify measurements.md."""
+    with _cli_errors(False):
+        from bioimage_agent.api.schema_export import export_schemas
+
+        result = export_schemas(out, check=check)
+        for path in result.written:
+            typer.echo(f"wrote {path}")
+        for path in result.stale:
+            _err(f"out of date: {path}")
+        if result.measurements_doc is None:
+            _err(f"note: {out / 'measurements.md'} not found; column documentation not checked")
+        elif result.missing_columns:
+            _err(f"{result.measurements_doc} does not document: {', '.join(result.missing_columns)}")
+    raise typer.Exit(0 if result.ok else 1)
+
+
+# ====================================================================== serve
+
+
+def launch_url(settings: Settings) -> str:
+    """Browser URL for the server; carries ``?token=`` whenever a token is configured."""
+    base = f"{settings.local_origin}/"
+    if settings.token is None:
+        return base
+    return f"{base}?token={quote(settings.token.get_secret_value(), safe='')}"
+
+
+def _open_when_ready(probe_url: str, url: str, stop: threading.Event) -> None:
+    import httpx
+
+    deadline = time.monotonic() + READY_TIMEOUT_S
+    with httpx.Client(timeout=2.0, trust_env=False) as client:
+        while not stop.is_set() and time.monotonic() < deadline:
+            try:
+                if client.get(probe_url).status_code == 200:
+                    logger.info("server ready; opening the browser")
+                    webbrowser.open(url)
+                    return
+            except httpx.HTTPError:
+                pass
+            stop.wait(0.25)
+    if not stop.is_set():
+        logger.warning("server did not become ready; open the launch URL manually")
+
+
+def run_server(settings: Settings, *, open_browser: bool) -> int:
+    """Run uvicorn in this thread until Ctrl+C or SIGTERM; returns the process exit code."""
+    import uvicorn
+
+    from bioimage_agent.api import create_api
+
+    bia = _build_app(settings, start_worker=True, watch_store=True)
+    stop = threading.Event()
+    try:
+        api = create_api(bia, settings)
+        url = launch_url(settings)
+        typer.echo(f"Bioimage Agent Studio {__version__}: {url}")
+        if settings.token is not None:
+            typer.echo("The link carries the access token; API and MCP clients send it as 'Authorization: Bearer'.")
+        config = uvicorn.Config(
+            api,
+            host=settings.host,
+            port=settings.port,
+            log_config=None,
+            access_log=True,
+            lifespan="on",
+            reload=False,
+            workers=1,
+            proxy_headers=False,
+            server_header=False,
+            timeout_graceful_shutdown=10,
+        )
+        server = uvicorn.Server(config)
+        if open_browser:
+            probe = launch_url(settings.model_copy(update={"token": None})) + "health/ready"
+            threading.Thread(target=_open_when_ready, args=(probe, url, stop), name="bia-browser", daemon=True).start()
+        try:
+            with _stop_signals_interrupt():
+                server.run()
+        except KeyboardInterrupt:
+            # uvicorn already shut down gracefully and re-raised the stop signal.
+            logger.info("stop signal received")
+        except SystemExit as exc:
+            logger.error("server failed to start", extra={"host": settings.host, "port": settings.port})
+            return EXIT_CODE[ErrorCode.INTERNAL] if exc.code not in (0, None) else 0
+        return 0
+    finally:
+        stop.set()
+        bia.close()
+        logger.info("server stopped")
+
+
+@contextmanager
+def _stop_signals_interrupt() -> Iterator[None]:
+    """Make SIGINT/SIGTERM (and SIGBREAK on Windows) raise ``KeyboardInterrupt`` in this thread.
+
+    uvicorn shuts down gracefully on these signals and then re-raises the signal
+    with the previous handler. With the default SIGTERM action that would kill
+    the process (``docker stop``) before the App is closed; an interrupt lets
+    ``run_server`` close the App and exit 0. No-op outside the main thread.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    names = ("SIGINT", "SIGTERM", "SIGBREAK")
+    stop_signals = [getattr(signal, name) for name in names if hasattr(signal, name)]
+    previous = {sig: signal.signal(sig, signal.default_int_handler) for sig in stop_signals}
+    try:
+        yield
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+# ====================================================================== entry point
+
+
+def main() -> None:
+    """Console-script entry point (``bia``)."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
+    cli(prog_name="bia")

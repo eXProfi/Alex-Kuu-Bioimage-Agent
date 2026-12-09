@@ -18,3 +18,16 @@ artifacts/
 knowledge/.obsidian/
 knowledge/.obsidian-mcp/
 third_party/caveman/
+
+# Product corpus (code-only): src/, web/src/, web/e2e/, scripts/, tests/product/.
+# Template references, tooling, generated schemas, prose and design assets stay out.
+examples/
+tools/
+.agents/
+.claude/
+tests/optional_deepseek/
+schemas/
+docs/
+knowledge/
+web/test-results/
+web/playwright-report/

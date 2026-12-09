@@ -14,7 +14,7 @@ if errorlevel 1 goto python_missing
 set "PROJECT_PYTHON=py"
 set "PROJECT_PYTHON_FLAGS=-3"
 :python_ready
-"%PROJECT_PYTHON%" %PROJECT_PYTHON_FLAGS% "-m" "examples.text_app" %*
+"%PROJECT_PYTHON%" %PROJECT_PYTHON_FLAGS% "-m" "bioimage_agent" "serve" %*
 set "PROJECT_EXIT_CODE=%ERRORLEVEL%"
 popd
 exit /b %PROJECT_EXIT_CODE%

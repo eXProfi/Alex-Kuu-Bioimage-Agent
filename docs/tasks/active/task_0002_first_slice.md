@@ -3,7 +3,7 @@
 Design task: implementation
 
 ## Status
-active
+blocked
 
 ## Goal
 Deliver the first real vertical slice: in the Studio Overview a scientist opens
@@ -137,5 +137,61 @@ External blocker (2026-12-09): IDR is unreachable from the development machine
 expired certificate). Owner: EMBL-EBI/IDR. Retry signal: TCP 443 accepted and a
 valid certificate. Per acceptance item 1, a reachable public OME-Zarr nuclei
 image substitutes for F1 and the reason is recorded in `tests/fixtures/README.md`.
+
+Blocked 2026-12-09: every agent-controlled acceptance item is proven on the
+F1-S substitute and F2; only the live `idr:` resolution of items 1–3 remains.
+Attempts: TCP/TLS probes at activation and at 22:45 UTC (EBI S3 refuses 443;
+`idr.openmicroscopy.org` certificate expired). Owner: EMBL-EBI/IDR. Retry
+signal: both hosts accept verified TLS; then run `bia inspect idr:6001240 --json`
+and `bia segment idr:6001240 --channel 0 --engine cellpose --json`, record the
+URL, level, plane SHA-256 and licence in `tests/fixtures/README.md` and move
+this card to `done/`.
+
+Evidence (2026-12-09, Windows 10, 8 torch threads, CPU only):
+
+| Item | Result |
+|---|---|
+| 1 | F1-S (Allen Cell nuc-morph FOV `20230414_01`, `zarr:` on `allencell.s3.amazonaws.com`) recorded with URL, level 2, plane, licence; the product's plane SHA-256 `7de2e13f…d5f` equals the register. IDR live part blocked (above). |
+| 2 | `bia inspect` on the F1-S reference: `tczyx`, five levels, channels `GFP`/`Spy650`, 0.144992 µm × 0.4 µm z, equal to the NGFF metadata; placeholder `omero` windows 0–1 are now ignored for integer data. |
+| 3 | `bia segment` on the F1-S reference with `--t 0 --channel 1 --z mid --level 2 --engine cellpose`: 167 objects, 36 s wall (segment 26.8 s, fetch 1.3 s) on 512 × 583 px; five artifacts present; manifest validates against `schemas/run.schema.json`. |
+| 4 | `tifffile`: labels (512, 583) uint16, OME PhysicalSizeX/Y 0.5799687709 µm = manifest; `pandas`: 167 rows × 28 columns; `area_um2 == area_px × px.x × px.y` exactly for 167/167 rows; artifact SHA-256 values match the manifest. |
+| 5 | `bia reproduce`: identical label SHA-256 for F1-S (`f1066c9e…e4e5f`) and F2 Cellpose (`19321f9a…fa6c`). |
+| 6 | `run.bat --no-browser --port 8766` from `…\Проект с пробелами\` (junction to the project) with cwd `<home>`: ready in 4 s, `/` 200, status names that path's interpreter. Browser opening after readiness: `test_cli.py` drives a real server with a recorded `webbrowser.open`. Screenshots `docs/evidence/images_task_0002_en.png` and `_ru.png` (1920 × 1080 viewport, F1-S run) viewed; deviations below. Engineering toggle and Ctrl+K: e2e test passes. |
+| 7 | e2e: object click highlights inspector and table row; `2` toggles labels; arrow keys move Z; axe-core: no serious or critical violations in en and ru. |
+| 8 | e2e: Run segmentation twice → first job shows stage progress and succeeds, Cancel on the second ends it `cancelled`. |
+| 9 | `scripts/mcp_smoke.py` against the absolute `run-mcp.bat` (bridged to the running server) → `docs/evidence/mcp_smoke_task_0002.json`, and against `docker run -i --rm bioimage-agent:cpu mcp --transport stdio` → `docs/evidence/mcp_smoke_task_0002_docker.json`: 14/14 steps each; initialize 650 B, tools/list 5269 B, overview ≤ 3584 B, filtered measurements 8942 B, overlay ≤ 414 KB; `INVALID_ARGUMENT`, `SOURCE_FORBIDDEN`, path escape and a cancelled job recorded; 167 objects in both. e2e: a foreign client's `initialize` appears in the MCP Console without reload. |
+| 10 | `docs/evidence/nl_session_task_0002.md`: Claude Code as host over `run-mcp.bat`; answer 167 nuclei > 30 µm² and 71 > 200 µm² off the border, both reproduced by plain pandas on run `run_20261209T222514Z_95b19cda`. |
+| 11 | `docker build -f docker/Dockerfile.cpu -t bioimage-agent:cpu .` (2.02 GB; weights baked through `CellposeEngine.ensure_weights`); `docker run … serve`: ready, 401 without token, 200 with Bearer, launch URL sets the cookie; `--network none` with `BIA_OFFLINE=1`: F2 Cellpose and baseline 36 objects each, statistics equal to the host run, user `bia`. |
+
+Checks: `build.bat` passed (uv sync, pnpm install, catalog check, ruff, 270
+pytest, 96 vitest, web build) in 333 s; `scripts/project_entrypoints.py check`,
+`scripts/validate_tasks.py`, `scripts/check_architecture.py` pass; 177
+repository unittest tests pass; Playwright 4/4 against the live server with
+installed Chrome (`BIA_E2E_CHANNEL=chrome`); web types equal the OpenAPI
+components (32 shared types).
+
+Concept comparison (`docs/design/workspace_overview_v1.png`, region by region):
+S1 top bar matches (CPU chip instead of the concept's GPU telemetry). Image
+header matches (name, reference, format and pixel-size chips, Open in napari,
+Export); the long reference now yields space to the name. Tab row follows
+navigation v2 (Home … Assistant | Engineering group). S2 viewer, layer bar,
+minimap and inspector match; the concept's on-image callouts (over-split
+cluster, border object) appear as QC flags in the inspector in this slice. S3
+Plane & channel matches and adds the Analysis block (engine, diameter, Run
+segmentation). S4 table, area histogram, area-vs-intensity scatter and KPI
+tiles match; KPI tiles show mean intensity and border objects where the
+concept shows QC flags and runtime. Agent/MCP becomes the Assistant panel
+(connect help with the exact stdio command; chat in task_0009). Run lineage
+and the provenance manifest moved to Runs & Provenance (navigation v2); GPU/CPU
+telemetry moved to Batch & Deploy. Job queue matches (Client column instead of
+Device). Exports and Recent activity match; OME-Zarr labels show "Missing · not
+produced by this run" (v1 writes OME-TIFF labels).
+
+Fixed during integration: channel default composite for repeated colours,
+placeholder `omero` windows, unclosed aiohttp session at exit, Studio connect
+command without an absolute path (`StatusInfo.mcp_stdio_command`), `BIA_DEVICE`
+not applied to requests, misleading `bia segment --no-wait` removed, CLI start
+6.0 s → 2.2 s by lazy scientific imports, numpy label boundaries on the tile
+path, third-party warnings in CLI output, HTTP client log noise.
 
 NO_PRIMARY_PROGRESS_CYCLES: 0

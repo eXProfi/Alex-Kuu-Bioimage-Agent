@@ -1,0 +1,3728 @@
+{
+  "components": {
+    "schemas": {
+      "ArtifactInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "minimum": 0.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "name": {
+            "description": "File name inside the run directory",
+            "title": "Name",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "media_type",
+          "bytes",
+          "sha256"
+        ],
+        "title": "ArtifactInfo",
+        "type": "object"
+      },
+      "ChannelInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "description": "Display colour as #RRGGBB",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "window": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Suggested display range (start, end) from source metadata",
+            "title": "Window"
+          }
+        },
+        "required": [
+          "index",
+          "name",
+          "color"
+        ],
+        "title": "ChannelInfo",
+        "type": "object"
+      },
+      "ColumnSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          }
+        },
+        "required": [
+          "column"
+        ],
+        "title": "ColumnSummary",
+        "type": "object"
+      },
+      "EngineDescriptor": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "devices": {
+            "items": {
+              "enum": [
+                "cpu",
+                "cuda"
+              ],
+              "type": "string"
+            },
+            "title": "Devices",
+            "type": "array"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "name": {
+            "enum": [
+              "cellpose",
+              "baseline"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "weights_cached": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights Cached"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "models",
+          "available"
+        ],
+        "title": "EngineDescriptor",
+        "type": "object"
+      },
+      "EngineRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "enum": [
+              "cpu",
+              "cuda"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
+          "effective_params": {
+            "additionalProperties": true,
+            "title": "Effective Params",
+            "type": "object"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "model_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Sha256"
+          },
+          "name": {
+            "enum": [
+              "cellpose",
+              "baseline"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "model_id",
+          "device"
+        ],
+        "title": "EngineRecord",
+        "type": "object"
+      },
+      "EnvironmentRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "packages": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Packages",
+            "type": "object"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "python": {
+            "title": "Python",
+            "type": "string"
+          }
+        },
+        "required": [
+          "python",
+          "platform",
+          "packages"
+        ],
+        "title": "EnvironmentRecord",
+        "type": "object"
+      },
+      "ErrorCode": {
+        "enum": [
+          "INVALID_ARGUMENT",
+          "SOURCE_FORBIDDEN",
+          "SOURCE_UNREACHABLE",
+          "SOURCE_INVALID",
+          "INPUT_TOO_LARGE",
+          "UNITS_UNAVAILABLE",
+          "MODEL_UNAVAILABLE",
+          "MODEL_INVALID",
+          "BUSY",
+          "JOB_NOT_FOUND",
+          "RUN_NOT_FOUND",
+          "CURSOR_EXPIRED",
+          "CANCELLED",
+          "UNAUTHORIZED",
+          "INTERNAL"
+        ],
+        "title": "ErrorCode",
+        "type": "string"
+      },
+      "ErrorPayload": {
+        "description": "Public JSON form of an error (REST body, MCP tool-error text, job/run error field).",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "recovery": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery"
+          },
+          "retry_after_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After S"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorPayload",
+        "type": "object"
+      },
+      "HealthLive": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "HealthLive",
+        "type": "object"
+      },
+      "HealthReady": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "ready",
+              "starting"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version"
+        ],
+        "title": "HealthReady",
+        "type": "object"
+      },
+      "Histogram": {
+        "additionalProperties": false,
+        "properties": {
+          "bins": {
+            "description": "Bin edges, len(counts) + 1",
+            "items": {
+              "type": "number"
+            },
+            "title": "Bins",
+            "type": "array"
+          },
+          "counts": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "array"
+          },
+          "max": {
+            "title": "Max",
+            "type": "number"
+          },
+          "min": {
+            "title": "Min",
+            "type": "number"
+          },
+          "p1": {
+            "title": "P1",
+            "type": "number"
+          },
+          "p99": {
+            "title": "P99",
+            "type": "number"
+          },
+          "p99_8": {
+            "title": "P99 8",
+            "type": "number"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/PlaneSelection"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "plane",
+          "bins",
+          "counts",
+          "min",
+          "max",
+          "p1",
+          "p99",
+          "p99_8"
+        ],
+        "title": "Histogram",
+        "type": "object"
+      },
+      "ImageListItem": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ome-zarr",
+                  "ome-tiff",
+                  "tiff",
+                  "png"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "modified": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          }
+        },
+        "required": [
+          "ref",
+          "name"
+        ],
+        "title": "ImageListItem",
+        "type": "object"
+      },
+      "ImageMetadata": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelInfo"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "dtype": {
+            "title": "Dtype",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "ome-zarr",
+              "ome-tiff",
+              "tiff",
+              "png"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/LevelInfo"
+            },
+            "title": "Levels",
+            "type": "array"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organism": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organism"
+          },
+          "original_axes": {
+            "description": "Axis order on disk, e.g. 'tczyx' or 'yx'",
+            "title": "Original Axes",
+            "type": "string"
+          },
+          "pixel_size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PixelSize"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ref": {
+            "description": "Canonical image reference, e.g. idr:6001240 or file:demo/f2.tif",
+            "title": "Ref",
+            "type": "string"
+          },
+          "size_c": {
+            "exclusiveMinimum": 0.0,
+            "title": "Size C",
+            "type": "integer"
+          },
+          "size_t": {
+            "exclusiveMinimum": 0.0,
+            "title": "Size T",
+            "type": "integer"
+          },
+          "size_x": {
+            "exclusiveMinimum": 0.0,
+            "title": "Size X",
+            "type": "integer"
+          },
+          "size_y": {
+            "exclusiveMinimum": 0.0,
+            "title": "Size Y",
+            "type": "integer"
+          },
+          "size_z": {
+            "exclusiveMinimum": 0.0,
+            "title": "Size Z",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "idr",
+              "zarr",
+              "file"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "study": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Study"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Resolved remote or local source location",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "ref",
+          "name",
+          "source",
+          "format",
+          "original_axes",
+          "size_t",
+          "size_c",
+          "size_z",
+          "size_y",
+          "size_x",
+          "dtype",
+          "levels",
+          "channels"
+        ],
+        "title": "ImageMetadata",
+        "type": "object"
+      },
+      "ImagePage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ImageListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ImagePage",
+        "type": "object"
+      },
+      "InputRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "array_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Array Sha256",
+            "type": "string"
+          },
+          "channel_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Name"
+          },
+          "downsample": {
+            "description": "Level-0 pixels per analysis pixel",
+            "minimum": 1.0,
+            "title": "Downsample",
+            "type": "number"
+          },
+          "dtype": {
+            "title": "Dtype",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "ome-zarr",
+              "ome-tiff",
+              "tiff",
+              "png"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pixel_size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PixelSize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Physical size of one analysis pixel (level downsample applied)"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/PlaneSelection"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "shape": {
+            "description": "(height, width) of the analysed plane",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Shape",
+            "type": "array"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "z_resolved": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "const": "max",
+                "type": "string"
+              }
+            ],
+            "description": "Concrete Z used (middle plane resolved)",
+            "title": "Z Resolved"
+          }
+        },
+        "required": [
+          "ref",
+          "name",
+          "format",
+          "plane",
+          "z_resolved",
+          "shape",
+          "dtype",
+          "downsample",
+          "array_sha256"
+        ],
+        "title": "InputRecord",
+        "type": "object"
+      },
+      "JobInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "cancel_requested": {
+            "default": false,
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "studio, cli, mcp:<client name> or api",
+            "title": "Client"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "engine": {
+            "enum": [
+              "cellpose",
+              "baseline"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "segment",
+            "default": "segment",
+            "title": "Kind",
+            "type": "string"
+          },
+          "object_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Count"
+          },
+          "parent_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/PlaneSelection"
+          },
+          "progress": {
+            "default": 0.0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Progress",
+            "type": "number"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "run_id": {
+            "description": "Run ID reserved for this job's result",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fetch",
+                  "normalize",
+                  "segment",
+                  "postprocess",
+                  "measure",
+                  "write"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "state",
+          "run_id",
+          "ref",
+          "plane",
+          "engine",
+          "created_at"
+        ],
+        "title": "JobInfo",
+        "type": "object"
+      },
+      "LabelAt": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "description": "Label under the point; 0 = background",
+            "minimum": 0.0,
+            "title": "Label",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "LabelAt",
+        "type": "object"
+      },
+      "LevelInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "downsample": {
+            "description": "Level-0 pixels per level pixel along x and y",
+            "minimum": 1.0,
+            "title": "Downsample",
+            "type": "number"
+          },
+          "level": {
+            "minimum": 0.0,
+            "title": "Level",
+            "type": "integer"
+          },
+          "size_x": {
+            "exclusiveMinimum": 0.0,
+            "title": "Size X",
+            "type": "integer"
+          },
+          "size_y": {
+            "exclusiveMinimum": 0.0,
+            "title": "Size Y",
+            "type": "integer"
+          },
+          "size_z": {
+            "exclusiveMinimum": 0.0,
+            "title": "Size Z",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "level",
+          "size_x",
+          "size_y",
+          "size_z",
+          "downsample"
+        ],
+        "title": "LevelInfo",
+        "type": "object"
+      },
+      "McpCallRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "clientInfo name and version from initialize",
+            "title": "Client"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "latency_ms": {
+            "minimum": 0.0,
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "method": {
+            "description": "JSON-RPC method, e.g. tools/call",
+            "title": "Method",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "request_bytes": {
+            "minimum": 0.0,
+            "title": "Request Bytes",
+            "type": "integer"
+          },
+          "response_bytes": {
+            "minimum": 0.0,
+            "title": "Response Bytes",
+            "type": "integer"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          },
+          "transport": {
+            "enum": [
+              "http",
+              "stdio"
+            ],
+            "title": "Transport",
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "call_id",
+          "ts",
+          "transport",
+          "method",
+          "request_bytes",
+          "response_bytes",
+          "latency_ms",
+          "ok"
+        ],
+        "title": "McpCallRecord",
+        "type": "object"
+      },
+      "McpClientInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "minimum": 0.0,
+            "title": "Calls",
+            "type": "integer"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "connected_at": {
+            "format": "date-time",
+            "title": "Connected At",
+            "type": "string"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "title": "Last Seen",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "transport": {
+            "enum": [
+              "http",
+              "stdio"
+            ],
+            "title": "Transport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "client",
+          "transport",
+          "connected_at",
+          "last_seen",
+          "calls"
+        ],
+        "title": "McpClientInfo",
+        "type": "object"
+      },
+      "MeasurementsPage": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "descending": {
+            "default": false,
+            "title": "Descending",
+            "type": "boolean"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filter"
+          },
+          "matched": {
+            "description": "Objects matching the filter",
+            "minimum": 0.0,
+            "title": "Matched",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "schema": {
+            "const": "bia.measurements/1",
+            "default": "bia.measurements/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort"
+          },
+          "summary": {
+            "description": "Statistics of key columns over matched rows",
+            "items": {
+              "$ref": "#/components/schemas/ColumnSummary"
+            },
+            "title": "Summary",
+            "type": "array"
+          },
+          "total": {
+            "description": "Objects in the run",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "units_available": {
+            "title": "Units Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "run_id",
+          "total",
+          "matched",
+          "units_available",
+          "summary",
+          "columns",
+          "rows"
+        ],
+        "title": "MeasurementsPage",
+        "type": "object"
+      },
+      "ObjectDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "contour": {
+            "description": "Outer contour in full-resolution pixel coordinates",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "title": "Contour",
+            "type": "array"
+          },
+          "flags": {
+            "items": {
+              "enum": [
+                "over_split_candidate",
+                "under_merge_candidate",
+                "border",
+                "tiny",
+                "low_contrast"
+              ],
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "label": {
+            "minimum": 1.0,
+            "title": "Label",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "run_id",
+          "label",
+          "values",
+          "contour"
+        ],
+        "title": "ObjectDetail",
+        "type": "object"
+      },
+      "Overview": {
+        "additionalProperties": false,
+        "description": "First MCP call: scope, capabilities and the next valid call (budget: 4 KiB).",
+        "properties": {
+          "allowed_hosts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Hosts",
+            "type": "array"
+          },
+          "data_root": {
+            "title": "Data Root",
+            "type": "string"
+          },
+          "engines": {
+            "items": {
+              "$ref": "#/components/schemas/EngineDescriptor"
+            },
+            "title": "Engines",
+            "type": "array"
+          },
+          "next": {
+            "description": "Suggested next call with an example argument",
+            "title": "Next",
+            "type": "string"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/QueueStatus"
+          },
+          "recent_runs": {
+            "description": "Most recent runs, newest first (≤ 20)",
+            "items": {
+              "$ref": "#/components/schemas/RunSummary"
+            },
+            "title": "Recent Runs",
+            "type": "array"
+          },
+          "sources": {
+            "description": "Accepted reference forms with examples",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "version",
+          "engines",
+          "sources",
+          "allowed_hosts",
+          "data_root",
+          "recent_runs",
+          "queue",
+          "next"
+        ],
+        "title": "Overview",
+        "type": "object"
+      },
+      "PixelSize": {
+        "additionalProperties": false,
+        "description": "Physical size of one level-0 pixel, always normalised to micrometres.",
+        "properties": {
+          "unit": {
+            "const": "µm",
+            "default": "µm",
+            "title": "Unit",
+            "type": "string"
+          },
+          "x": {
+            "exclusiveMinimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "exclusiveMinimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Z"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "PixelSize",
+        "type": "object"
+      },
+      "PlaneSelection": {
+        "additionalProperties": false,
+        "description": "The 2-D plane an analysis reads. ``z='max'`` requests a maximum projection.",
+        "properties": {
+          "c": {
+            "default": 0,
+            "description": "Channel analysed (nuclear stain for nuclei)",
+            "minimum": 0.0,
+            "title": "C",
+            "type": "integer"
+          },
+          "level": {
+            "default": 0,
+            "description": "Pyramid level the plane is read at",
+            "minimum": 0.0,
+            "title": "Level",
+            "type": "integer"
+          },
+          "t": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "T",
+            "type": "integer"
+          },
+          "z": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "const": "max",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Z index, 'max' for a maximum projection, null for the middle plane",
+            "title": "Z"
+          }
+        },
+        "title": "PlaneSelection",
+        "type": "object"
+      },
+      "Point": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "Point",
+        "type": "object"
+      },
+      "QcFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "bbox": {
+            "description": "(min_x, min_y, max_x, max_y) in full-resolution pixels",
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "flag": {
+            "enum": [
+              "over_split_candidate",
+              "under_merge_candidate",
+              "border",
+              "tiny",
+              "low_contrast"
+            ],
+            "title": "Flag",
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "suggestion": {
+            "title": "Suggestion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "flag",
+          "labels",
+          "message",
+          "suggestion",
+          "severity",
+          "bbox"
+        ],
+        "title": "QcFinding",
+        "type": "object"
+      },
+      "QueueStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "capacity": {
+            "description": "Maximum queued jobs",
+            "minimum": 1.0,
+            "title": "Capacity",
+            "type": "integer"
+          },
+          "queued": {
+            "minimum": 0.0,
+            "title": "Queued",
+            "type": "integer"
+          },
+          "running": {
+            "minimum": 0.0,
+            "title": "Running",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "running",
+          "queued",
+          "capacity"
+        ],
+        "title": "QueueStatus",
+        "type": "object"
+      },
+      "RunManifest": {
+        "additionalProperties": false,
+        "description": "Immutable provenance record, ``manifest.json`` of every stored run (``bia.run/1``).",
+        "properties": {
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/ArtifactInfo"
+            },
+            "title": "Artifacts",
+            "type": "array"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "edit_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parameters",
+                  "manual-edit",
+                  "engine-change"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Source"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EngineRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "environment": {
+            "$ref": "#/components/schemas/EnvironmentRecord"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "input": {
+            "$ref": "#/components/schemas/InputRecord"
+          },
+          "object_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Count"
+          },
+          "params": {
+            "$ref": "#/components/schemas/SegmentationParams"
+          },
+          "parent_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run"
+          },
+          "run_id": {
+            "pattern": "^run_\\d{8}T\\d{6}Z_[0-9a-f]{8}$",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "schema": {
+            "const": "bia.run/1",
+            "default": "bia.run/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "timings": {
+            "items": {
+              "$ref": "#/components/schemas/StageTiming"
+            },
+            "title": "Timings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "created_at",
+          "finished_at",
+          "input",
+          "params",
+          "environment"
+        ],
+        "title": "RunManifest",
+        "type": "object"
+      },
+      "RunPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "RunPage",
+        "type": "object"
+      },
+      "RunSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "duration_s": {
+            "minimum": 0.0,
+            "title": "Duration S",
+            "type": "number"
+          },
+          "edit_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parameters",
+                  "manual-edit",
+                  "engine-change"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Source"
+          },
+          "engine": {
+            "enum": [
+              "cellpose",
+              "baseline"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "image_name": {
+            "title": "Image Name",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "object_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Count"
+          },
+          "parent_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/PlaneSelection"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "z_resolved": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "const": "max",
+                "type": "string"
+              }
+            ],
+            "title": "Z Resolved"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "created_at",
+          "finished_at",
+          "ref",
+          "image_name",
+          "plane",
+          "z_resolved",
+          "engine",
+          "duration_s"
+        ],
+        "title": "RunSummary",
+        "type": "object"
+      },
+      "SegmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "edit_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parameters",
+                  "manual-edit",
+                  "engine-change"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Source"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "params": {
+            "$ref": "#/components/schemas/SegmentationParams"
+          },
+          "parent_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/PlaneSelection"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "title": "SegmentRequest",
+        "type": "object"
+      },
+      "SegmentationParams": {
+        "additionalProperties": false,
+        "properties": {
+          "cellprob_threshold": {
+            "default": 0.0,
+            "maximum": 6.0,
+            "minimum": -6.0,
+            "title": "Cellprob Threshold",
+            "type": "number"
+          },
+          "device": {
+            "default": "cpu",
+            "enum": [
+              "cpu",
+              "cuda",
+              "auto"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
+          "diameter_px": {
+            "anyOf": [
+              {
+                "maximum": 300.0,
+                "minimum": 3.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Expected object diameter in analysis pixels; null = engine default",
+            "title": "Diameter Px"
+          },
+          "engine": {
+            "default": "cellpose",
+            "enum": [
+              "cellpose",
+              "baseline"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "flow_threshold": {
+            "default": 0.4,
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Flow Threshold",
+            "type": "number"
+          },
+          "min_size_px": {
+            "default": 15,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Min Size Px",
+            "type": "integer"
+          },
+          "model": {
+            "default": "nuclei",
+            "description": "Cellpose model type, or 'otsu-watershed'",
+            "title": "Model",
+            "type": "string"
+          },
+          "norm_high": {
+            "default": 99.8,
+            "description": "Upper normalisation percentile",
+            "exclusiveMinimum": 50.0,
+            "maximum": 100.0,
+            "title": "Norm High",
+            "type": "number"
+          },
+          "norm_low": {
+            "default": 1.0,
+            "description": "Lower normalisation percentile",
+            "exclusiveMaximum": 50.0,
+            "minimum": 0.0,
+            "title": "Norm Low",
+            "type": "number"
+          },
+          "tile_overlap": {
+            "default": 0.1,
+            "maximum": 0.5,
+            "minimum": 0.05,
+            "title": "Tile Overlap",
+            "type": "number"
+          }
+        },
+        "title": "SegmentationParams",
+        "type": "object"
+      },
+      "StageTiming": {
+        "additionalProperties": false,
+        "properties": {
+          "seconds": {
+            "minimum": 0.0,
+            "title": "Seconds",
+            "type": "number"
+          },
+          "stage": {
+            "enum": [
+              "fetch",
+              "normalize",
+              "segment",
+              "postprocess",
+              "measure",
+              "write"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "seconds"
+        ],
+        "title": "StageTiming",
+        "type": "object"
+      },
+      "StatusInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "data_root": {
+            "title": "Data Root",
+            "type": "string"
+          },
+          "device": {
+            "enum": [
+              "cpu",
+              "cuda"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
+          "engines": {
+            "items": {
+              "$ref": "#/components/schemas/EngineDescriptor"
+            },
+            "title": "Engines",
+            "type": "array"
+          },
+          "gpu_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu Name"
+          },
+          "mcp_clients": {
+            "minimum": 0.0,
+            "title": "Mcp Clients",
+            "type": "integer"
+          },
+          "mcp_stdio_command": {
+            "description": "argv that starts this installation's stdio MCP companion, bridged to this server",
+            "items": {
+              "type": "string"
+            },
+            "title": "Mcp Stdio Command",
+            "type": "array"
+          },
+          "offline": {
+            "description": "True when remote sources are disabled",
+            "title": "Offline",
+            "type": "boolean"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/QueueStatus"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "run_count": {
+            "minimum": 0.0,
+            "title": "Run Count",
+            "type": "integer"
+          },
+          "runs_dir": {
+            "title": "Runs Dir",
+            "type": "string"
+          },
+          "store_bytes": {
+            "minimum": 0.0,
+            "title": "Store Bytes",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "ready",
+          "device",
+          "engines",
+          "queue",
+          "mcp_clients",
+          "run_count",
+          "store_bytes",
+          "data_root",
+          "runs_dir",
+          "offline",
+          "mcp_stdio_command"
+        ],
+        "title": "StatusInfo",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "REST API of Bioimage Agent Studio. Errors use the ErrorPayload body; job progress, run creation and MCP traffic stream over WS /api/events (bia.events/1).",
+    "title": "Bioimage Agent Studio API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/images": {
+      "get": {
+        "operationId": "find_images_api_images_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Query"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 1024,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImagePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Find Images",
+        "tags": [
+          "images"
+        ]
+      }
+    },
+    "/api/images/histogram": {
+      "get": {
+        "operationId": "image_histogram_api_images_histogram_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "t",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "T",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "c",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "C",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Z index, 'max' for a maximum projection, 'mid' or empty for the middle plane",
+            "in": "query",
+            "name": "z",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Z index, 'max' for a maximum projection, 'mid' or empty for the middle plane",
+              "title": "Z"
+            }
+          },
+          {
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Level",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bins",
+            "required": false,
+            "schema": {
+              "default": 256,
+              "maximum": 4096,
+              "minimum": 2,
+              "title": "Bins",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Histogram"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Image Histogram",
+        "tags": [
+          "images"
+        ]
+      }
+    },
+    "/api/images/metadata": {
+      "get": {
+        "operationId": "image_metadata_api_images_metadata_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageMetadata"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Image Metadata",
+        "tags": [
+          "images"
+        ]
+      }
+    },
+    "/api/images/tile": {
+      "get": {
+        "operationId": "image_tile_api_images_tile_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Level-0 pixels per tile pixel (power of two)",
+            "in": "query",
+            "name": "scale",
+            "required": true,
+            "schema": {
+              "description": "Level-0 pixels per tile pixel (power of two)",
+              "minimum": 1,
+              "title": "Scale",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Tile column",
+            "in": "query",
+            "name": "x",
+            "required": true,
+            "schema": {
+              "description": "Tile column",
+              "minimum": 0,
+              "title": "X",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Tile row",
+            "in": "query",
+            "name": "y",
+            "required": true,
+            "schema": {
+              "description": "Tile row",
+              "minimum": 0,
+              "title": "Y",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "index:RRGGBB:low:high items joined by ';'",
+            "in": "query",
+            "name": "ch",
+            "required": true,
+            "schema": {
+              "description": "index:RRGGBB:low:high items joined by ';'",
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Ch",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "t",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "T",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "z",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Z",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "PNG image"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Image Tile",
+        "tags": [
+          "images"
+        ]
+      }
+    },
+    "/api/jobs": {
+      "get": {
+        "operationId": "list_jobs_api_jobs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/JobInfo"
+                  },
+                  "title": "Response List Jobs Api Jobs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "List Jobs",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/jobs/{job_id}": {
+      "get": {
+        "operationId": "job_status_api_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Job Status",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/jobs/{job_id}/cancel": {
+      "post": {
+        "operationId": "cancel_job_api_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Cancel Job",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/jobs/{job_id}/wait": {
+      "get": {
+        "operationId": "wait_job_api_jobs__job_id__wait_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeout_s",
+            "required": false,
+            "schema": {
+              "default": 30.0,
+              "maximum": 30,
+              "minimum": 0,
+              "title": "Timeout S",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Wait Job",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/mcp/calls": {
+      "get": {
+        "operationId": "mcp_calls_api_mcp_calls_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpCallRecord"
+                  },
+                  "title": "Response Mcp Calls Api Mcp Calls Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Mcp Calls",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/mcp/clients": {
+      "get": {
+        "operationId": "mcp_clients_api_mcp_clients_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpClientInfo"
+                  },
+                  "title": "Response Mcp Clients Api Mcp Clients Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Mcp Clients",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/overview": {
+      "get": {
+        "operationId": "overview_api_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Overview",
+        "tags": [
+          "status"
+        ]
+      }
+    },
+    "/api/runs": {
+      "get": {
+        "operationId": "list_runs_api_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ref"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "List Runs",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}": {
+      "get": {
+        "operationId": "get_run_api_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunManifest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Get Run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/artifacts/{name}": {
+      "get": {
+        "operationId": "artifact_api_runs__run_id__artifacts__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Artifact file download"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Artifact",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/label-at": {
+      "get": {
+        "operationId": "label_at_api_runs__run_id__label_at_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Level-0 pixel x",
+            "in": "query",
+            "name": "x",
+            "required": true,
+            "schema": {
+              "description": "Level-0 pixel x",
+              "title": "X",
+              "type": "number"
+            }
+          },
+          {
+            "description": "Level-0 pixel y",
+            "in": "query",
+            "name": "y",
+            "required": true,
+            "schema": {
+              "description": "Level-0 pixel y",
+              "title": "Y",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelAt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Label At",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/label-tile": {
+      "get": {
+        "operationId": "label_tile_api_runs__run_id__label_tile_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Level-0 pixels per tile pixel (power of two)",
+            "in": "query",
+            "name": "scale",
+            "required": true,
+            "schema": {
+              "description": "Level-0 pixels per tile pixel (power of two)",
+              "minimum": 1,
+              "title": "Scale",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "x",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "X",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "y",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Y",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "fill",
+              "enum": [
+                "fill",
+                "contour"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "highlight",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Highlight"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "PNG image"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Label Tile",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/measurements": {
+      "get": {
+        "operationId": "measurements_api_runs__run_id__measurements_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 1024,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'",
+              "title": "Filter"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "descending",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Descending",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Comma-separated column names",
+            "in": "query",
+            "name": "columns",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated column names",
+              "title": "Columns"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeasurementsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Measurements",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/objects/{label}": {
+      "get": {
+        "operationId": "object_detail_api_runs__run_id__objects__label__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Label",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Object Detail",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/qc": {
+      "get": {
+        "operationId": "qc_findings_api_runs__run_id__qc_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QcFinding"
+                  },
+                  "title": "Response Qc Findings Api Runs  Run Id  Qc Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Qc Findings",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/reproduce": {
+      "post": {
+        "operationId": "reproduce_api_runs__run_id__reproduce_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Reproduce",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/segment": {
+      "post": {
+        "operationId": "start_segmentation_api_segment_post",
+        "parameters": [
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SegmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Start Segmentation",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/status": {
+      "get": {
+        "operationId": "status_api_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Status",
+        "tags": [
+          "status"
+        ]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "health_live_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthLive"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Health Live",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "health_ready_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReady"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReady"
+                }
+              }
+            },
+            "description": "Server is starting or stopping"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Health Ready",
+        "tags": [
+          "health"
+        ]
+      }
+    }
+  }
+}

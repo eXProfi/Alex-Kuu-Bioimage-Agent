@@ -1,0 +1,694 @@
+"""Cold end-to-end smoke of the product MCP surface through the real MCP SDK client.
+
+Runs the J1 chain the way an agent host would, from a cold connection:
+initialize and tools/list (sizes and budgets), overview, inspect_image,
+segment, job wait loop, measurements, the overlay, manifest and CSV resources,
+then the failure boundaries (invalid argument, forbidden remote host, path
+escape) and a second job that is cancelled. Every JSON-RPC exchange is
+measured on the client side with the same compact serializer the server uses
+for its traffic log. The transcript (sizes, latencies, summaries and every
+check) is written as JSON; the exit code is 0 only when every check passed.
+
+Examples::
+
+    python scripts/mcp_smoke.py --stdio-cmd "bia mcp --transport stdio"
+    python scripts/mcp_smoke.py --url http://127.0.0.1:8765/mcp   # token from --token or BIA_TOKEN
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import csv
+import hashlib
+import io
+import json
+import os
+import re
+import shlex
+import sys
+import time
+import uuid
+from collections.abc import AsyncIterator, Sequence
+from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Final
+
+import anyio
+import httpx2
+import mcp_types as types
+from mcp import Client
+from mcp.client.stdio import StdioServerParameters, stdio_client
+from mcp.client.streamable_http import streamable_http_client
+from mcp.shared.message import SessionMessage
+
+from bioimage_agent import __version__
+from bioimage_agent.mcp_server.wire import (
+    INITIALIZE_BUDGET,
+    OVERLAY_PNG_BUDGET,
+    OVERVIEW_BUDGET,
+    RESULT_BUDGET,
+    TOOLS_LIST_BUDGET,
+    size,
+)
+
+SCHEMA: Final = "bia.mcp_smoke/1"
+CLIENT_NAME: Final = "bia-mcp-smoke"
+EXPECTED_TOOLS: Final = ("overview", "find_images", "inspect_image", "segment", "job", "measurements")
+TERMINAL_STATES: Final = frozenset({"succeeded", "failed", "cancelled"})
+JOB_WAIT_S: Final = 30.0
+PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
+NUCLEAR_STAIN: Final = re.compile(r"dapi|hoechst|dna|nuc", re.IGNORECASE)
+FORBIDDEN_REMOTE: Final = "zarr:https://example.com/x.zarr"
+FORBIDDEN_PATH: Final = "file:../../outside.tif"
+
+
+# --------------------------------------------------------------------------- client-side measurement
+
+
+@dataclass
+class Exchange:
+    """One JSON-RPC request and its answer, measured as compact UTF-8 JSON."""
+
+    method: str
+    target: str | None
+    request_bytes: int
+    response_bytes: int = 0
+    latency_ms: float = 0.0
+    ok: bool = False
+    error_code: str | None = None
+
+
+def _message_size(message: types.JSONRPCMessage) -> int:
+    return size(message.model_dump(mode="json", by_alias=True, exclude_none=True))
+
+
+def _tool_error_code(result: dict[str, Any]) -> str | None:
+    content = result.get("content") or []
+    if content and isinstance(content[0], dict) and isinstance(content[0].get("text"), str):
+        try:
+            payload = json.loads(content[0]["text"])
+        except ValueError:
+            return "UNPARSEABLE"
+        if isinstance(payload, dict) and isinstance(payload.get("code"), str):
+            return payload["code"]
+    return "UNKNOWN"
+
+
+class Tap:
+    """Pairs outgoing requests with their answers by id."""
+
+    def __init__(self) -> None:
+        self.exchanges: list[Exchange] = []
+        self._pending: dict[types.RequestId, tuple[Exchange, float]] = {}
+
+    def outbound(self, item: SessionMessage) -> None:
+        message = item.message
+        if not isinstance(message, types.JSONRPCRequest):
+            return
+        params = message.params or {}
+        target = params.get("name") if message.method == "tools/call" else params.get("uri")
+        exchange = Exchange(message.method, target if isinstance(target, str) else None, _message_size(message))
+        self._pending[message.id] = (exchange, time.perf_counter())
+
+    def inbound(self, item: SessionMessage | Exception) -> None:
+        if isinstance(item, Exception):
+            return
+        message = item.message
+        if not isinstance(message, types.JSONRPCResponse | types.JSONRPCError) or message.id is None:
+            return
+        pending = self._pending.pop(message.id, None)
+        if pending is None:
+            return
+        exchange, started = pending
+        exchange.latency_ms = round((time.perf_counter() - started) * 1000, 2)
+        exchange.response_bytes = _message_size(message)
+        if isinstance(message, types.JSONRPCError):
+            data = message.error.data
+            exchange.error_code = (
+                data["code"]
+                if isinstance(data, dict) and isinstance(data.get("code"), str)
+                else str(message.error.code)
+            )
+        elif message.result.get("isError") is True:
+            exchange.error_code = _tool_error_code(message.result)
+        else:
+            exchange.ok = True
+        self.exchanges.append(exchange)
+
+
+class _TapRead:
+    def __init__(self, inner: Any, tap: Tap) -> None:
+        self._inner = inner
+        self._tap = tap
+
+    async def receive(self) -> SessionMessage | Exception:
+        item = await self._inner.receive()
+        self._tap.inbound(item)
+        return item  # type: ignore[no-any-return]
+
+    def __aiter__(self) -> _TapRead:
+        return self
+
+    async def __anext__(self) -> SessionMessage | Exception:
+        item = await self._inner.__anext__()
+        self._tap.inbound(item)
+        return item  # type: ignore[no-any-return]
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+    async def __aenter__(self) -> _TapRead:
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        await self.aclose()
+
+    def __getattr__(self, name: str) -> Any:  # e.g. ``last_context`` of context-aware streams
+        return getattr(self._inner, name)
+
+
+class _TapWrite:
+    def __init__(self, inner: Any, tap: Tap) -> None:
+        self._inner = inner
+        self._tap = tap
+
+    async def send(self, item: SessionMessage, /) -> None:
+        self._tap.outbound(item)
+        await self._inner.send(item)
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+    async def __aenter__(self) -> _TapWrite:
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        await self.aclose()
+
+
+def _command(text: str) -> list[str]:
+    if os.name != "nt":
+        return shlex.split(text)
+    tokens = shlex.split(text, posix=False)
+    return [t[1:-1] if len(t) >= 2 and t[0] == t[-1] and t[0] in "\"'" else t for t in tokens]
+
+
+@asynccontextmanager
+async def open_transport(args: argparse.Namespace, tap: Tap) -> AsyncIterator[tuple[_TapRead, _TapWrite]]:
+    async with AsyncExitStack() as stack:
+        if args.stdio_cmd:
+            argv = _command(args.stdio_cmd)
+            params = StdioServerParameters(command=argv[0], args=argv[1:], env=dict(os.environ), cwd=os.getcwd())
+            read, write = await stack.enter_async_context(stdio_client(params))
+        else:
+            headers = {"Authorization": f"Bearer {args.token}"} if args.token else {}
+            http = await stack.enter_async_context(
+                httpx2.AsyncClient(headers=headers, timeout=httpx2.Timeout(30.0, read=120.0), trust_env=False)
+            )
+            read, write = await stack.enter_async_context(streamable_http_client(args.url, http_client=http))
+        yield _TapRead(read, tap), _TapWrite(write, tap)
+
+
+# --------------------------------------------------------------------------- transcript
+
+
+@dataclass
+class Check:
+    name: str
+    passed: bool
+    detail: Any = None
+
+
+@dataclass
+class Step:
+    name: str
+    budget_bytes: int | None
+    checks: list[Check] = field(default_factory=list)
+    summary: dict[str, Any] = field(default_factory=dict)
+    exchanges: list[Exchange] = field(default_factory=list)
+    duration_ms: float = 0.0
+
+    def check(self, name: str, passed: bool, detail: Any = None) -> bool:
+        self.checks.append(Check(name, bool(passed), detail))
+        return bool(passed)
+
+    @property
+    def passed(self) -> bool:
+        return bool(self.checks) and all(c.passed for c in self.checks)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "step": self.name,
+            "passed": self.passed,
+            "budget_bytes": self.budget_bytes,
+            "duration_ms": self.duration_ms,
+            "exchanges": [asdict(e) for e in self.exchanges],
+            "summary": self.summary,
+            "checks": [asdict(c) for c in self.checks],
+        }
+
+
+class StepAborted(Exception):
+    """A step cannot continue; its reason is already recorded as a failed check."""
+
+
+def _describe(exc: BaseException) -> str:
+    """The leaf cause of ``exc``: transports report failures wrapped in task-group exception groups."""
+    while isinstance(exc, BaseExceptionGroup) and len(exc.exceptions) == 1:
+        exc = exc.exceptions[0]
+    return f"{type(exc).__name__}: {exc}"
+
+
+class Smoke:
+    def __init__(self, tap: Tap) -> None:
+        self.tap = tap
+        self.steps: list[Step] = []
+
+    @asynccontextmanager
+    async def step(self, name: str, budget: int | None = RESULT_BUDGET) -> AsyncIterator[Step]:
+        step = Step(name, budget)
+        mark = len(self.tap.exchanges)
+        started = time.perf_counter()
+        try:
+            yield step
+        except StepAborted:
+            pass
+        except Exception as exc:
+            step.check("completed without exception", False, _describe(exc))
+        finally:
+            step.duration_ms = round((time.perf_counter() - started) * 1000, 2)
+            step.exchanges = self.tap.exchanges[mark:]
+            if budget is not None:
+                for exchange in step.exchanges:
+                    label = exchange.method + (f" {exchange.target}" if exchange.target else "")
+                    step.check(
+                        f"{label} response <= {budget} B", exchange.response_bytes <= budget, exchange.response_bytes
+                    )
+            if not step.checks:
+                step.check("ran", False, "no check was reached")
+            self.steps.append(step)
+
+    def failed(self, name: str, detail: str) -> None:
+        """Record a step that could not run, or a failure outside any step."""
+        step = Step(name, None)
+        step.check("ran", False, detail)
+        self.steps.append(step)
+
+
+def _payload(step: Step, result: types.CallToolResult) -> dict[str, Any]:
+    blocks = [b for b in result.content if isinstance(b, types.TextContent)]
+    if not step.check("JSON text content", bool(blocks), [b.type for b in result.content]):
+        raise StepAborted
+    try:
+        data = json.loads(blocks[0].text)
+    except ValueError as exc:
+        step.check("text is JSON", False, str(exc))
+        raise StepAborted from exc
+    if not step.check("JSON object", isinstance(data, dict), type(data).__name__):
+        raise StepAborted
+    return data  # type: ignore[no-any-return]
+
+
+def _expect_success(step: Step, result: types.CallToolResult) -> dict[str, Any]:
+    data = _payload(step, result)
+    if not step.check("is_error false", result.is_error is not True, data if result.is_error else None):
+        raise StepAborted
+    return data
+
+
+def _expect_error(step: Step, result: types.CallToolResult, code: str, field_name: str | None = None) -> None:
+    data = _payload(step, result)
+    step.check("is_error true", result.is_error is True)
+    step.check(f"code {code}", data.get("code") == code, data.get("code"))
+    step.check("message and recovery present", bool(data.get("message")) and bool(data.get("recovery")))
+    if field_name is not None:
+        step.check(f"field {field_name}", data.get("field") == field_name, data.get("field"))
+    step.summary["error"] = data
+
+
+def _single[T](step: Step, contents: Sequence[object], kind: type[T]) -> T:
+    """The only resource contents item, which must be of ``kind``."""
+    found = contents[0] if len(contents) == 1 else None
+    if not isinstance(found, kind):
+        step.check(f"one {kind.__name__}", False, [type(c).__name__ for c in contents])
+        raise StepAborted
+    return found
+
+
+def _choose_channel(args: argparse.Namespace, channels: list[dict[str, Any]]) -> tuple[int, str]:
+    if args.channel is not None:
+        return args.channel, "--channel"
+    for channel in channels:
+        name = str(channel.get("name", ""))
+        if NUCLEAR_STAIN.search(name):
+            return int(channel["index"]), f"nuclear stain by name ({name})"
+    return 0, "first channel (no channel name looks like a nuclear stain)"
+
+
+async def _wait(client: Client, step: Step, job_id: str, deadline: float) -> dict[str, Any]:
+    """Repeat ``job action=wait`` until a terminal state or the transcript deadline."""
+    polls = 0
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            step.check("finished before --timeout", False, f"{polls} wait calls")
+            raise StepAborted
+        timeout_s = round(min(JOB_WAIT_S, max(1.0, remaining)), 1)
+        job = _expect_success(
+            step, await client.call_tool("job", {"job_id": job_id, "action": "wait", "timeout_s": timeout_s})
+        )
+        polls += 1
+        step.summary["wait_calls"] = polls
+        if job.get("state") in TERMINAL_STATES:
+            return job
+
+
+def _artifact_digest(contents: types.BlobResourceContents, data: bytes) -> str:
+    """SHA-256 of the stored artifact: the server names it when it had to reduce the PNG for MCP."""
+    original = (contents.meta or {}).get("bia/artifact_sha256")
+    return original if isinstance(original, str) else hashlib.sha256(data).hexdigest()
+
+
+# --------------------------------------------------------------------------- the transcript
+
+
+async def run(args: argparse.Namespace) -> dict[str, Any]:
+    tap = Tap()
+    smoke = Smoke(tap)
+    started_at = datetime.now(UTC)
+    server: dict[str, Any] = {}
+    client = Client(
+        open_transport(args, tap),
+        mode="legacy",
+        cache=None,
+        client_info=types.Implementation(name=CLIENT_NAME, version=__version__),
+    )
+    try:
+        async with AsyncExitStack() as stack:
+            await _transcript(args, smoke, client, stack, server, time.monotonic() + args.timeout)
+    except Exception as exc:
+        smoke.failed("session", _describe(exc))
+    return _report(args, smoke, started_at, server)
+
+
+async def _transcript(
+    args: argparse.Namespace,
+    smoke: Smoke,
+    client: Client,
+    stack: AsyncExitStack,
+    server: dict[str, Any],
+    deadline: float,
+) -> None:
+    state: dict[str, Any] = {}
+
+    async with smoke.step("initialize", INITIALIZE_BUDGET) as step:
+        await stack.enter_async_context(client)
+        info = client.server_info
+        instructions = client.instructions or ""
+        server.update(
+            name=info.name if info else None,
+            title=info.title if info else None,
+            version=info.version if info else None,
+            protocol_version=client.protocol_version,
+            instructions_bytes=len(instructions.encode()),
+        )
+        step.summary = dict(server)
+        step.check("server name bioimage-agent", server["name"] == "bioimage-agent", server["name"])
+        step.check("instructions name overview", "overview" in instructions, instructions)
+        step.check("tools capability", client.server_capabilities.tools is not None)
+        step.check("resources capability", client.server_capabilities.resources is not None)
+        state["connected"] = True
+    if not state.get("connected"):
+        smoke.failed("session", "initialize failed; nothing else can run")
+        return
+
+    async with smoke.step("tools_list", TOOLS_LIST_BUDGET) as step:
+        listed = await client.list_tools()
+        names = [tool.name for tool in listed.tools]
+        step.summary = {"tools": names}
+        step.check("exactly the six product tools", sorted(names) == sorted(EXPECTED_TOOLS), names)
+        step.check("object input schemas", all(tool.input_schema.get("type") == "object" for tool in listed.tools))
+
+    async with smoke.step("overview", OVERVIEW_BUDGET) as step:
+        data = _expect_success(step, await client.call_tool("overview", {}))
+        engines = {e.get("name"): e for e in data.get("engines", []) if isinstance(e, dict)}
+        step.summary = {
+            "version": data.get("version"),
+            "engines": {name: e.get("available") for name, e in engines.items()},
+            "recent_runs": len(data.get("recent_runs", [])),
+            "queue": data.get("queue"),
+            "next": data.get("next"),
+        }
+        step.check("next call suggested", bool(data.get("next")))
+        engine = engines.get(args.engine, {})
+        step.check(f"engine {args.engine} available", engine.get("available") is True, engine.get("reason"))
+
+    async with smoke.step("inspect_image") as step:
+        image = _expect_success(step, await client.call_tool("inspect_image", {"ref": args.ref}))
+        channels = [c for c in image.get("channels", []) if isinstance(c, dict)]
+        channel, reason = _choose_channel(args, channels)
+        state["channel"] = channel
+        step.summary = {
+            "ref": image.get("ref"),
+            "name": image.get("name"),
+            "format": image.get("format"),
+            "shape_tczyx": [image.get(f"size_{axis}") for axis in "tczyx"],
+            "dtype": image.get("dtype"),
+            "levels": len(image.get("levels", [])),
+            "channels": [c.get("name") for c in channels],
+            "pixel_size": image.get("pixel_size"),
+            "channel_choice": {"index": channel, "reason": reason},
+        }
+        step.check("channel in range", 0 <= channel < int(image.get("size_c") or 0), channel)
+
+    segment_args: dict[str, Any] = {
+        "ref": args.ref,
+        "channel": state.get("channel", args.channel or 0),
+        "engine": args.engine,
+        "idempotency_key": f"smoke-{uuid.uuid4().hex}",
+    }
+    if args.level is not None:
+        segment_args["level"] = args.level
+
+    async with smoke.step("segment") as step:
+        started = _expect_success(step, await client.call_tool("segment", segment_args))
+        step.summary = {"arguments": segment_args, "result": started}
+        step.check(
+            "result is {job_id,run_id,state,queue_position}",
+            {"job_id", "run_id", "state"} <= set(started) <= {"job_id", "run_id", "state", "queue_position"},
+            sorted(started),
+        )
+        state["job_id"], state["run_id"] = started.get("job_id"), started.get("run_id")
+
+    if state.get("job_id"):
+        async with smoke.step("job_wait") as step:
+            wait_started = time.perf_counter()
+            job = await _wait(client, step, str(state["job_id"]), deadline)
+            step.summary.update(
+                state=job.get("state"),
+                object_count=job.get("object_count"),
+                error=job.get("error"),
+                seconds=round(time.perf_counter() - wait_started, 2),
+            )
+            state["succeeded"] = step.check("state succeeded", job.get("state") == "succeeded", job.get("state"))
+            if state["succeeded"]:
+                step.check("objects found", int(job.get("object_count") or 0) > 0, job.get("object_count"))
+    else:
+        smoke.failed("job_wait", "skipped: segment returned no job_id")
+
+    if state.get("succeeded"):
+        await _run_outputs(client, smoke, args, str(state["run_id"]))
+    else:
+        for name in ("measurements", "manifest_resource", "overlay_resource", "measurements_csv"):
+            smoke.failed(name, "skipped: no succeeded run")
+
+    async with smoke.step("invalid_argument") as step:
+        arguments = {"ref": args.ref, "z": -1}
+        step.summary["arguments"] = arguments
+        _expect_error(step, await client.call_tool("segment", arguments), "INVALID_ARGUMENT", "z")
+
+    async with smoke.step("forbidden_remote_host") as step:
+        step.summary["ref"] = FORBIDDEN_REMOTE
+        _expect_error(step, await client.call_tool("inspect_image", {"ref": FORBIDDEN_REMOTE}), "SOURCE_FORBIDDEN")
+
+    async with smoke.step("forbidden_path_escape") as step:
+        step.summary["ref"] = FORBIDDEN_PATH
+        _expect_error(step, await client.call_tool("inspect_image", {"ref": FORBIDDEN_PATH}), "SOURCE_FORBIDDEN")
+
+    async with smoke.step("cancel_second_job") as step:
+        second_args = {**segment_args, "idempotency_key": f"smoke-{uuid.uuid4().hex}"}
+        second = _expect_success(step, await client.call_tool("segment", second_args))
+        job_id = str(second.get("job_id"))
+        cancelled = _expect_success(step, await client.call_tool("job", {"job_id": job_id, "action": "cancel"}))
+        step.summary.update(job_id=job_id, state_after_cancel=cancelled.get("state"))
+        final = cancelled if cancelled.get("state") in TERMINAL_STATES else await _wait(client, step, job_id, deadline)
+        step.summary["final_state"] = final.get("state")
+        step.check("state cancelled", final.get("state") == "cancelled", final.get("state"))
+
+
+async def _run_outputs(client: Client, smoke: Smoke, args: argparse.Namespace, run_id: str) -> None:
+    """Measurements page, then the manifest, overlay and CSV resources of the succeeded run."""
+    state: dict[str, Any] = {}
+
+    async with smoke.step("measurements") as step:
+        page = _expect_success(step, await client.call_tool("measurements", {"run_id": run_id, "filter": args.filter}))
+        rows, columns = page.get("rows", []), page.get("columns", [])
+        total, matched = int(page.get("total", -1)), int(page.get("matched", -1))
+        state["total"] = total
+        step.summary = {
+            "total": total,
+            "matched": matched,
+            "rows": len(rows),
+            "next_cursor": page.get("next_cursor") is not None,
+            "units_available": page.get("units_available"),
+            "filter": page.get("filter"),
+            "summary": page.get("summary"),
+        }
+        step.check("0 <= matched <= total", 0 <= matched <= total, [matched, total])
+        step.check("rows <= matched", len(rows) <= matched, len(rows))
+        step.check("rows match columns", all(len(row) == len(columns) for row in rows), len(columns))
+        step.check("next_cursor iff rows remain", (page.get("next_cursor") is not None) == (len(rows) < matched))
+
+    async with smoke.step("manifest_resource") as step:
+        read = await client.read_resource(f"bia://runs/{run_id}/manifest.json")
+        text = _single(step, read.contents, types.TextResourceContents)
+        manifest = json.loads(text.text)
+        artifacts = {a["name"]: a for a in manifest.get("artifacts", [])}
+        state["overlay"] = artifacts.get("overlay.png", {})
+        step.summary = {
+            "schema": manifest.get("schema"),
+            "status": manifest.get("status"),
+            "object_count": manifest.get("object_count"),
+            "artifacts": sorted(artifacts),
+        }
+        step.check("application/json", text.mime_type == "application/json", text.mime_type)
+        step.check("bia.run/1", manifest.get("schema") == "bia.run/1", manifest.get("schema"))
+        step.check("run succeeded", manifest.get("status") == "succeeded", manifest.get("status"))
+
+    async with smoke.step("overlay_resource", None) as step:
+        read = await client.read_resource(f"bia://runs/{run_id}/overlay.png")
+        blob = _single(step, read.contents, types.BlobResourceContents)
+        png = base64.b64decode(blob.blob)
+        artifact = state.get("overlay", {})
+        step.summary = {
+            "mime_type": blob.mime_type,
+            "bytes": len(png),
+            "sha256": hashlib.sha256(png).hexdigest(),
+            "reduced_for_mcp": "bia/artifact_sha256" in (blob.meta or {}),
+            "manifest_bytes": artifact.get("bytes"),
+            "manifest_sha256": artifact.get("sha256"),
+        }
+        step.check("image/png", blob.mime_type == "image/png", blob.mime_type)
+        step.check("PNG signature", png.startswith(PNG_SIGNATURE))
+        step.check(f"PNG <= {OVERLAY_PNG_BUDGET} B", len(png) <= OVERLAY_PNG_BUDGET, len(png))
+        step.check(
+            "SHA-256 matches the manifest artifact",
+            _artifact_digest(blob, png) == artifact.get("sha256"),
+            artifact.get("sha256"),
+        )
+
+    async with smoke.step("measurements_csv", None) as step:
+        read = await client.read_resource(f"bia://runs/{run_id}/measurements.csv")
+        text = _single(step, read.contents, types.TextResourceContents)
+        table = list(csv.reader(io.StringIO(text.text)))
+        step.summary = {
+            "bytes": len(text.text.encode()),
+            "rows": len(table) - 1,
+            "columns": len(table[0]) if table else 0,
+        }
+        step.check("text/csv", text.mime_type == "text/csv", text.mime_type)
+        step.check("CSV rows == measurements total", len(table) - 1 == state.get("total"), state.get("total"))
+
+
+def _report(args: argparse.Namespace, smoke: Smoke, started_at: datetime, server: dict[str, Any]) -> dict[str, Any]:
+    exchanges = smoke.tap.exchanges
+    by_method: dict[str, int] = {}
+    for exchange in exchanges:
+        key = exchange.method + (f" {exchange.target}" if exchange.method == "tools/call" else "")
+        by_method[key] = max(by_method.get(key, 0), exchange.response_bytes)
+    failures = [f"{s.name}: {c.name} ({c.detail})" for s in smoke.steps for c in s.checks if not c.passed]
+    finished_at = datetime.now(UTC)
+    target: dict[str, Any] = (
+        {"transport": "stdio", "command": _command(args.stdio_cmd)}
+        if args.stdio_cmd
+        else {"transport": "http", "url": args.url, "token": args.token is not None}
+    )
+    return {
+        "schema": SCHEMA,
+        "passed": not failures,
+        "started_at": started_at.isoformat(),
+        "finished_at": finished_at.isoformat(),
+        "duration_s": round((finished_at - started_at).total_seconds(), 2),
+        "target": target,
+        "client": {"name": CLIENT_NAME, "version": __version__, "mode": "legacy (initialize handshake)"},
+        "server": server,
+        "options": {
+            "ref": args.ref,
+            "channel": args.channel,
+            "engine": args.engine,
+            "level": args.level,
+            "timeout_s": args.timeout,
+            "filter": args.filter,
+        },
+        "budgets_bytes": {
+            "initialize": INITIALIZE_BUDGET,
+            "tools/list": TOOLS_LIST_BUDGET,
+            "overview": OVERVIEW_BUDGET,
+            "other results": RESULT_BUDGET,
+            "overlay png": OVERLAY_PNG_BUDGET,
+        },
+        "totals": {
+            "requests": len(exchanges),
+            "request_bytes": sum(e.request_bytes for e in exchanges),
+            "response_bytes": sum(e.response_bytes for e in exchanges),
+            "max_response_bytes": by_method,
+        },
+        "steps": [s.as_dict() for s in smoke.steps],
+        "failures": failures,
+    }
+
+
+# --------------------------------------------------------------------------- entry point
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0] if __doc__ else None)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--stdio-cmd", help='Command serving MCP on stdio, e.g. "bia mcp --transport stdio"')
+    target.add_argument("--url", help="Streamable HTTP endpoint, e.g. http://127.0.0.1:8765/mcp")
+    parser.add_argument("--token", default=os.environ.get("BIA_TOKEN"), help="Bearer token (default: BIA_TOKEN)")
+    parser.add_argument("--ref", default="idr:6001240", help="Image to segment")
+    parser.add_argument("--channel", type=int, help="Channel index (default: nuclear stain by name, else 0)")
+    parser.add_argument("--engine", default="cellpose", choices=["cellpose", "baseline"])
+    parser.add_argument("--level", type=int, help="Pyramid level (default: the server's)")
+    parser.add_argument("--timeout", type=float, default=600.0, help="Seconds the whole transcript may take")
+    parser.add_argument("--filter", default="area_um2 > 30", help="measurements filter")
+    parser.add_argument("--out", type=Path, default=Path("docs/evidence/mcp_smoke_task_0002.json"))
+    args = parser.parse_args(argv)
+    if args.timeout <= 0:
+        parser.error("--timeout must be positive")
+    return args
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    report = anyio.run(run, args)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    for step in report["steps"]:
+        largest = max((e["response_bytes"] for e in step["exchanges"]), default=0)
+        print(
+            f"{'PASS' if step['passed'] else 'FAIL'} {step['step']:<22} {step['duration_ms']:>10.1f} ms "
+            f"{len(step['exchanges']):>3} requests, largest response {largest} B"
+        )
+    for failure in report["failures"]:
+        print(f"  failed: {failure}", file=sys.stderr)
+    print(f"{'PASSED' if report['passed'] else 'FAILED'}: transcript written to {args.out}")
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

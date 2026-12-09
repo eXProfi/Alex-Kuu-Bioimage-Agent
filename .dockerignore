@@ -1,0 +1,32 @@
+# Allow-list build context for docker/Dockerfile.cpu: only the files the image
+# is built from are sent to the builder. Everything else (agent state, caches,
+# local environments, run stores, design assets, secrets) stays out.
+*
+
+!pyproject.toml
+!uv.lock
+!README.md
+!THIRD_PARTY.md
+!LICENSE
+!LICENSE.*
+!src/
+!web/
+
+# Build outputs and caches inside the allowed directories.
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.ruff_cache/
+**/.mypy_cache/
+web/node_modules/
+web/dist/
+web/coverage/
+web/test-results/
+web/playwright-report/
+web/blob-report/
+web/.vite/
+web/*.tsbuildinfo
+**/.env
+**/.env.*
+**/.DS_Store
+**/Thumbs.db

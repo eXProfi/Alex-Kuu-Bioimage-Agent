@@ -1,0 +1,965 @@
+{
+  "schema": "bia.mcp_smoke/1",
+  "passed": true,
+  "started_at": "2026-12-09T22:39:09.243983+00:00",
+  "finished_at": "2026-12-09T22:39:48.505781+00:00",
+  "duration_s": 39.26,
+  "target": {
+    "transport": "stdio",
+    "command": [
+      "docker",
+      "run",
+      "-i",
+      "--rm",
+      "bioimage-agent:cpu",
+      "mcp",
+      "--transport",
+      "stdio"
+    ]
+  },
+  "client": {
+    "name": "bia-mcp-smoke",
+    "version": "0.1.0",
+    "mode": "legacy (initialize handshake)"
+  },
+  "server": {
+    "name": "bioimage-agent",
+    "title": "Bioimage Agent Studio",
+    "version": "0.1.0",
+    "protocol_version": "2025-11-25",
+    "instructions_bytes": 378
+  },
+  "options": {
+    "ref": "zarr:https://allencell.s3.amazonaws.com/aics/nuc-morph-dataset/hipsc_fov_nuclei_timelapse_dataset/hipsc_fov_nuclei_timelapse_data_used_for_analysis/pcna_dna_dye_fov_timelapse_dataset/20230414_01/raw.ome.zarr",
+    "channel": 1,
+    "engine": "cellpose",
+    "level": 2,
+    "timeout_s": 600.0,
+    "filter": "area_um2 > 30"
+  },
+  "budgets_bytes": {
+    "initialize": 2048,
+    "tools/list": 8192,
+    "overview": 4096,
+    "other results": 16384,
+    "overlay png": 524288
+  },
+  "totals": {
+    "requests": 16,
+    "request_bytes": 2947,
+    "response_bytes": 502391,
+    "max_response_bytes": {
+      "initialize": 650,
+      "tools/list": 5269,
+      "tools/call overview": 960,
+      "tools/call inspect_image": 1366,
+      "tools/call segment": 269,
+      "tools/call job": 936,
+      "tools/call measurements": 8942,
+      "resources/read": 413756
+    }
+  },
+  "steps": [
+    {
+      "step": "initialize",
+      "passed": true,
+      "budget_bytes": 2048,
+      "duration_ms": 4414.95,
+      "exchanges": [
+        {
+          "method": "initialize",
+          "target": null,
+          "request_bytes": 162,
+          "response_bytes": 650,
+          "latency_ms": 4307.27,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "name": "bioimage-agent",
+        "title": "Bioimage Agent Studio",
+        "version": "0.1.0",
+        "protocol_version": "2025-11-25",
+        "instructions_bytes": 378
+      },
+      "checks": [
+        {
+          "name": "server name bioimage-agent",
+          "passed": true,
+          "detail": "bioimage-agent"
+        },
+        {
+          "name": "instructions name overview",
+          "passed": true,
+          "detail": "Bioimage Agent Studio segments and measures cell nuclei in microscopy images. Call overview first: it lists engines, accepted image references, recent runs and the next call. Typical flow: inspect_image, segment, job with action=wait until succeeded, then measurements with a filter such as area_um2 > 30. Failed calls return JSON {code,message,field,recovery}; follow recovery."
+        },
+        {
+          "name": "tools capability",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "resources capability",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "initialize response <= 2048 B",
+          "passed": true,
+          "detail": 650
+        }
+      ]
+    },
+    {
+      "step": "tools_list",
+      "passed": true,
+      "budget_bytes": 8192,
+      "duration_ms": 9.89,
+      "exchanges": [
+        {
+          "method": "tools/list",
+          "target": null,
+          "request_bytes": 46,
+          "response_bytes": 5269,
+          "latency_ms": 8.15,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "tools": [
+          "overview",
+          "find_images",
+          "inspect_image",
+          "segment",
+          "job",
+          "measurements"
+        ]
+      },
+      "checks": [
+        {
+          "name": "exactly the six product tools",
+          "passed": true,
+          "detail": [
+            "overview",
+            "find_images",
+            "inspect_image",
+            "segment",
+            "job",
+            "measurements"
+          ]
+        },
+        {
+          "name": "object input schemas",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/list response <= 8192 B",
+          "passed": true,
+          "detail": 5269
+        }
+      ]
+    },
+    {
+      "step": "overview",
+      "passed": true,
+      "budget_bytes": 4096,
+      "duration_ms": 9.5,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "overview",
+          "request_bytes": 90,
+          "response_bytes": 960,
+          "latency_ms": 7.78,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "version": "0.1.0",
+        "engines": {
+          "baseline": true,
+          "cellpose": true
+        },
+        "recent_runs": 0,
+        "queue": {
+          "running": 0,
+          "queued": 0,
+          "capacity": 8
+        },
+        "next": "inspect_image {\"ref\":\"idr:6001240\"}, then segment {\"ref\":\"idr:6001240\"}"
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "next call suggested",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "engine cellpose available",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call overview response <= 4096 B",
+          "passed": true,
+          "detail": 960
+        }
+      ]
+    },
+    {
+      "step": "inspect_image",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 2155.54,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "inspect_image",
+          "request_bytes": 310,
+          "response_bytes": 1366,
+          "latency_ms": 2154.63,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "ref": "zarr:https://allencell.s3.amazonaws.com/aics/nuc-morph-dataset/hipsc_fov_nuclei_timelapse_dataset/hipsc_fov_nuclei_timelapse_data_used_for_analysis/pcna_dna_dye_fov_timelapse_dataset/20230414_01/raw.ome.zarr",
+        "name": "raw",
+        "format": "ome-zarr",
+        "shape_tczyx": [
+          188,
+          2,
+          150,
+          2048,
+          2332
+        ],
+        "dtype": "uint16",
+        "levels": 5,
+        "channels": [
+          "GFP",
+          "Spy650"
+        ],
+        "pixel_size": {
+          "x": 0.14499219272808386,
+          "y": 0.14499219272808386,
+          "z": 0.4,
+          "unit": "µm"
+        },
+        "channel_choice": {
+          "index": 1,
+          "reason": "--channel"
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "channel in range",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "tools/call inspect_image response <= 16384 B",
+          "passed": true,
+          "detail": 1366
+        }
+      ]
+    },
+    {
+      "step": "segment",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 14.86,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 405,
+          "response_bytes": 209,
+          "latency_ms": 13.98,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "arguments": {
+          "ref": "zarr:https://allencell.s3.amazonaws.com/aics/nuc-morph-dataset/hipsc_fov_nuclei_timelapse_dataset/hipsc_fov_nuclei_timelapse_data_used_for_analysis/pcna_dna_dye_fov_timelapse_dataset/20230414_01/raw.ome.zarr",
+          "channel": 1,
+          "engine": "cellpose",
+          "idempotency_key": "smoke-2b4b1c89dcb941e0935ebabb609b1233",
+          "level": 2
+        },
+        "result": {
+          "job_id": "job_e78d8c302787",
+          "run_id": "run_20261209T223915Z_9d4c617c",
+          "state": "queued",
+          "queue_position": 1
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "result is {job_id,run_id,state,queue_position}",
+          "passed": true,
+          "detail": [
+            "job_id",
+            "queue_position",
+            "run_id",
+            "state"
+          ]
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 209
+        }
+      ]
+    },
+    {
+      "step": "job_wait",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 30026.91,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 145,
+          "response_bytes": 819,
+          "latency_ms": 30025.96,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "wait_calls": 1,
+        "state": "succeeded",
+        "object_count": 167,
+        "error": null,
+        "seconds": 30.03
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state succeeded",
+          "passed": true,
+          "detail": "succeeded"
+        },
+        {
+          "name": "objects found",
+          "passed": true,
+          "detail": 167
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 819
+        }
+      ]
+    },
+    {
+      "step": "measurements",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 327.43,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "measurements",
+          "request_bytes": 159,
+          "response_bytes": 8942,
+          "latency_ms": 326.14,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "total": 167,
+        "matched": 167,
+        "rows": 20,
+        "next_cursor": true,
+        "units_available": true,
+        "filter": "area_um2 > 30",
+        "summary": [
+          {
+            "column": "area_um2",
+            "min": 40.02728925279424,
+            "max": 312.4819471919819,
+            "mean": 183.69289021003812,
+            "median": 187.35462280509572
+          },
+          {
+            "column": "area_px",
+            "min": 119.0,
+            "max": 929.0,
+            "mean": 546.1137724550898,
+            "median": 557.0
+          },
+          {
+            "column": "circularity",
+            "min": 0.6326028252689334,
+            "max": 0.9903442724714405,
+            "mean": 0.8923772669005725,
+            "median": 0.9127983302445487
+          },
+          {
+            "column": "mean_intensity",
+            "min": 127.31,
+            "max": 714.1588983050848,
+            "mean": 213.88960753822002,
+            "median": 183.56711915535445
+          }
+        ]
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "0 <= matched <= total",
+          "passed": true,
+          "detail": [
+            167,
+            167
+          ]
+        },
+        {
+          "name": "rows <= matched",
+          "passed": true,
+          "detail": 20
+        },
+        {
+          "name": "rows match columns",
+          "passed": true,
+          "detail": 28
+        },
+        {
+          "name": "next_cursor iff rows remain",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call measurements response <= 16384 B",
+          "passed": true,
+          "detail": 8942
+        }
+      ]
+    },
+    {
+      "step": "manifest_resource",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 83.63,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://runs/run_20261209T223915Z_9d4c617c/manifest.json",
+          "request_bytes": 124,
+          "response_bytes": 3602,
+          "latency_ms": 81.79,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "schema": "bia.run/1",
+        "status": "succeeded",
+        "object_count": 167,
+        "artifacts": [
+          "labels.ome.tif",
+          "measurements.csv",
+          "overlay.png",
+          "run.log.jsonl"
+        ]
+      },
+      "checks": [
+        {
+          "name": "application/json",
+          "passed": true,
+          "detail": "application/json"
+        },
+        {
+          "name": "bia.run/1",
+          "passed": true,
+          "detail": "bia.run/1"
+        },
+        {
+          "name": "run succeeded",
+          "passed": true,
+          "detail": "succeeded"
+        },
+        {
+          "name": "resources/read bia://runs/run_20261209T223915Z_9d4c617c/manifest.json response <= 16384 B",
+          "passed": true,
+          "detail": 3602
+        }
+      ]
+    },
+    {
+      "step": "overlay_resource",
+      "passed": true,
+      "budget_bytes": null,
+      "duration_ms": 72.09,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://runs/run_20261209T223915Z_9d4c617c/overlay.png",
+          "request_bytes": 122,
+          "response_bytes": 413756,
+          "latency_ms": 65.65,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "mime_type": "image/png",
+        "bytes": 310209,
+        "sha256": "684bed6bdb930874252530ce18292c3ec8070a1b4c15a76db30642075935cc16",
+        "reduced_for_mcp": false,
+        "manifest_bytes": 310209,
+        "manifest_sha256": "684bed6bdb930874252530ce18292c3ec8070a1b4c15a76db30642075935cc16"
+      },
+      "checks": [
+        {
+          "name": "image/png",
+          "passed": true,
+          "detail": "image/png"
+        },
+        {
+          "name": "PNG signature",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "PNG <= 524288 B",
+          "passed": true,
+          "detail": 310209
+        },
+        {
+          "name": "SHA-256 matches the manifest artifact",
+          "passed": true,
+          "detail": "684bed6bdb930874252530ce18292c3ec8070a1b4c15a76db30642075935cc16"
+        }
+      ]
+    },
+    {
+      "step": "measurements_csv",
+      "passed": true,
+      "budget_bytes": null,
+      "duration_ms": 20.03,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://runs/run_20261209T223915Z_9d4c617c/measurements.csv",
+          "request_bytes": 128,
+          "response_bytes": 64033,
+          "latency_ms": 17.42,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "bytes": 63716,
+        "rows": 167,
+        "columns": 28
+      },
+      "checks": [
+        {
+          "name": "text/csv",
+          "passed": true,
+          "detail": "text/csv"
+        },
+        {
+          "name": "CSV rows == measurements total",
+          "passed": true,
+          "detail": 167
+        }
+      ]
+    },
+    {
+      "step": "invalid_argument",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 17.66,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 312,
+          "response_bytes": 269,
+          "latency_ms": 16.72,
+          "ok": false,
+          "error_code": "INVALID_ARGUMENT"
+        }
+      ],
+      "summary": {
+        "arguments": {
+          "ref": "zarr:https://allencell.s3.amazonaws.com/aics/nuc-morph-dataset/hipsc_fov_nuclei_timelapse_dataset/hipsc_fov_nuclei_timelapse_data_used_for_analysis/pcna_dna_dye_fov_timelapse_dataset/20230414_01/raw.ome.zarr",
+          "z": -1
+        },
+        "error": {
+          "code": "INVALID_ARGUMENT",
+          "message": "Invalid z: Input should be greater than or equal to 0.",
+          "field": "z",
+          "recovery": "Correct the named field and repeat the call."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code INVALID_ARGUMENT",
+          "passed": true,
+          "detail": "INVALID_ARGUMENT"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "field z",
+          "passed": true,
+          "detail": "z"
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 269
+        }
+      ]
+    },
+    {
+      "step": "forbidden_remote_host",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 14.61,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "inspect_image",
+          "request_bytes": 135,
+          "response_bytes": 304,
+          "latency_ms": 13.73,
+          "ok": false,
+          "error_code": "SOURCE_FORBIDDEN"
+        }
+      ],
+      "summary": {
+        "ref": "zarr:https://example.com/x.zarr",
+        "error": {
+          "code": "SOURCE_FORBIDDEN",
+          "message": "The remote source host is not allowed.",
+          "field": "ref",
+          "recovery": "Use idr:<image id>, a zarr: URL on an allow-listed host, or file:<path> inside the data root."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code SOURCE_FORBIDDEN",
+          "passed": true,
+          "detail": "SOURCE_FORBIDDEN"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call inspect_image response <= 16384 B",
+          "passed": true,
+          "detail": 304
+        }
+      ]
+    },
+    {
+      "step": "forbidden_path_escape",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 10.15,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "inspect_image",
+          "request_bytes": 126,
+          "response_bytes": 296,
+          "latency_ms": 9.48,
+          "ok": false,
+          "error_code": "SOURCE_FORBIDDEN"
+        }
+      ],
+      "summary": {
+        "ref": "file:../../outside.tif",
+        "error": {
+          "code": "SOURCE_FORBIDDEN",
+          "message": "Path is outside the data root.",
+          "field": "ref",
+          "recovery": "Use idr:<image id>, a zarr: URL on an allow-listed host, or file:<path> inside the data root."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code SOURCE_FORBIDDEN",
+          "passed": true,
+          "detail": "SOURCE_FORBIDDEN"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call inspect_image response <= 16384 B",
+          "passed": true,
+          "detail": 296
+        }
+      ]
+    },
+    {
+      "step": "cancel_second_job",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 68.88,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 406,
+          "response_bytes": 210,
+          "latency_ms": 44.77,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 131,
+          "response_bytes": 770,
+          "latency_ms": 14.77,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 146,
+          "response_bytes": 936,
+          "latency_ms": 6.74,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "job_id": "job_9771895974da",
+        "state_after_cancel": "running",
+        "wait_calls": 1,
+        "final_state": "cancelled"
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state cancelled",
+          "passed": true,
+          "detail": "cancelled"
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 210
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 770
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 936
+        }
+      ]
+    }
+  ],
+  "failures": []
+}

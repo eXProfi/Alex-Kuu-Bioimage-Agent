@@ -1,0 +1,386 @@
+"""REST routes of connection packet §4. Every route delegates to one ``App`` operation.
+
+Blocking ``App`` calls run outside the event loop: plain ``def`` endpoints run in
+Starlette's thread pool; job waits (up to 30 s) use a separate bounded limiter so
+long waits never starve tile and table requests.
+"""
+
+from __future__ import annotations
+
+import functools
+import math
+from typing import TYPE_CHECKING, Annotated, Any, Literal
+
+import anyio
+from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import Path as PathParam
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
+
+from bioimage_agent import __version__
+from bioimage_agent.domain.errors import BiaError, ErrorCode, ErrorPayload
+from bioimage_agent.domain.types import (
+    ChannelRender,
+    Histogram,
+    ImageMetadata,
+    ImagePage,
+    JobInfo,
+    LabelTileMode,
+    McpCallRecord,
+    McpClientInfo,
+    MeasurementsPage,
+    ObjectDetail,
+    Overview,
+    PlaneSelection,
+    QcFinding,
+    RunManifest,
+    RunPage,
+    SegmentRequest,
+    StatusInfo,
+)
+
+from .models import HealthLive, HealthReady, LabelAt
+
+__all__ = [
+    "IMAGE_TILE_CACHE",
+    "LABEL_TILE_CACHE",
+    "MAX_TILE_CHANNELS",
+    "WAIT_CONCURRENCY",
+    "client_label",
+    "get_app",
+    "parse_channels",
+    "parse_z",
+    "router",
+]
+
+IMAGE_TILE_CACHE = "private, max-age=300"
+LABEL_TILE_CACHE = "private, max-age=31536000, immutable"  # runs are immutable
+ARTIFACT_CACHE = "private, max-age=31536000, immutable"
+MAX_TILE_CHANNELS = 16
+WAIT_CONCURRENCY = 16  # concurrent blocking job waits; extra waiters get the current status
+
+
+def get_app(request: Request) -> Any:
+    """The ``App`` bound by :func:`bioimage_agent.api.create_api`."""
+    return request.app.state.bia_app
+
+
+if TYPE_CHECKING:
+    from bioimage_agent.app import App
+
+    BiaApp = App
+else:
+    # Resolved at runtime by FastAPI; the App module is not imported by the API package.
+    BiaApp = Annotated[Any, Depends(get_app)]
+
+ClientHeader = Annotated[
+    str | None,
+    Header(description="Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'"),
+]
+
+_ERRORS: dict[int | str, dict[str, Any]] = {
+    "default": {"model": ErrorPayload, "description": "Structured error (ErrorPayload)"},
+}
+_Z_HELP = "Z index, 'max' for a maximum projection, 'mid' or empty for the middle plane"
+_FILTER_HELP = "Clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'"
+_PNG: dict[int | str, dict[str, Any]] = {200: {"content": {"image/png": {}}, "description": "PNG image"}}
+
+router = APIRouter(responses=_ERRORS)
+
+
+# ------------------------------------------------------------------ helpers
+
+
+def client_label(header: str | None) -> Literal["studio", "api"]:
+    """Job ``client`` for a REST call: ``studio`` when the web client says so, otherwise ``api``."""
+    return "studio" if header is not None and header.strip().lower() == "studio" else "api"
+
+
+def parse_z(value: str | None) -> int | Literal["max"] | None:
+    """``z`` query value: an index, ``max`` (projection), or ``mid``/empty (middle plane → ``None``)."""
+    if value is None or value.strip() == "" or value.strip().lower() == "mid":
+        return None
+    text = value.strip().lower()
+    if text == "max":
+        return "max"
+    if text.isdigit():
+        return int(text)
+    raise BiaError(ErrorCode.INVALID_ARGUMENT, "z must be an integer ≥ 0, 'mid' or 'max'.", field="z")
+
+
+def parse_channels(spec: str) -> list[ChannelRender]:
+    """Parse ``index:RRGGBB:low:high`` items joined by ``;`` (``#`` before the colour is optional)."""
+    items = [item.strip() for item in spec.split(";") if item.strip()]
+    if not items:
+        raise BiaError(ErrorCode.INVALID_ARGUMENT, "ch must name at least one channel.", field="ch")
+    if len(items) > MAX_TILE_CHANNELS:
+        raise BiaError(ErrorCode.INVALID_ARGUMENT, f"ch may name at most {MAX_TILE_CHANNELS} channels.", field="ch")
+    channels: list[ChannelRender] = []
+    for item in items:
+        parts = item.split(":")
+        if len(parts) != 4:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT, f"ch item {item!r} must have the form index:RRGGBB:low:high.", field="ch"
+            )
+        index_text, color, low_text, high_text = parts
+        try:
+            low, high = float(low_text), float(high_text)
+            if not (math.isfinite(low) and math.isfinite(high)):
+                raise ValueError("low and high must be finite")
+            channels.append(
+                ChannelRender(
+                    index=int(index_text),
+                    color=color if color.startswith("#") else f"#{color}",
+                    low=low,
+                    high=high,
+                )
+            )
+        except (ValueError, ValidationError) as exc:
+            detail = exc.errors()[0]["msg"] if isinstance(exc, ValidationError) else str(exc)
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, f"ch item {item!r}: {detail}", field="ch") from exc
+    return channels
+
+
+def _columns(value: str | None) -> list[str] | None:
+    if value is None:
+        return None
+    names = [name.strip() for name in value.split(",") if name.strip()]
+    return names or None
+
+
+def _wait_limiter(request: Request) -> anyio.CapacityLimiter:
+    state = request.app.state
+    limiter = getattr(state, "wait_limiter", None)
+    if limiter is None:
+        limiter = anyio.CapacityLimiter(WAIT_CONCURRENCY)
+        state.wait_limiter = limiter
+    return limiter
+
+
+def _png(content: bytes, cache_control: str) -> Response:
+    return Response(content=content, media_type="image/png", headers={"Cache-Control": cache_control})
+
+
+# ------------------------------------------------------------------ health
+
+
+@router.get("/health/live", response_model=HealthLive, tags=["health"])
+async def health_live() -> HealthLive:
+    return HealthLive()
+
+
+@router.get(
+    "/health/ready",
+    response_model=HealthReady,
+    tags=["health"],
+    responses={503: {"model": HealthReady, "description": "Server is starting or stopping"}},
+)
+async def health_ready(request: Request) -> Any:
+    if getattr(request.app.state, "ready", False):
+        return HealthReady(status="ready", version=__version__)
+    return JSONResponse(status_code=503, content=HealthReady(status="starting", version=__version__).model_dump())
+
+
+# ------------------------------------------------------------------ status
+
+
+@router.get("/api/status", response_model=StatusInfo, tags=["status"])
+def status(bia: BiaApp) -> StatusInfo:
+    return bia.status()
+
+
+@router.get("/api/overview", response_model=Overview, tags=["status"])
+def overview(bia: BiaApp) -> Overview:
+    return bia.overview()
+
+
+# ------------------------------------------------------------------ images
+
+
+@router.get("/api/images", response_model=ImagePage, tags=["images"])
+def find_images(
+    bia: BiaApp,
+    query: Annotated[str | None, Query(max_length=256)] = None,
+    folder: Annotated[str | None, Query(max_length=1024)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 25,
+    cursor: Annotated[str | None, Query(max_length=2048)] = None,
+) -> ImagePage:
+    return bia.find_images(query=query, folder=folder, limit=limit, cursor=cursor)
+
+
+@router.get("/api/images/metadata", response_model=ImageMetadata, tags=["images"])
+def image_metadata(bia: BiaApp, ref: Annotated[str, Query(min_length=1, max_length=2048)]) -> ImageMetadata:
+    return bia.inspect_image(ref)
+
+
+@router.get("/api/images/histogram", response_model=Histogram, tags=["images"])
+def image_histogram(
+    bia: BiaApp,
+    ref: Annotated[str, Query(min_length=1, max_length=2048)],
+    t: Annotated[int, Query(ge=0)] = 0,
+    c: Annotated[int, Query(ge=0)] = 0,
+    z: Annotated[str | None, Query(description=_Z_HELP)] = None,
+    level: Annotated[int, Query(ge=0)] = 0,
+    bins: Annotated[int, Query(ge=2, le=4096)] = 256,
+) -> Histogram:
+    plane = PlaneSelection(t=t, c=c, z=parse_z(z), level=level)
+    return bia.histogram(ref, plane, bins=bins)
+
+
+@router.get("/api/images/tile", response_class=Response, responses=_PNG, tags=["images"])
+def image_tile(
+    bia: BiaApp,
+    ref: Annotated[str, Query(min_length=1, max_length=2048)],
+    scale: Annotated[int, Query(ge=1, description="Level-0 pixels per tile pixel (power of two)")],
+    x: Annotated[int, Query(ge=0, description="Tile column")],
+    y: Annotated[int, Query(ge=0, description="Tile row")],
+    ch: Annotated[str, Query(min_length=1, max_length=1024, description="index:RRGGBB:low:high items joined by ';'")],
+    t: Annotated[int, Query(ge=0)] = 0,
+    z: Annotated[int, Query(ge=0)] = 0,
+) -> Response:
+    channels = parse_channels(ch)
+    content = bia.image_tile(ref, t=t, z=z, scale=scale, tx=x, ty=y, channels=channels)
+    return _png(content, IMAGE_TILE_CACHE)
+
+
+# ------------------------------------------------------------------ jobs
+
+
+@router.post("/api/segment", status_code=202, response_model=JobInfo, tags=["jobs"])
+def start_segmentation(bia: BiaApp, body: SegmentRequest, x_bia_client: ClientHeader = None) -> JobInfo:
+    return bia.start_segmentation(body, client=client_label(x_bia_client))
+
+
+@router.get("/api/jobs", response_model=list[JobInfo], tags=["jobs"])
+def list_jobs(bia: BiaApp) -> list[JobInfo]:
+    return bia.list_jobs()
+
+
+@router.get("/api/jobs/{job_id}", response_model=JobInfo, tags=["jobs"])
+def job_status(bia: BiaApp, job_id: str) -> JobInfo:
+    return bia.job(job_id, "status")
+
+
+@router.post("/api/jobs/{job_id}/cancel", response_model=JobInfo, tags=["jobs"])
+def cancel_job(bia: BiaApp, job_id: str) -> JobInfo:
+    return bia.job(job_id, "cancel")
+
+
+@router.get("/api/jobs/{job_id}/wait", response_model=JobInfo, tags=["jobs"])
+async def wait_job(
+    request: Request,
+    bia: BiaApp,
+    job_id: str,
+    timeout_s: Annotated[float, Query(ge=0, le=30, allow_inf_nan=False)] = 30.0,
+) -> JobInfo:
+    limiter = _wait_limiter(request)
+    if limiter.available_tokens < 1:
+        # Every wait slot is busy: answer immediately instead of queueing behind other waiters.
+        return await run_in_threadpool(bia.job, job_id, "status")
+    return await anyio.to_thread.run_sync(functools.partial(bia.job, job_id, "wait", timeout_s), limiter=limiter)
+
+
+# ------------------------------------------------------------------ runs
+
+
+@router.get("/api/runs", response_model=RunPage, tags=["runs"])
+def list_runs(
+    bia: BiaApp,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    cursor: Annotated[str | None, Query(max_length=2048)] = None,
+    ref: Annotated[str | None, Query(max_length=2048)] = None,
+) -> RunPage:
+    return bia.list_runs(limit=limit, cursor=cursor, ref=ref)
+
+
+@router.get("/api/runs/{run_id}", response_model=RunManifest, tags=["runs"])
+def get_run(bia: BiaApp, run_id: str) -> RunManifest:
+    return bia.get_run(run_id)
+
+
+@router.get("/api/runs/{run_id}/measurements", response_model=MeasurementsPage, tags=["runs"])
+def measurements(
+    bia: BiaApp,
+    run_id: str,
+    filter: Annotated[str | None, Query(max_length=1024, description=_FILTER_HELP)] = None,
+    sort: Annotated[str | None, Query(max_length=64)] = None,
+    descending: bool = False,
+    columns: Annotated[str | None, Query(max_length=2048, description="Comma-separated column names")] = None,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 50,
+    cursor: Annotated[str | None, Query(max_length=2048)] = None,
+) -> MeasurementsPage:
+    return bia.measurements(
+        run_id,
+        filter=filter,
+        sort=sort,
+        descending=descending,
+        columns=_columns(columns),
+        limit=limit,
+        cursor=cursor,
+    )
+
+
+@router.get("/api/runs/{run_id}/objects/{label}", response_model=ObjectDetail, tags=["runs"])
+def object_detail(bia: BiaApp, run_id: str, label: Annotated[int, PathParam(ge=1)]) -> ObjectDetail:
+    return bia.object_detail(run_id, label)
+
+
+@router.get("/api/runs/{run_id}/label-at", response_model=LabelAt, tags=["runs"])
+def label_at(
+    bia: BiaApp,
+    run_id: str,
+    x: Annotated[float, Query(allow_inf_nan=False, description="Level-0 pixel x")],
+    y: Annotated[float, Query(allow_inf_nan=False, description="Level-0 pixel y")],
+) -> LabelAt:
+    return LabelAt(label=bia.label_at(run_id, x, y))
+
+
+@router.get("/api/runs/{run_id}/qc", response_model=list[QcFinding], tags=["runs"])
+def qc_findings(bia: BiaApp, run_id: str) -> list[QcFinding]:
+    return bia.qc_findings(run_id)
+
+
+@router.get("/api/runs/{run_id}/label-tile", response_class=Response, responses=_PNG, tags=["runs"])
+def label_tile(
+    bia: BiaApp,
+    run_id: str,
+    scale: Annotated[int, Query(ge=1, description="Level-0 pixels per tile pixel (power of two)")],
+    x: Annotated[int, Query(ge=0)],
+    y: Annotated[int, Query(ge=0)],
+    mode: LabelTileMode = "fill",
+    highlight: Annotated[int | None, Query(ge=1)] = None,
+) -> Response:
+    content = bia.label_tile(run_id, scale=scale, tx=x, ty=y, mode=mode, highlight=highlight)
+    return _png(content, LABEL_TILE_CACHE)
+
+
+@router.get(
+    "/api/runs/{run_id}/artifacts/{name}",
+    response_class=FileResponse,
+    responses={200: {"content": {"application/octet-stream": {}}, "description": "Artifact file download"}},
+    tags=["runs"],
+)
+def artifact(bia: BiaApp, run_id: str, name: str) -> FileResponse:
+    path = bia.artifact_path(run_id, name)
+    info = bia.get_run(run_id).artifact(name)
+    media_type = info.media_type if info is not None else "application/octet-stream"
+    return FileResponse(path, media_type=media_type, filename=name, headers={"Cache-Control": ARTIFACT_CACHE})
+
+
+@router.post("/api/runs/{run_id}/reproduce", status_code=202, response_model=JobInfo, tags=["runs"])
+def reproduce(bia: BiaApp, run_id: str, x_bia_client: ClientHeader = None) -> JobInfo:
+    return bia.reproduce(run_id, client=client_label(x_bia_client))
+
+
+# ------------------------------------------------------------------ MCP traffic
+
+
+@router.get("/api/mcp/calls", response_model=list[McpCallRecord], tags=["mcp"])
+def mcp_calls(bia: BiaApp, limit: Annotated[int, Query(ge=1, le=1000)] = 100) -> list[McpCallRecord]:
+    return bia.mcp_calls(limit=limit)
+
+
+@router.get("/api/mcp/clients", response_model=list[McpClientInfo], tags=["mcp"])
+def mcp_clients(bia: BiaApp) -> list[McpClientInfo]:
+    return bia.mcp_clients()

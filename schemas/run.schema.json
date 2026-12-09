@@ -1,0 +1,672 @@
+{
+  "$defs": {
+    "ArtifactInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        },
+        "name": {
+          "description": "File name inside the run directory",
+          "title": "Name",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "media_type",
+        "bytes",
+        "sha256"
+      ],
+      "title": "ArtifactInfo",
+      "type": "object"
+    },
+    "EngineRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "enum": [
+            "cpu",
+            "cuda"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "effective_params": {
+          "additionalProperties": true,
+          "title": "Effective Params",
+          "type": "object"
+        },
+        "model_id": {
+          "title": "Model Id",
+          "type": "string"
+        },
+        "model_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Sha256"
+        },
+        "name": {
+          "enum": [
+            "cellpose",
+            "baseline"
+          ],
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "model_id",
+        "device"
+      ],
+      "title": "EngineRecord",
+      "type": "object"
+    },
+    "EnvironmentRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "packages": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Packages",
+          "type": "object"
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        },
+        "python": {
+          "title": "Python",
+          "type": "string"
+        }
+      },
+      "required": [
+        "python",
+        "platform",
+        "packages"
+      ],
+      "title": "EnvironmentRecord",
+      "type": "object"
+    },
+    "ErrorCode": {
+      "enum": [
+        "INVALID_ARGUMENT",
+        "SOURCE_FORBIDDEN",
+        "SOURCE_UNREACHABLE",
+        "SOURCE_INVALID",
+        "INPUT_TOO_LARGE",
+        "UNITS_UNAVAILABLE",
+        "MODEL_UNAVAILABLE",
+        "MODEL_INVALID",
+        "BUSY",
+        "JOB_NOT_FOUND",
+        "RUN_NOT_FOUND",
+        "CURSOR_EXPIRED",
+        "CANCELLED",
+        "UNAUTHORIZED",
+        "INTERNAL"
+      ],
+      "title": "ErrorCode",
+      "type": "string"
+    },
+    "ErrorPayload": {
+      "description": "Public JSON form of an error (REST body, MCP tool-error text, job/run error field).",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "recovery": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recovery"
+        },
+        "retry_after_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry After S"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ErrorPayload",
+      "type": "object"
+    },
+    "InputRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "array_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Array Sha256",
+          "type": "string"
+        },
+        "channel_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Channel Name"
+        },
+        "downsample": {
+          "description": "Level-0 pixels per analysis pixel",
+          "minimum": 1,
+          "title": "Downsample",
+          "type": "number"
+        },
+        "dtype": {
+          "title": "Dtype",
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "ome-zarr",
+            "ome-tiff",
+            "tiff",
+            "png"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "licence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Licence"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "pixel_size": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PixelSize"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Physical size of one analysis pixel (level downsample applied)"
+        },
+        "plane": {
+          "$ref": "#/$defs/PlaneSelection"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "shape": {
+          "description": "(height, width) of the analysed plane",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Shape",
+          "type": "array"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "z_resolved": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "const": "max",
+              "type": "string"
+            }
+          ],
+          "description": "Concrete Z used (middle plane resolved)",
+          "title": "Z Resolved"
+        }
+      },
+      "required": [
+        "ref",
+        "name",
+        "format",
+        "plane",
+        "z_resolved",
+        "shape",
+        "dtype",
+        "downsample",
+        "array_sha256"
+      ],
+      "title": "InputRecord",
+      "type": "object"
+    },
+    "PixelSize": {
+      "additionalProperties": false,
+      "description": "Physical size of one level-0 pixel, always normalised to micrometres.",
+      "properties": {
+        "unit": {
+          "const": "µm",
+          "default": "µm",
+          "title": "Unit",
+          "type": "string"
+        },
+        "x": {
+          "exclusiveMinimum": 0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "exclusiveMinimum": 0,
+          "title": "Y",
+          "type": "number"
+        },
+        "z": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Z"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "PixelSize",
+      "type": "object"
+    },
+    "PlaneSelection": {
+      "additionalProperties": false,
+      "description": "The 2-D plane an analysis reads. ``z='max'`` requests a maximum projection.",
+      "properties": {
+        "c": {
+          "default": 0,
+          "description": "Channel analysed (nuclear stain for nuclei)",
+          "minimum": 0,
+          "title": "C",
+          "type": "integer"
+        },
+        "level": {
+          "default": 0,
+          "description": "Pyramid level the plane is read at",
+          "minimum": 0,
+          "title": "Level",
+          "type": "integer"
+        },
+        "t": {
+          "default": 0,
+          "minimum": 0,
+          "title": "T",
+          "type": "integer"
+        },
+        "z": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "const": "max",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Z index, 'max' for a maximum projection, null for the middle plane",
+          "title": "Z"
+        }
+      },
+      "title": "PlaneSelection",
+      "type": "object"
+    },
+    "SegmentationParams": {
+      "additionalProperties": false,
+      "properties": {
+        "cellprob_threshold": {
+          "default": 0.0,
+          "maximum": 6,
+          "minimum": -6,
+          "title": "Cellprob Threshold",
+          "type": "number"
+        },
+        "device": {
+          "default": "cpu",
+          "enum": [
+            "cpu",
+            "cuda",
+            "auto"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "diameter_px": {
+          "anyOf": [
+            {
+              "maximum": 300,
+              "minimum": 3,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Expected object diameter in analysis pixels; null = engine default",
+          "title": "Diameter Px"
+        },
+        "engine": {
+          "default": "cellpose",
+          "enum": [
+            "cellpose",
+            "baseline"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "flow_threshold": {
+          "default": 0.4,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Flow Threshold",
+          "type": "number"
+        },
+        "min_size_px": {
+          "default": 15,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Min Size Px",
+          "type": "integer"
+        },
+        "model": {
+          "default": "nuclei",
+          "description": "Cellpose model type, or 'otsu-watershed'",
+          "title": "Model",
+          "type": "string"
+        },
+        "norm_high": {
+          "default": 99.8,
+          "description": "Upper normalisation percentile",
+          "exclusiveMinimum": 50,
+          "maximum": 100,
+          "title": "Norm High",
+          "type": "number"
+        },
+        "norm_low": {
+          "default": 1.0,
+          "description": "Lower normalisation percentile",
+          "exclusiveMaximum": 50,
+          "minimum": 0,
+          "title": "Norm Low",
+          "type": "number"
+        },
+        "tile_overlap": {
+          "default": 0.1,
+          "maximum": 0.5,
+          "minimum": 0.05,
+          "title": "Tile Overlap",
+          "type": "number"
+        }
+      },
+      "title": "SegmentationParams",
+      "type": "object"
+    },
+    "StageTiming": {
+      "additionalProperties": false,
+      "properties": {
+        "seconds": {
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "stage": {
+          "enum": [
+            "fetch",
+            "normalize",
+            "segment",
+            "postprocess",
+            "measure",
+            "write"
+          ],
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "seconds"
+      ],
+      "title": "StageTiming",
+      "type": "object"
+    }
+  },
+  "$id": "urn:bioimage-agent:schema:bia.run/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Immutable provenance record, ``manifest.json`` of every stored run (``bia.run/1``).",
+  "properties": {
+    "artifacts": {
+      "items": {
+        "$ref": "#/$defs/ArtifactInfo"
+      },
+      "title": "Artifacts",
+      "type": "array"
+    },
+    "client": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Client"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "edit_source": {
+      "anyOf": [
+        {
+          "enum": [
+            "parameters",
+            "manual-edit",
+            "engine-change"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Edit Source"
+    },
+    "engine": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EngineRecord"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "environment": {
+      "$ref": "#/$defs/EnvironmentRecord"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorPayload"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "finished_at": {
+      "format": "date-time",
+      "title": "Finished At",
+      "type": "string"
+    },
+    "input": {
+      "$ref": "#/$defs/InputRecord"
+    },
+    "object_count": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Object Count"
+    },
+    "params": {
+      "$ref": "#/$defs/SegmentationParams"
+    },
+    "parent_run": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent Run"
+    },
+    "run_id": {
+      "pattern": "^run_\\d{8}T\\d{6}Z_[0-9a-f]{8}$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "schema": {
+      "const": "bia.run/1",
+      "default": "bia.run/1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "succeeded",
+        "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "timings": {
+      "items": {
+        "$ref": "#/$defs/StageTiming"
+      },
+      "title": "Timings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "run_id",
+    "status",
+    "created_at",
+    "finished_at",
+    "input",
+    "params",
+    "environment"
+  ],
+  "title": "bia.run/1",
+  "type": "object"
+}

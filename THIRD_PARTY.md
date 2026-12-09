@@ -1,0 +1,92 @@
+# Third-party software and data
+
+Bioimage Agent Studio is MIT-licensed. It depends on the open-source software
+and public data listed below. Versions are the locked ones (`uv.lock`,
+`web/pnpm-lock.yaml`); licence identifiers were read from the installed
+package metadata on 2026-12-09. Every Python package in the container keeps
+its own licence files in its `*.dist-info` directory; the built web client
+contains only the runtime web packages listed here.
+
+## Python runtime (installed from `uv.lock`, shipped in the container)
+
+| Package | Version | Licence | Role |
+|---|---|---|---|
+| Cellpose | 3.1.1.3 | BSD-3-Clause | Default segmentation engine (`nuclei` model) |
+| PyTorch (CPU build) | 2.15.0+cpu | BSD-3-Clause (BSD-style; bundled components: Apache-2.0, BSD-2-Clause, BSL-1.0, ISC, MIT, Zlib) | Cellpose inference |
+| FastAPI | 0.166.0 | MIT | REST API |
+| Starlette | 1.10.0 | BSD-3-Clause | ASGI toolkit under FastAPI |
+| Uvicorn | 0.56.0 | BSD-3-Clause | ASGI server |
+| Pydantic, pydantic-settings | 2.14.4, 2.16.4 | MIT | Domain models, `BIA_*` settings |
+| mcp (official MCP Python SDK) | 2.3.0 | MIT | Product MCP server |
+| zarr | 3.4.2 | MIT | OME-Zarr reading |
+| numcodecs | 0.17.1 | MIT | Zarr chunk codecs |
+| fsspec, aiohttp | 2026.9.0, 3.14.5 | BSD-3-Clause; Apache-2.0 AND MIT | HTTP access to remote OME-Zarr |
+| tifffile, imagecodecs | 2026.4.11, 2026.3.6 | BSD-3-Clause | TIFF/OME-TIFF reading and writing, compression |
+| scikit-image | 0.26.0 | BSD-3-Clause | Baseline engine, measurements |
+| NumPy | 2.0.2 | BSD-3-Clause | Arrays |
+| SciPy | 1.18.1 | BSD-3-Clause | Image processing (distance transform, labelling) |
+| pandas | 3.1.2 | BSD-3-Clause | Measurement tables |
+| Pillow | 13.0.0 | MIT-CMU | PNG reading, tiles and overlays |
+| httpx | 0.29.0 | BSD-3-Clause | HTTP client (IDR API, stdio bridge) |
+| Typer | 0.29.3 | MIT | `bia` command line |
+| platformdirs | 4.14.10 | MIT | Default per-user data directory |
+| opencv-python-headless | 5.1.0.95 | Apache-2.0 | Cellpose dependency |
+| fastremap | 1.21.0 | LGPL-3.0 | Cellpose dependency |
+| fill-voids | 2.1.2 | LGPL-3.0-or-later | Cellpose dependency |
+| tqdm | 4.70.1 | MPL-2.0 AND MIT | Cellpose dependency (progress output) |
+| certifi | 2026.11.20 | MPL-2.0 | CA certificate bundle |
+
+The LGPL-3.0 packages (`fastremap`, `fill-voids`) and the MPL-2.0 packages
+(`tqdm`, `certifi`) are used unmodified as separately installed Python
+packages that can be replaced in the environment; their source code is
+published on PyPI and their licence texts ship with them. The remaining
+transitive Python dependencies are under permissive licences (MIT, BSD,
+Apache-2.0, ISC, PSF); `uv export --frozen --no-dev` lists them.
+
+## Web client (bundled into `web/dist`)
+
+| Package | Version | Licence | Role |
+|---|---|---|---|
+| React, React DOM | 19.3.1 | MIT | UI framework |
+| OpenSeadragon | 6.1.1 | BSD-3-Clause | Deep-zoom image and label viewer |
+| Apache ECharts (with ZRender) | 6.1.0 | Apache-2.0 (ZRender: BSD-3-Clause) | Histogram, scatter and gauges |
+| TanStack Query, Table, Virtual | 5.108.7, 9.3.1, 3.14.33 | MIT | Server state, measurement table, virtualisation |
+| i18next, react-i18next | 27.2.11, 18.0.3 | MIT | English and Russian localisation |
+| zustand | 5.1.0 | MIT | Presentation state |
+| Lucide icons (`lucide-react`) | 1.89.0 | ISC | Icons |
+| Inter (`@fontsource/inter`) | 5.3.1 | OFL-1.1 | Interface font |
+| JetBrains Mono (`@fontsource/jetbrains-mono`) | 5.3.1 | OFL-1.1 | Monospaced font |
+
+Build and test tools that are not shipped: Vite 8.4.2 (MIT), TypeScript 7.0.2
+(Apache-2.0), Vitest 5.1.2 (MIT), Playwright 1.65.2 (Apache-2.0),
+`@axe-core/playwright` 4.14.1 (MPL-2.0); Python: Ruff, pytest, jsonschema (MIT);
+uv (MIT OR Apache-2.0).
+
+## Container base images
+
+`python:3.12-slim-bookworm` (Debian bookworm packages under their own
+licences; CPython under the PSF License) and, for the build stage only,
+`node:24-bookworm-slim` (Node.js, MIT) and `ghcr.io/astral-sh/uv` (MIT OR
+Apache-2.0).
+
+## Models
+
+| Asset | Source | Licence | Identity |
+|---|---|---|---|
+| Cellpose `nuclei` network `nucleitorch_0` | https://www.cellpose.org/models/nucleitorch_0 (downloaded by Cellpose 3.1) | BSD-3-Clause, distributed with Cellpose | SHA-256 `89ca45e4a45048d5010d29621466b1274b91b3dcb9714dce9f9e90a9a8671303`, 26 563 614 bytes |
+| Cellpose `nuclei` size model `size_nucleitorch_0.npy` | https://www.cellpose.org/models/size_nucleitorch_0.npy | BSD-3-Clause, distributed with Cellpose | SHA-256 `a79107c9f284b569dd65f3a7363014d613a3403241c062822f07b6f026b4d3ef`, 3 627 bytes |
+
+Cellpose: Stringer, C., Wang, T., Michaelos, M. and Pachitariu, M. (2021),
+"Cellpose: a generalist algorithm for cellular segmentation", Nature Methods
+18, 100–106.
+
+## Data
+
+| Data | Licence and attribution |
+|---|---|
+| Image Data Resource (IDR) images, for example IDR 6001240 (study idr0062A) | Licence of the individual IDR study, recorded with the image; cite the study and Williams, E. et al. (2017), "The Image Data Resource", Nature Methods 14, 775–781 |
+| Allen Institute for Cell Science nuc-morph dataset (substitute fixture F1-S) | Allen Institute for Cell Science Terms of Use (https://www.allencell.org/terms-of-use.html): research and non-commercial use with attribution; cite Dixon et al. (2024), bioRxiv, doi:10.1101/2024.06.28.601071. Streamed on demand, not redistributed |
+| Synthetic nuclei image F2 | Generated by `bioimage_agent.fixtures` in this project (MIT) |
+
+Fixture identities and URLs are recorded in
+[tests/fixtures/README.md](tests/fixtures/README.md).

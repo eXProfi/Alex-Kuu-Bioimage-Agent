@@ -1,0 +1,126 @@
+# syntax=docker/dockerfile:1
+#
+# Bioimage Agent Studio, CPU image: the Studio web client, REST/WebSocket API,
+# product MCP server and the `bia` CLI in one non-root container.
+#
+# Build from the repository root:
+#   docker build -f docker/Dockerfile.cpu -t bioimage-agent:cpu .
+# Run the Studio (the token-protected launch URL is printed on start):
+#   docker run --rm -p 127.0.0.1:8765:8765 -v bia-runs:/runs bioimage-agent:cpu
+# Run the product MCP server over stdio for an MCP host:
+#   docker run --rm -i -v bia-runs:/runs bioimage-agent:cpu mcp --transport stdio
+#
+# Stages: `web` builds web/dist with the pinned pnpm; `python` installs the locked
+# runtime environment and bakes the Cellpose nuclei weights; `runtime` copies only
+# those outputs onto a clean slim Python base (no compilers, Node.js or uv).
+
+ARG NODE_IMAGE=node:24-bookworm-slim
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+# uv 0.11.26 produced uv.lock; the digest pins the multi-platform image index.
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.26@sha256:3d868e555f8f1dbc324afa005066cd11e1053fc4743b9808ca8025283e65efa5
+
+FROM ${UV_IMAGE} AS uv
+
+# ---------------------------------------------------------------------------
+# Stage 1: web client (static files only)
+# ---------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS web
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    PNPM_HOME=/pnpm \
+    CI=true
+ENV PATH="${PNPM_HOME}:${PATH}"
+WORKDIR /build/web
+RUN corepack enable pnpm
+# Dependency manifests first so the install layer is reused while only sources change.
+# The optional workspace and npmrc files are copied when they exist.
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml* web/.npmrc* ./
+RUN --mount=type=cache,id=bia-pnpm-store,target=/pnpm/store \
+    pnpm config set store-dir /pnpm/store \
+    && pnpm install --frozen-lockfile
+COPY web/ ./
+# Same catalog check as build.bat (invoked from the repository root equivalent /build).
+RUN cd /build && node web/scripts/check-catalogs.mjs \
+    && cd /build/web && pnpm build \
+    && test -f dist/index.html
+
+# ---------------------------------------------------------------------------
+# Stage 2: locked Python environment and model weights
+# ---------------------------------------------------------------------------
+FROM ${PYTHON_IMAGE} AS python
+COPY --from=uv /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PYTHON=/usr/local/bin/python3.12 \
+    UV_PROJECT_ENVIRONMENT=/app/.venv
+WORKDIR /app
+# Third-party packages first (cached until uv.lock changes), then the project itself.
+COPY pyproject.toml uv.lock ./
+RUN --mount=type=cache,id=bia-uv-cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-editable --no-install-project
+# README.md is the package readme declared in pyproject.toml and is needed to build the wheel.
+COPY README.md ./
+COPY src/ ./src/
+RUN --mount=type=cache,id=bia-uv-cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-editable \
+    && /app/.venv/bin/python -c "import bioimage_agent, cellpose, torch, zarr, tifffile; print('runtime imports ok')"
+
+# Bake the Cellpose `nuclei` weights (network model and size model) so that the image
+# segments offline. The engine's own downloader fetches them from
+# https://www.cellpose.org/models with TLS verification and fails the build unless
+# each file has the size and SHA-256 pinned in bioimage_agent/engines/cellpose.py.
+ENV CELLPOSE_LOCAL_MODELS_PATH=/opt/cellpose-models
+RUN /app/.venv/bin/python -c "from pathlib import Path; from bioimage_agent.settings import Settings; from bioimage_agent.engines.cellpose import CellposeEngine; paths = CellposeEngine(Settings(), model_dir=Path('/opt/cellpose-models')).ensure_weights(); print('weights ok:', sorted(paths))" \
+    && chmod -R a+rX,go-w /opt/cellpose-models
+
+# ---------------------------------------------------------------------------
+# Stage 3: runtime
+# ---------------------------------------------------------------------------
+FROM ${PYTHON_IMAGE} AS runtime
+
+ARG VERSION=0.1.0
+# Repository URL recorded in the image metadata; CI passes the real value
+# (--build-arg IMAGE_SOURCE=https://github.com/<owner>/<repository>).
+ARG IMAGE_SOURCE=""
+ARG REVISION=""
+LABEL org.opencontainers.image.title="Bioimage Agent Studio" \
+      org.opencontainers.image.description="Reproducible nuclei segmentation and measurement on open microscopy images (IDR, OME-Zarr, local TIFF) from a browser workstation, a CLI and a product MCP server. CPU build with Cellpose nuclei weights." \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.source="${IMAGE_SOURCE}" \
+      org.opencontainers.image.licenses="MIT"
+
+RUN groupadd --system --gid 10001 bia \
+    && useradd --system --uid 10001 --gid bia --home-dir /home/bia --create-home --shell /usr/sbin/nologin bia \
+    && mkdir -p /runs /data \
+    && chown bia:bia /runs /data
+
+COPY --from=python /app/.venv /app/.venv
+COPY --from=python /opt/cellpose-models /opt/cellpose-models
+COPY --from=web /build/web/dist /app/web/dist
+COPY THIRD_PARTY.md LICENSE* /app/
+
+# BIA_HOST=0.0.0.0 makes a plain `serve` reachable through published ports; a
+# non-loopback bind always requires the bearer token (BIA_TOKEN or the printed one).
+ENV PATH="/app/.venv/bin:${PATH}" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    BIA_HOME=/home/bia \
+    BIA_RUNS_DIR=/runs \
+    BIA_DATA_ROOT=/data \
+    BIA_HOST=0.0.0.0 \
+    BIA_PORT=8765 \
+    BIA_WEB_DIR=/app/web/dist \
+    CELLPOSE_LOCAL_MODELS_PATH=/opt/cellpose-models
+
+USER bia
+WORKDIR /home/bia
+VOLUME ["/runs", "/data"]
+EXPOSE 8765
+
+# Liveness of `serve`; change the port with BIA_PORT (not --port) so the check follows it.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD ["python", "-c", "import os, sys, urllib.request; url = 'http://127.0.0.1:' + os.environ.get('BIA_PORT', '8765') + '/health/live'; sys.exit(0 if urllib.request.urlopen(url, timeout=4).status == 200 else 1)"]
+
+ENTRYPOINT ["bia"]
+CMD ["serve", "--host", "0.0.0.0", "--no-browser"]

@@ -496,6 +496,9 @@ class StatusInfo(_Model):
     data_root: str
     runs_dir: str
     offline: bool = Field(description="True when remote sources are disabled")
+    mcp_stdio_command: list[str] = Field(
+        description="argv that starts this installation's stdio MCP companion, bridged to this server"
+    )
 
 
 class Overview(_Model):

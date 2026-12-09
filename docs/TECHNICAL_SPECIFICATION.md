@@ -570,7 +570,9 @@ content are visible but disabled with the tooltip "Planned: task_XXXX".
   illustrative).
 - Protected behavior/data/compatibility, authorization and exclusions: never
   write outside `BIA_RUNS_DIR`; never read local files outside `BIA_DATA_ROOT`;
-  never download from hosts outside the allow-list; never modify a finished
+  never download image data from hosts outside the allow-list (the only fixed
+  exception is `https://www.cellpose.org/models` for the pinned, SHA-256-checked
+  Cellpose weights); never modify a finished
   run; no telemetry leaves the machine. Excluded: user accounts, multi-user
   collaboration, cloud hosting of a public service, clinical use.
 - Numeric capacity, latency, resource, cancellation and recovery limits: see
@@ -703,9 +705,10 @@ Studio's Byte budget chart displays the same measured sizes.
 
 **Authorization.** Local single-user product. stdio needs no token. The server
 binds 127.0.0.1 by default; the MCP HTTP endpoint and the REST API require a
-bearer token from `BIA_TOKEN` when bound to any other interface, and start-up
-refuses a non-local bind without a token. The browser receives the token
-through a one-time launch URL opened by `run.bat`. No per-user permission model
+bearer token when bound to any other interface. The token comes from
+`BIA_TOKEN`; when it is unset on a non-local bind, `bia serve` generates a
+random 256-bit token for that process and prints the launch URL that carries
+it. The browser receives the token through that launch URL opened by `run.bat`. No per-user permission model
 in v1; documented in the README.
 
 **Cold-to-one-branch acceptance transcript (task_0002).** A fresh SDK client
@@ -755,7 +758,12 @@ natural-language transcript from an MCP host is stored beside it.
 - Design assets: `docs/design/` with `README.md` listing each concept, prompt
   summary, registry asset ID and SHA-256; generated through the owner's Codex
   MCP Dispatcher project `proj_a2305179-c6bd-4ab0-a1e2-e7a08d3615bd`.
-- Codebase graph: not initialized; bounded exact-source reading is sufficient.
+- Codebase graph: Graphify 0.9.91, code-only local AST extraction (no LLM, no
+  data transfer) into the ignored `graphify-out/`. Corpus: `src/`, `web/src/`,
+  `web/e2e/`, `scripts/`, `tests/product/`; exclusions in `.graphifyignore`
+  (template references, tools, generated `schemas/`, prose, design assets,
+  dependencies and build output). Refresh: `graphify update .` by the lead at
+  integration points; exact current source wins over a stale graph.
 - Network: development may access the IDR public endpoint, bioimage.io, PyPI,
   npm, Docker Hub, GHCR and GitHub. No API keys are needed except for the
   built-in agent (task_0009) and for publishing.

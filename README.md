@@ -1,107 +1,349 @@
-# English Modular Project Template v9
+# Bioimage Agent Studio
 
-A reusable application template with the full engineering method, explicit
-module contracts, one application state owner, runnable-first delivery and
-trustworthy handoff. A small startup kernel routes to detailed references when
-their guarantees apply. Python powers local tooling and the executable native
-reference; the product stack is selected in the specification.
+Reproducible nuclei segmentation and measurement on open microscopy images,
+driven from a dense browser workstation, a command line and a product MCP
+server that an LLM host can call.
 
-The future product specification is **UNPREPARED**. The clean task tree contains
-exactly two planned seeds and no completed product history.
+Give it an image reference — an IDR image ID, an OME-Zarr URL on an
+allow-listed HTTPS host, or a TIFF/OME-TIFF/PNG/OME-Zarr file in your data
+folder — pick a plane, and it segments nuclei with Cellpose (or a deterministic
+baseline engine), measures every object in physical units, flags doubtful
+objects and stores the result as an immutable run directory: OME-TIFF labels
+for napari and Fiji, a CSV table for pandas, R and Excel, a review overlay PNG
+and a provenance manifest that `bia reproduce` replays to identical label
+hashes. The Studio, the CLI and the MCP server call the same application
+operations on the same state, so a run started by an agent appears live in
+the Studio.
 
-1. Use [Product specification](.agents/skills/product-specification/SKILL.md)
-   to identify the product class, expert or ordinary usage, working objects,
-   named comparators and real handoff recipients. Follow representative data
-   across roles, edits, revisions and outputs, and use the resulting capability
-   map to choose the images. For a GUI, the first design
-   deliverables are a viewed generated workspace image (the host's image tool,
-   e.g. Codex Image or an authorized image MCP tool) and separate critical panel
-   concepts. A standalone studio needs a populated professional work session.
-2. Build the [technical specification](docs/TECHNICAL_SPECIFICATION.md) around
-   those images and the use cases. Specify behavior, controls, help and recovery,
-   modules, competitive improvements, useful file choices and downstream proof.
-   See the [illustrated studio example](examples/design-specification/README.md).
-3. Map requirements to detailed [outcome cards](docs/templates/task.md).
-   Run `python scripts/validate_tasks.py --spec-ready` in the product copy;
-   the unprepared seed is expected to fail. Use [task lifecycle](docs/TASK_LIFECYCLE.md)
-   to activate the first vertical slice once the design handoff is ready.
-4. Build the first actual workflow through the real engine, user surface and
-   product MCP. Extend it to the full specified capability map, compare the
-   running UI against the viewed concepts and open each selected file format
-   in its intended consumer. Preserve [handoff state](docs/HANDOFF.md).
+Status: the first vertical slice (task_0002) is in progress — Images
+workspace, MCP Console call log, CLI, product MCP and the CPU container. Its
+card and the planned capabilities are listed in the
+[task index](docs/tasks/task_index.md).
 
-## Local quickstart
+## Quick start
 
-The tools require Python 3.10+ and `jsonschema`; the remaining direct tooling uses
-the Python standard library. Dependency setup is explicit and local:
+### Docker (CPU, no GPU or API key needed)
 
-```powershell
-python scripts/create_project.py ../my-app --dry-run
-python scripts/create_project.py ../my-app
-cd ../my-app
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements-dev.txt
-.venv\Scripts\python scripts/check_template.py
-.venv\Scripts\python -m examples.text_app "Modular project"
-.\build.bat
-.\run.bat "Modular project"
+```sh
+docker build -f docker/Dockerfile.cpu -t bioimage-agent:cpu .
+docker run --rm -p 127.0.0.1:8765:8765 -v bia-runs:/runs bioimage-agent:cpu
+# open the printed http://127.0.0.1:8765/?token=... link
 ```
 
-On POSIX use `.venv/bin/python` for the Python commands. The BAT launchers are
-Windows adapters. Nothing in the quickstart installs MCP servers or changes
-global editor configuration. Pin production dependencies with the chosen
-stack's lockfile; the template dependency range is not a production lock.
+The container binds `0.0.0.0` so the published port works, therefore every
+request needs the bearer token. When `BIA_TOKEN` is not set the server creates
+one and prints a one-time launch link; opening it stores the token in an
+HttpOnly cookie. Pass `-e BIA_TOKEN=<secret>` to choose it yourself. Runs persist
+in the `bia-runs` volume; mount local images read-only with
+`-v "<folder>:/data:ro"`. The image contains the Cellpose `nuclei` weights
+(SHA-256 pinned in the Dockerfile), so segmentation also works offline:
 
-The copy destination must be new and its parent must exist. The copier rejects
-links and excludes known `.env`/`.env.*` files, machine state, caches and graphs.
-It cannot detect arbitrary secrets in arbitrary files, so review the source
-before sharing a copy. It neither installs dependencies nor invents a product
-name or specification. To check this checkout directly, skip the three
-copy/navigation commands.
+```sh
+docker run --rm --network none -v bia-data:/data -v bia-runs:/runs bioimage-agent:cpu demo-data
+docker run --rm --network none -v bia-data:/data -v bia-runs:/runs bioimage-agent:cpu \
+  segment file:demo/f2_synthetic.tif --engine cellpose --json
+```
 
-`build.bat` checks the template; `run.bat` runs the synchronous native Python
-reference. The [reference](examples/text_app/README.md) demonstrates actual module
-composition, not the future product, a universal plugin runtime or a delivered
-product MCP. [ENTRYPOINTS](docs/ENTRYPOINTS.md) explains how the first product
-slice replaces these commands and adds applicable MCP/training launchers.
+### Windows (native)
 
-## Read what applies
+```bat
+build.bat
+run.bat
+run-mcp.bat
+```
 
-- [AGENTS](AGENTS.md) is the host-neutral kernel; `CLAUDE.md` imports it.
-  Skills are canonical in `.agents/skills/`; Claude Code discovers them through
-  thin `.claude/skills/` pointers ([host adapters](docs/HOST_ADAPTERS.md#claude-code)).
-- [Lazy Engineer](rules/LAZY_ENGINEER.md) selects one strong, minimal causal path.
-  Its [complete method](docs/ENGINEERING_METHOD.md) retains all 28 source sections,
-  including brownfield decisions, complexity gates, verification and recovery.
-- [TOOLS](docs/TOOLS.md) covers real MCP routing, Obsidian Markdown knowledge,
-  Headroom and current-project code graphs without automatic installation.
-  [Optional Obsidian MCP setup](docs/OBSIDIAN_MCP.md) connects the same vault.
-- [SUBAGENTS](docs/SUBAGENTS.md) defines the user-language lead and scoped English
-  worker route. [Caveman](docs/CAVEMAN.md) defaults to routine conversation
-  while implementing code. Other phases and all durable documents use ordinary,
-  complete prose.
-- [DELIVERY](docs/DELIVERY.md), [DoD](docs/DoD.md), [UI rules](docs/APP_UI_RULES.md)
-  and [localization](docs/LOCALIZATION.md) define observable acceptance.
-  [Hypothesis checks](docs/HYPOTHESIS_CHECK.md) separate learning from feature
-  acceptance; task activation and declared worker packets have executable guards.
-- [Language profiles](docs/MODULE_LANGUAGE_PROFILES.md),
-  [Windows binary packages](docs/WINDOWS_BINARY_MODULES.md) and
-  [Rust profile](docs/RUST_PROFILE.md) apply only when selected by the product.
-- [Clean Desk](.agents/skills/oleksii-clean-desk/SKILL.md) keeps agent debris
-  out of the project. Each task gets a scratch directory outside the tree and
-  a closing check of what it left behind. A leftover that an agent may not
-  delete moves to `_trash/` in the project root, which only a person empties
-  and which the copier never carries into a new project.
-- [SVG & 3D Design](.agents/skills/svg-3d-design/SKILL.md) is a bundled local
-  skill for editable SVG, icons, Blender scenes and parametric CAD. Invoke it
-  with the host's skill syntax (`$svg-3d-design` in Codex, `/svg-3d-design` in
-  Claude Code) in a project copied from this template.
-- [VERSIONS](docs/VERSIONS.md) records reviewed dependencies;
-  [PROVENANCE](docs/PROVENANCE.md) explains source identity and adaptation.
-- [Migration parity](docs/MIGRATION_PARITY.md) maps full-v8 capabilities,
-  restorations and explicit operational differences. The
-  [optional DeepSeek backend](docs/DEEPSEEK_WORKER.md) retains its local tools and
-  separate SDK checks; it is inactive until explicitly selected and configured.
+`build.bat` checks the English and Russian UI catalogs, then runs
+[`scripts/build_product.py`](scripts/build_product.py): `uv sync --frozen`,
+`pnpm install --frozen-lockfile`, catalog check, `ruff`, `pytest`, `vitest` and
+the web build into `web/dist`; the first failing step stops the build with its
+exit code. `run.bat` starts `bia serve` on `http://127.0.0.1:8765` and opens the
+browser once `/health/ready` answers (`run.bat --no-browser`, `--port 8770` and
+the other `bia serve` options are forwarded). `run-mcp.bat` is the stdio MCP
+server for an MCP host. The launchers work from any working directory and from
+paths with spaces or non-ASCII characters, and return the exact exit code.
 
-Metadata checks do not prove native UI, GPU, binary ABI, distribution or live
-product MCP behavior. Those gates remain open until exercised on the real path.
+Prerequisites: [uv](https://docs.astral.sh/uv/), Node.js 22.12 or newer with
+pnpm (`corepack enable pnpm`), and any Python 3.10+ on `PATH` to start the
+build script (uv installs the locked Python 3.12 environment into `.venv`).
+A missing tool stops the build with the exact install command.
+
+### Linux and macOS
+
+```sh
+./build.sh
+./run.sh
+./run-mcp.sh
+```
+
+The POSIX scripts mirror the BAT launchers (`.venv/bin/python`, same steps,
+same exit codes).
+
+## Using it
+
+From the Studio: choose an image in the Images tab, select channel, Z and
+pyramid level, press **Run segmentation**, then inspect labels, contours,
+objects, the measurements preview, histogram and scatter. The MCP Console tab
+lists every MCP call with client, latency and byte sizes.
+
+From the command line (`.venv\Scripts\bia` on Windows, `.venv/bin/bia` on POSIX,
+`bia` in the container):
+
+```sh
+bia demo-data                                         # writes the synthetic F2 image into the data root
+bia segment file:demo/f2_synthetic.tif --engine cellpose
+bia runs --limit 5
+bia show RUN_ID --filter "area_um2 > 30 and solidity >= 0.9" --sort area_um2 --desc
+bia reproduce RUN_ID                                  # exit 0 only when the labels are identical
+bia inspect idr:6001240 --json
+```
+
+A remote OME-Zarr image works the same way. The reachable public image used
+for the first-slice proof is recorded in the
+[fixture register](tests/fixtures/README.md) with its licence, levels and
+chosen plane:
+
+```sh
+set BIA_ALLOWED_HOSTS=uk1s3.embassy.ebi.ac.uk,idr.openmicroscopy.org,allencell.s3.amazonaws.com
+bia segment zarr:https://allencell.s3.amazonaws.com/aics/nuc-morph-dataset/hipsc_fov_nuclei_timelapse_dataset/hipsc_fov_nuclei_timelapse_data_used_for_analysis/pcna_dna_dye_fov_timelapse_dataset/20230414_01/raw.ome.zarr --t 0 --channel 1 --z mid --level 2
+```
+
+(`export BIA_ALLOWED_HOSTS=...` on POSIX.) CLI exit codes: 0 success, 2 usage,
+3 input, 4 engine, 5 busy or cancelled; `--json` prints the domain model.
+
+Each run is a directory `<runs_dir>/<run_id>/`:
+
+| File | Content | Opens in |
+|---|---|---|
+| `labels.ome.tif` | Instance labels, uint16/uint32, YX, OME pixel size in µm, 0 = background | napari, Fiji, tifffile |
+| `measurements.csv` | One row per object, `bia.measurements/1`: `*_px` in analysis-plane pixels, `*_um`/`*_um2` in physical units | pandas, R `read.csv`, Excel |
+| `overlay.png` | Contours on the percentile-normalised plane, longest side ≤ 1024 px | any image viewer, MCP hosts |
+| `manifest.json` | `bia.run/1` provenance: source, plane, raw-plane SHA-256, parameters, engine and model identity, versions, platform, stage timings, artifact SHA-256 | `bia reproduce`, any JSON tool |
+| `run.log.jsonl` | Structured stage log | any JSON-lines tool |
+
+## Connect an MCP host
+
+The product MCP server has six tools — `overview`, `find_images`,
+`inspect_image`, `segment`, `job`, `measurements` — and resources
+`bia://runs/{run_id}/measurements.csv`, `bia://runs/{run_id}/overlay.png` and
+`bia://runs/{run_id}/manifest.json`. Start with `overview`; its answer names the
+next call. Errors are tool errors whose text is
+`{"code","message","field","recovery"}`. `run-mcp.bat` / `bia mcp --transport stdio`
+proxies to a running Studio when `/health/ready` answers, so the host's runs
+appear in the open Studio; otherwise it serves an embedded application over
+stdio.
+
+Claude Code (stdio through the launcher; `cmd /c` and an absolute path are required
+for BAT files). The Studio's Assistant panel shows a ready-to-copy command with the
+exact interpreter and server URL of the running installation:
+
+```sh
+claude mcp add bioimage-agent -- cmd /c "C:\path\to\Alex-Kuu-Bioimage-Agent\run-mcp.bat"
+```
+
+Claude Code against a running Studio (streamable HTTP; add
+`--header "Authorization: Bearer <token>"` when the server uses a token):
+
+```sh
+claude mcp add --transport http bioimage-agent http://127.0.0.1:8765/mcp
+```
+
+Claude Desktop (`claude_desktop_config.json`), native or container:
+
+```json
+{
+  "mcpServers": {
+    "bioimage-agent": {
+      "command": "cmd",
+      "args": ["/c", "C:\\path\\to\\Alex-Kuu-Bioimage-Agent\\run-mcp.bat"]
+    },
+    "bioimage-agent-docker": {
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "-v", "bia-runs:/runs", "bioimage-agent:cpu", "mcp", "--transport", "stdio"]
+    }
+  }
+}
+```
+
+On Linux and macOS use `"command": "/path/to/Alex-Kuu-Bioimage-Agent/run-mcp.sh"`
+with no arguments. Try: "How many nuclei larger than 30 µm² are in the demo
+image?" — every number in the answer is traceable to a run ID and a filter.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    browser["Studio web client<br/>React 19, OpenSeadragon, ECharts"]
+    host["MCP host<br/>Claude Code, Claude Desktop"]
+    proxy["bia mcp --transport stdio<br/>run-mcp.bat, run-mcp.sh"]
+    cli["bia CLI<br/>embeds its own App"]
+
+    subgraph server["bia serve: one Python process"]
+        api["api<br/>REST and WebSocket events"]
+        mcp["mcp_server<br/>streamable HTTP at /mcp"]
+        app["App<br/>composition root and single state owner"]
+        jobs["jobs and events<br/>one compute worker, bounded queue"]
+        pipeline["pipeline<br/>fetch, normalize, segment, postprocess, measure, write"]
+        sources["sources and render<br/>IDR, OME-Zarr, TIFF, PNG; tiles"]
+        engines["engines<br/>Cellpose nuclei, baseline"]
+        measure["measure, qc, labels_io"]
+    end
+
+    store[("Run store<br/>BIA_RUNS_DIR")]
+    remote[("Allow-listed HTTPS<br/>OME-Zarr hosts")]
+    local[("Local images<br/>BIA_DATA_ROOT")]
+
+    browser -- "HTTP, WebSocket" --> api
+    host -- "streamable HTTP" --> mcp
+    host -- "stdio" --> proxy -- "HTTP /mcp" --> mcp
+    api --> app
+    mcp --> app
+    app --> jobs --> pipeline
+    pipeline --> sources & engines & measure
+    pipeline -- "atomic commit" --> store
+    app -- "reads, watches" --> store
+    cli -- "writes runs" --> store
+    sources --> remote & local
+```
+
+Dependencies point inward: `domain` (types, error codes, ports) imports nothing
+from the package; sources, engines, measurement and rendering import only
+`domain` and `settings`; the job, event and store services build on them; `app`
+composes everything; `api`, `mcp_server` and `cli` reach the work only through
+`App`. [`scripts/check_architecture.py`](scripts/check_architecture.py) enforces
+these layers on every build. The frozen module contracts are in the
+[connection packet](docs/contracts/bia_connection_packet.md); product behaviour
+is specified in the [technical specification](docs/TECHNICAL_SPECIFICATION.md).
+
+The interface design is documented as generated concepts (not screenshots of
+the running product) in [docs/design](docs/design/README.md); evidence
+screenshots of the running Studio are added by task_0002.
+
+![Images workspace design concept (generated, not a screenshot)](docs/design/workspace_overview_v1.png)
+
+## Data sources and licences
+
+| Source | Use | Licence |
+|---|---|---|
+| [Image Data Resource](https://idr.openmicroscopy.org) OME-Zarr (EMBL-EBI) | `idr:<id>` references; default example IDR 6001240 (idr0062A) | Per study, recorded with the image |
+| Allen Institute for Cell Science, nuc-morph dataset (public S3) | Reachable substitute nuclei image for the first-slice proof | [Allen Cell Terms of Use](https://www.allencell.org/terms-of-use.html): non-commercial research use with attribution |
+| Synthetic nuclei image F2 | Offline tests, demo data, container offline check | Generated by this project |
+| Cellpose `nuclei` weights (cellpose.org) | Default segmentation model, baked into the image | BSD-3-Clause (Cellpose) |
+
+Fixture identities, URLs and the recorded IDR outage are in
+[tests/fixtures/README.md](tests/fixtures/README.md). Software licences of the
+runtime dependencies are in [THIRD_PARTY.md](THIRD_PARTY.md); locked versions
+are in [docs/VERSIONS.md](docs/VERSIONS.md).
+
+## Security model
+
+Bioimage Agent Studio is a local, single-user application; there are no user
+accounts or roles in this version.
+
+- **Bind and authentication.** The server binds `127.0.0.1:8765` by default and
+  then needs no token; it accepts only `Host` headers for `127.0.0.1`,
+  `localhost` or `[::1]` (DNS-rebinding protection). Any other bind always
+  enforces a bearer token for `/api`, `/mcp` and WebSocket requests, taken from
+  `BIA_TOKEN` or generated and printed as a one-time launch link that sets an
+  HttpOnly `SameSite=Strict` cookie. The web client is same-origin; no CORS
+  headers are sent and WebSocket `Origin` must match.
+- **Remote data.** Only HTTPS hosts in the allow-list (`BIA_ALLOWED_HOSTS`,
+  comma-separated, replaces the default IDR hosts) are read, with certificate
+  verification, 10 s connect / 60 s per-chunk timeouts, at most 256 MiB per run
+  and a 4096 px / 64 MiB plane limit. `BIA_OFFLINE=true` disables every remote
+  read.
+- **Local files.** `file:` references must resolve (symlinks included) inside
+  `BIA_DATA_ROOT`; runs are written only under `BIA_RUNS_DIR`, committed by an
+  atomic rename and never modified afterwards.
+- **MCP.** stdio needs no token; the HTTP endpoint follows the server rule above.
+  Every MCP request is recorded with client, latency and byte sizes and shown in
+  the MCP Console. Arguments are validated; failures return structured error
+  codes (`SOURCE_FORBIDDEN`, `INPUT_TOO_LARGE`, ...).
+- **Container.** Runs as the non-root user `bia` (uid 10001) with no build
+  tools; model weights are read-only and checksum-verified at build time.
+- **Telemetry.** None. Nothing leaves the machine except requests to the
+  allow-listed image hosts.
+
+## Configuration
+
+All settings are `BIA_*` environment variables (see
+[`settings.py`](src/bioimage_agent/settings.py)):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BIA_HOME` | per-user data directory (`%LOCALAPPDATA%\AlexKuu\bioimage-agent`, `~/.local/share/bioimage-agent`) | Root of user-owned state |
+| `BIA_RUNS_DIR`, `BIA_DATA_ROOT`, `BIA_CACHE_DIR` | `<home>/runs`, `<home>/data`, `<home>/cache` | Run store, readable images, remote metadata cache |
+| `BIA_HOST`, `BIA_PORT` | `127.0.0.1`, `8765` | Bind address and port |
+| `BIA_TOKEN` | unset | Bearer token; always enforced when set |
+| `BIA_ALLOWED_HOSTS` | IDR hosts and `allencell.s3.amazonaws.com` | Comma-separated HTTPS hosts for remote images |
+| `BIA_OFFLINE` | `false` | Disable every remote source |
+| `BIA_MAX_PLANE_SIDE`, `BIA_MAX_PLANE_BYTES`, `BIA_MAX_DOWNLOAD_BYTES` | 4096, 64 MiB, 256 MiB | Input limits |
+| `BIA_QUEUE_CAPACITY` | 8 | Queued jobs besides the running one |
+| `BIA_DEVICE` | `cpu` | `cpu`, `cuda` or `auto`; the device of segmentation requests that name none |
+| `BIA_LOG_LEVEL` | `INFO` | Log level |
+| `BIA_WEB_DIR` | packaged or repository `web/dist` | Built web client |
+| `CELLPOSE_LOCAL_MODELS_PATH` | `~/.cellpose/models` | Cellpose weight directory (`/opt/cellpose-models` in the image) |
+
+## Development
+
+```sh
+uv sync --frozen                                   # Python 3.12 environment from uv.lock
+uv run --frozen pytest tests/product               # Python tests
+uv run --frozen ruff check src tests/product scripts/build_product.py
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web dev                                 # Vite on 127.0.0.1:5173, proxies /api, /mcp, /health to :8765
+pnpm --dir web test                                # vitest
+node web/scripts/check-catalogs.mjs                # English and Russian catalogs: parse and identical keys
+python scripts/check_architecture.py               # import layer rules
+python scripts/project_entrypoints.py check        # launchers match docs/project-entrypoints.json
+```
+
+Browser tests run against a live server (`run.bat` or `bia serve`). `BIA_E2E_REF`
+and `BIA_E2E_RUN` choose the image and run; `BIA_E2E_CHANNEL=chrome` (or `msedge`)
+uses an installed browser instead of Playwright's own Chromium build:
+
+```sh
+pnpm --dir web exec playwright install chromium    # once, or set BIA_E2E_CHANNEL
+BIA_E2E_REF=file:demo/f2_synthetic.ome.tif pnpm --dir web e2e
+```
+
+The launchers are generated from [docs/project-entrypoints.json](docs/project-entrypoints.json)
+with `python scripts/project_entrypoints.py generate --replace`; edit the
+manifest, not the BAT files. `scripts/mcp_smoke.py` records the cold MCP
+transcript (initialize, tools/list, calls, byte sizes) against a real
+entrypoint. Engineering rules for contributors and agents start at
+[AGENTS.md](AGENTS.md); task cards follow the [task lifecycle](docs/TASK_LIFECYCLE.md).
+
+## Project structure
+
+```text
+src/bioimage_agent/      Python package (bia CLI, server, MCP)
+  domain/                types, error codes, ports
+  sources/ render.py     image readers (IDR, OME-Zarr, TIFF, PNG) and tile rendering
+  engines/               Cellpose and baseline segmentation
+  measure.py qc.py labels_io.py fixtures.py
+  store.py jobs.py events.py pipeline.py paging.py filters.py environment.py
+  app.py                 composition root and single state owner
+  api/ mcp_server/ cli.py interfaces
+web/                     Studio client (Vite, React, TypeScript, i18next en/ru)
+docker/Dockerfile.cpu    multi-stage CPU image
+schemas/                 bia.run/1, bia.events/1, OpenAPI
+scripts/                 build orchestration, schema export, MCP smoke, checks
+tests/product/           product tests; tests/fixtures/ fixture register
+docs/                    specification, contracts, design concepts, tasks
+```
+
+## Roadmap
+
+The [task index](docs/tasks/task_index.md) lists every outcome card: CI with
+in-container smoke tests (task_0003), a pinned bioimage.io engine (task_0004),
+evaluation and MLflow (task_0005), napari round trip (task_0006), batch jobs
+(task_0007), GPU, Kubernetes and Apptainer (task_0008), a built-in assistant
+(task_0009), publication (task_0010), and the scientist workflows:
+segmentation workbench, measurements, quick analysis, experiment statistics and
+training (task_0011 to task_0015).
+
+## Licence
+
+Bioimage Agent Studio is released under the [MIT licence](LICENSE) (also declared in
+`pyproject.toml`). Third-party software and data licences are listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).

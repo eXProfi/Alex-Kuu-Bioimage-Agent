@@ -1,0 +1,497 @@
+/**
+ * Hand-maintained mirror of the public JSON shapes defined in
+ * `src/bioimage_agent/domain/types.py` and `domain/errors.py`
+ * (serialised with `by_alias=True`). Field names, optionality and literal
+ * unions must match the Python models exactly; the integration owner
+ * cross-checks this file against `schemas/openapi.json`.
+ *
+ * Conventions: `datetime` values arrive as ISO 8601 strings; Python tuples are
+ * fixed-length arrays; `float | None` fields are `number | null`.
+ */
+
+// ----------------------------------------------------------------------------- errors
+
+export const ERROR_CODES = [
+  'INVALID_ARGUMENT',
+  'SOURCE_FORBIDDEN',
+  'SOURCE_UNREACHABLE',
+  'SOURCE_INVALID',
+  'INPUT_TOO_LARGE',
+  'UNITS_UNAVAILABLE',
+  'MODEL_UNAVAILABLE',
+  'MODEL_INVALID',
+  'BUSY',
+  'JOB_NOT_FOUND',
+  'RUN_NOT_FOUND',
+  'CURSOR_EXPIRED',
+  'CANCELLED',
+  'UNAUTHORIZED',
+  'INTERNAL',
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export interface ErrorPayload {
+  code: ErrorCode;
+  message: string;
+  field?: string | null;
+  recovery?: string | null;
+  retry_after_s?: number | null;
+}
+
+// ----------------------------------------------------------------------------- literals
+
+export const RUN_SCHEMA = 'bia.run/1';
+export const MEASUREMENTS_SCHEMA = 'bia.measurements/1';
+export const EVENTS_SCHEMA = 'bia.events/1';
+
+export type SourceKind = 'idr' | 'zarr' | 'file';
+export type ImageFormat = 'ome-zarr' | 'ome-tiff' | 'tiff' | 'png';
+export type EngineName = 'cellpose' | 'baseline';
+export type Device = 'cpu' | 'cuda' | 'auto';
+export type JobState = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+export type Stage = 'fetch' | 'normalize' | 'segment' | 'postprocess' | 'measure' | 'write';
+export const STAGES: readonly Stage[] = ['fetch', 'normalize', 'segment', 'postprocess', 'measure', 'write'];
+export type RunStatus = 'succeeded' | 'failed';
+export type EditSource = 'parameters' | 'manual-edit' | 'engine-change';
+export type LabelTileMode = 'fill' | 'contour';
+export type QcFlag = 'over_split_candidate' | 'under_merge_candidate' | 'border' | 'tiny' | 'low_contrast';
+
+/** Ordered per-object measurement columns of `bia.measurements/1`. */
+export const MEASUREMENT_COLUMNS = [
+  'label',
+  'centroid_x_px',
+  'centroid_y_px',
+  'centroid_x_um',
+  'centroid_y_um',
+  'area_px',
+  'area_um2',
+  'perimeter_px',
+  'perimeter_um',
+  'equivalent_diameter_px',
+  'equivalent_diameter_um',
+  'major_axis_px',
+  'minor_axis_px',
+  'major_axis_um',
+  'minor_axis_um',
+  'eccentricity',
+  'solidity',
+  'circularity',
+  'orientation_rad',
+  'bbox_min_x_px',
+  'bbox_min_y_px',
+  'bbox_max_x_px',
+  'bbox_max_y_px',
+  'mean_intensity',
+  'min_intensity',
+  'max_intensity',
+  'integrated_intensity',
+  'touches_border',
+] as const;
+
+export type MeasurementColumn = (typeof MEASUREMENT_COLUMNS)[number];
+
+// ----------------------------------------------------------------------------- images
+
+export interface PixelSize {
+  x: number;
+  y: number;
+  z?: number | null;
+  unit: 'µm';
+}
+
+export interface ChannelInfo {
+  index: number;
+  name: string;
+  /** Display colour as #RRGGBB. */
+  color: string;
+  /** Suggested display range (start, end) from source metadata. */
+  window?: [number, number] | null;
+}
+
+export interface LevelInfo {
+  level: number;
+  size_x: number;
+  size_y: number;
+  size_z: number;
+  /** Level-0 pixels per level pixel along x and y. */
+  downsample: number;
+}
+
+export interface ImageMetadata {
+  ref: string;
+  name: string;
+  source: SourceKind;
+  format: ImageFormat;
+  original_axes: string;
+  size_t: number;
+  size_c: number;
+  size_z: number;
+  size_y: number;
+  size_x: number;
+  dtype: string;
+  levels: LevelInfo[];
+  channels: ChannelInfo[];
+  pixel_size?: PixelSize | null;
+  url?: string | null;
+  licence?: string | null;
+  study?: string | null;
+  organism?: string | null;
+}
+
+export interface ImageListItem {
+  ref: string;
+  name: string;
+  format?: ImageFormat | null;
+  size_bytes?: number | null;
+  modified?: string | null;
+}
+
+export interface ImagePage {
+  items: ImageListItem[];
+  next_cursor?: string | null;
+  total?: number | null;
+}
+
+/** The 2-D plane an analysis reads. `z = 'max'` requests a maximum projection, null the middle plane. */
+export interface PlaneSelection {
+  t: number;
+  c: number;
+  z?: number | 'max' | null;
+  level: number;
+}
+
+export interface ChannelRender {
+  index: number;
+  color: string;
+  low: number;
+  high: number;
+}
+
+export interface Histogram {
+  ref: string;
+  plane: PlaneSelection;
+  /** Bin edges, len(counts) + 1. */
+  bins: number[];
+  counts: number[];
+  min: number;
+  max: number;
+  p1: number;
+  p99: number;
+  p99_8: number;
+}
+
+// ----------------------------------------------------------------------------- segmentation
+
+export interface SegmentationParams {
+  engine: EngineName;
+  model: string;
+  diameter_px?: number | null;
+  flow_threshold: number;
+  cellprob_threshold: number;
+  min_size_px: number;
+  norm_low: number;
+  norm_high: number;
+  tile_overlap: number;
+  device: Device;
+}
+
+/** Request body of `POST /api/segment`; omitted fields take the server defaults. */
+export interface SegmentRequest {
+  ref: string;
+  plane?: Partial<PlaneSelection>;
+  params?: Partial<SegmentationParams>;
+  parent_run?: string | null;
+  edit_source?: EditSource | null;
+  idempotency_key?: string | null;
+}
+
+export interface EngineDescriptor {
+  name: EngineName;
+  version: string;
+  models: string[];
+  available: boolean;
+  reason?: string | null;
+  weights_cached?: boolean | null;
+  devices: Array<'cpu' | 'cuda'>;
+}
+
+// ----------------------------------------------------------------------------- jobs
+
+export interface JobInfo {
+  job_id: string;
+  kind: 'segment';
+  state: JobState;
+  stage?: Stage | null;
+  progress: number;
+  /** Run ID reserved for this job's result. */
+  run_id: string;
+  ref: string;
+  plane: PlaneSelection;
+  engine: EngineName;
+  parent_run?: string | null;
+  client?: string | null;
+  idempotency_key?: string | null;
+  created_at: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  queue_position?: number | null;
+  cancel_requested: boolean;
+  object_count?: number | null;
+  error?: ErrorPayload | null;
+}
+
+// ----------------------------------------------------------------------------- runs
+
+export interface ArtifactInfo {
+  name: string;
+  media_type: string;
+  bytes: number;
+  sha256: string;
+}
+
+export interface StageTiming {
+  stage: Stage;
+  seconds: number;
+}
+
+export interface InputRecord {
+  ref: string;
+  name: string;
+  url?: string | null;
+  format: ImageFormat;
+  plane: PlaneSelection;
+  z_resolved: number | 'max';
+  /** (height, width) of the analysed plane. */
+  shape: [number, number];
+  dtype: string;
+  /** Level-0 pixels per analysis pixel. */
+  downsample: number;
+  array_sha256: string;
+  /** Physical size of one analysis pixel (level downsample applied). */
+  pixel_size?: PixelSize | null;
+  channel_name?: string | null;
+  licence?: string | null;
+}
+
+export interface EngineRecord {
+  name: EngineName;
+  version: string;
+  model_id: string;
+  model_sha256?: string | null;
+  device: 'cpu' | 'cuda';
+  effective_params: Record<string, unknown>;
+}
+
+export interface EnvironmentRecord {
+  python: string;
+  platform: string;
+  packages: Record<string, string>;
+}
+
+/** Immutable provenance record (`manifest.json`, `bia.run/1`). */
+export interface RunManifest {
+  schema: 'bia.run/1';
+  run_id: string;
+  status: RunStatus;
+  created_at: string;
+  finished_at: string;
+  client?: string | null;
+  parent_run?: string | null;
+  edit_source?: EditSource | null;
+  input: InputRecord;
+  params: SegmentationParams;
+  engine?: EngineRecord | null;
+  environment: EnvironmentRecord;
+  timings: StageTiming[];
+  object_count?: number | null;
+  artifacts: ArtifactInfo[];
+  error?: ErrorPayload | null;
+}
+
+export interface RunSummary {
+  run_id: string;
+  status: RunStatus;
+  created_at: string;
+  finished_at: string;
+  ref: string;
+  image_name: string;
+  plane: PlaneSelection;
+  z_resolved: number | 'max';
+  engine: EngineName;
+  model_id?: string | null;
+  object_count?: number | null;
+  parent_run?: string | null;
+  edit_source?: EditSource | null;
+  client?: string | null;
+  duration_s: number;
+  error_code?: string | null;
+}
+
+export interface RunPage {
+  items: RunSummary[];
+  next_cursor?: string | null;
+  total: number;
+}
+
+export interface ReproduceReport {
+  original_run: string;
+  new_run: string;
+  original_labels_sha256: string;
+  new_labels_sha256: string;
+  identical: boolean;
+}
+
+// ----------------------------------------------------------------------------- measurements and QC
+
+export interface ColumnSummary {
+  column: string;
+  min?: number | null;
+  max?: number | null;
+  mean?: number | null;
+  median?: number | null;
+}
+
+export type MeasurementValue = number | null;
+
+export interface MeasurementsPage {
+  run_id: string;
+  schema: 'bia.measurements/1';
+  /** Objects in the run. */
+  total: number;
+  /** Objects matching the filter. */
+  matched: number;
+  filter?: string | null;
+  sort?: string | null;
+  descending: boolean;
+  units_available: boolean;
+  summary: ColumnSummary[];
+  columns: string[];
+  rows: MeasurementValue[][];
+  next_cursor?: string | null;
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface QcFinding {
+  flag: QcFlag;
+  labels: number[];
+  message: string;
+  suggestion: string;
+  severity: 'info' | 'warning';
+  /** (min_x, min_y, max_x, max_y) in full-resolution pixels. */
+  bbox: [number, number, number, number];
+}
+
+export interface ObjectDetail {
+  run_id: string;
+  label: number;
+  values: Record<string, number | null>;
+  /** Outer contour in full-resolution pixel coordinates. */
+  contour: Point[];
+  flags: QcFlag[];
+}
+
+// ----------------------------------------------------------------------------- MCP traffic
+
+export interface McpCallRecord {
+  call_id: string;
+  ts: string;
+  client?: string | null;
+  transport: 'http' | 'stdio';
+  method: string;
+  tool?: string | null;
+  request_bytes: number;
+  response_bytes: number;
+  latency_ms: number;
+  ok: boolean;
+  error_code?: string | null;
+  run_id?: string | null;
+  job_id?: string | null;
+}
+
+export interface McpClientInfo {
+  session_id: string;
+  client: string | null;
+  transport: 'http' | 'stdio';
+  connected_at: string;
+  last_seen: string;
+  calls: number;
+}
+
+// ----------------------------------------------------------------------------- status and overview
+
+export interface QueueStatus {
+  running: number;
+  queued: number;
+  /** Maximum queued jobs. */
+  capacity: number;
+}
+
+export interface StatusInfo {
+  version: string;
+  ready: boolean;
+  device: 'cpu' | 'cuda';
+  gpu_name?: string | null;
+  engines: EngineDescriptor[];
+  queue: QueueStatus;
+  mcp_clients: number;
+  run_count: number;
+  store_bytes: number;
+  data_root: string;
+  runs_dir: string;
+  offline: boolean;
+  /** argv that starts this installation's stdio MCP companion, bridged to this server. */
+  mcp_stdio_command: string[];
+}
+
+export interface Overview {
+  product: string;
+  version: string;
+  engines: EngineDescriptor[];
+  sources: string[];
+  allowed_hosts: string[];
+  data_root: string;
+  recent_runs: RunSummary[];
+  queue: QueueStatus;
+  next: string;
+}
+
+// ----------------------------------------------------------------------------- events
+
+export type EventType =
+  | 'job.created'
+  | 'job.updated'
+  | 'job.finished'
+  | 'run.created'
+  | 'mcp.call'
+  | 'mcp.client'
+  | 'status.changed';
+
+/** Envelope of the `bia.events/1` WebSocket stream; `seq` is strictly increasing. */
+export interface BiaEvent {
+  schema: 'bia.events/1';
+  seq: number;
+  ts: string;
+  type: EventType;
+  data: Record<string, unknown>;
+}
+
+/** Typed view of an event's payload by type. */
+export interface EventPayloads {
+  'job.created': JobInfo;
+  'job.updated': JobInfo;
+  'job.finished': JobInfo;
+  'run.created': RunSummary;
+  'mcp.call': McpCallRecord;
+  'mcp.client': McpClientInfo;
+  'status.changed': StatusInfo;
+}
+
+/** `GET /api/runs/{run_id}/label-at` result. */
+export interface LabelAt {
+  label: number;
+}

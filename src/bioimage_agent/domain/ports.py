@@ -65,8 +65,8 @@ class ImageSource(Protocol):
 class SegmentationEngine(Protocol):
     """Instance segmentation of one normalised 2-D plane.
 
-    ``image`` is float32 scaled so that the configured percentiles map to [0, 1]
-    (values outside are clipped by the pipeline). Engines must be deterministic
+    ``image`` is float32 scaled so that the configured percentiles map to [0, 1];
+    values outside that range are kept, not clipped. Engines must be deterministic
     for equal inputs, parameters and device. They may only be called from the
     single compute worker thread, which owns model instances.
     """

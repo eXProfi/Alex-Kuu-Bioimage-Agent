@@ -1,0 +1,61 @@
+/*
+ * Design tokens of the Studio (technical specification, "Density" and
+ * palette). Text colours are chosen for at least 4.5:1 contrast against the
+ * panel colour #0c1328.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #070b1a;
+  --panel: #0c1328;
+  --panel-raised: #101a36;
+  --panel-sunken: #060a17;
+  --border: #1d3a6b;
+  --border-soft: #16284a;
+
+  /* Text */
+  --text: #e6edf7;
+  --text-2: #9fb0cc;
+  --text-3: #8394b3;
+  --on-accent: #041019;
+
+  /* Accents */
+  --cyan: #22d3ee;
+  --magenta: #ff3ea5;
+  --amber: #ffb020;
+  --violet: #8b5cf6;
+  --violet-text: #a78bfa;
+  --green: #22c55e;
+
+  --cyan-a12: rgba(34, 211, 238, 0.12);
+  --cyan-a24: rgba(34, 211, 238, 0.24);
+  --magenta-a10: rgba(255, 62, 165, 0.1);
+  --magenta-a16: rgba(255, 62, 165, 0.16);
+  --amber-a10: rgba(255, 176, 32, 0.1);
+  --green-a10: rgba(34, 197, 94, 0.1);
+  --violet-a12: rgba(139, 92, 246, 0.12);
+
+  /* Typography */
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --fs: 12px;
+  --fs-2: 11px;
+  --fs-mono: 11px;
+
+  /* Density */
+  --row: 22px;
+  --panel-header: 26px;
+  --pad: 8px;
+  --gutter: 6px;
+  --control: 24px;
+  --radius: 4px;
+
+  --topbar-h: 40px;
+  --header-h: 38px;
+  --tabrow-h: 32px;
+
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --focus: 0 0 0 2px var(--cyan);
+}

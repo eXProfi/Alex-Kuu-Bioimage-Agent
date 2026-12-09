@@ -1,0 +1,212 @@
+/**
+ * REST client for the Bioimage Agent server (connection packet, section 4).
+ * Same-origin only: the session cookie (token mode) travels automatically,
+ * and every request identifies the Studio with `X-BIA-Client: studio`.
+ */
+
+import { encodeChannels } from '../lib/tileGeometry';
+import type {
+  ChannelRender,
+  ErrorCode,
+  ErrorPayload,
+  Histogram,
+  ImageMetadata,
+  ImagePage,
+  JobInfo,
+  LabelAt,
+  LabelTileMode,
+  McpCallRecord,
+  McpClientInfo,
+  MeasurementsPage,
+  ObjectDetail,
+  QcFinding,
+  RunManifest,
+  RunPage,
+  SegmentRequest,
+  StatusInfo,
+} from './types';
+import { ERROR_CODES } from './types';
+
+export const CLIENT_HEADER = { 'X-BIA-Client': 'studio' } as const;
+
+/** A failed API call. `network` is true when the server could not be reached at all. */
+export class ApiError extends Error {
+  readonly payload: ErrorPayload;
+  readonly status: number;
+  readonly network: boolean;
+
+  constructor(payload: ErrorPayload, status: number, network = false) {
+    super(payload.message);
+    this.name = 'ApiError';
+    this.payload = payload;
+    this.status = status;
+    this.network = network;
+  }
+
+  get code(): ErrorCode {
+    return this.payload.code;
+  }
+}
+
+function isErrorPayload(value: unknown): value is ErrorPayload {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.code === 'string' && (ERROR_CODES as readonly string[]).includes(v.code) && typeof v.message === 'string';
+}
+
+/** FastAPI wraps some errors as {"detail": ...}; accept both shapes. */
+function extractPayload(body: unknown): ErrorPayload | null {
+  if (isErrorPayload(body)) return body;
+  if (typeof body === 'object' && body !== null && 'detail' in body) {
+    const detail = (body as { detail: unknown }).detail;
+    if (isErrorPayload(detail)) return detail;
+  }
+  return null;
+}
+
+function fallbackCode(status: number): ErrorCode {
+  if (status === 401 || status === 403) return 'UNAUTHORIZED';
+  if (status === 404) return 'RUN_NOT_FOUND';
+  if (status === 422) return 'INVALID_ARGUMENT';
+  if (status === 429) return 'BUSY';
+  return 'INTERNAL';
+}
+
+type QueryValue = string | number | boolean | null | undefined;
+
+export function buildUrl(path: string, query?: Record<string, QueryValue>): string {
+  const params = new URLSearchParams();
+  if (query) {
+    for (const [k, v] of Object.entries(query)) {
+      if (v === undefined || v === null || v === '') continue;
+      params.set(k, String(v));
+    }
+  }
+  const qs = params.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+async function request<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  options: { query?: Record<string, QueryValue>; body?: unknown; signal?: AbortSignal | undefined } = {},
+): Promise<T> {
+  const headers: Record<string, string> = { ...CLIENT_HEADER, Accept: 'application/json' };
+  const init: RequestInit = { method, headers, credentials: 'same-origin' };
+  if (options.signal) init.signal = options.signal;
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(options.body);
+  }
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(path, options.query), init);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiError({ code: 'INTERNAL', message: 'The Studio server did not answer.' }, 0, true);
+  }
+  const text = await response.text();
+  let body: unknown = null;
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = null;
+    }
+  }
+  if (!response.ok) {
+    const payload = extractPayload(body) ?? {
+      code: fallbackCode(response.status),
+      message: `HTTP ${response.status} ${response.statusText}`.trim(),
+    };
+    throw new ApiError(payload, response.status);
+  }
+  return body as T;
+}
+
+const enc = encodeURIComponent;
+
+export interface MeasurementsQuery {
+  filter?: string | null;
+  sort?: string | null;
+  descending?: boolean;
+  columns?: readonly string[];
+  limit?: number;
+  cursor?: string | null;
+}
+
+export const api = {
+  status: (signal?: AbortSignal) => request<StatusInfo>('GET', '/api/status', { signal }),
+  images: (query: { query?: string; folder?: string; limit?: number; cursor?: string }, signal?: AbortSignal) =>
+    request<ImagePage>('GET', '/api/images', { query, signal }),
+  metadata: (ref: string, signal?: AbortSignal) =>
+    request<ImageMetadata>('GET', '/api/images/metadata', { query: { ref }, signal }),
+  histogram: (
+    ref: string,
+    plane: { t: number; c: number; z: number; level: number },
+    bins = 256,
+    signal?: AbortSignal,
+  ) => request<Histogram>('GET', '/api/images/histogram', { query: { ref, ...plane, bins }, signal }),
+  segment: (body: SegmentRequest) => request<JobInfo>('POST', '/api/segment', { body }),
+  jobs: (signal?: AbortSignal) => request<JobInfo[]>('GET', '/api/jobs', { signal }),
+  cancelJob: (jobId: string) => request<JobInfo>('POST', `/api/jobs/${enc(jobId)}/cancel`),
+  runs: (query: { limit?: number; cursor?: string; ref?: string }, signal?: AbortSignal) =>
+    request<RunPage>('GET', '/api/runs', { query, signal }),
+  run: (runId: string, signal?: AbortSignal) => request<RunManifest>('GET', `/api/runs/${enc(runId)}`, { signal }),
+  measurements: (runId: string, q: MeasurementsQuery, signal?: AbortSignal) =>
+    request<MeasurementsPage>('GET', `/api/runs/${enc(runId)}/measurements`, {
+      query: {
+        filter: q.filter ?? undefined,
+        sort: q.sort ?? undefined,
+        descending: q.descending ? true : undefined,
+        columns: q.columns ? q.columns.join(',') : undefined,
+        limit: q.limit,
+        cursor: q.cursor ?? undefined,
+      },
+      signal,
+    }),
+  object: (runId: string, label: number, signal?: AbortSignal) =>
+    request<ObjectDetail>('GET', `/api/runs/${enc(runId)}/objects/${label}`, { signal }),
+  labelAt: (runId: string, x: number, y: number, signal?: AbortSignal) =>
+    request<LabelAt>('GET', `/api/runs/${enc(runId)}/label-at`, {
+      query: { x: Math.floor(x), y: Math.floor(y) },
+      signal,
+    }),
+  qc: (runId: string, signal?: AbortSignal) => request<QcFinding[]>('GET', `/api/runs/${enc(runId)}/qc`, { signal }),
+  mcpCalls: (limit: number, signal?: AbortSignal) =>
+    request<McpCallRecord[]>('GET', '/api/mcp/calls', { query: { limit }, signal }),
+  mcpClients: (signal?: AbortSignal) => request<McpClientInfo[]>('GET', '/api/mcp/clients', { signal }),
+};
+
+export const urls = {
+  imageTile: (
+    ref: string,
+    p: { t: number; z: number; scale: number; x: number; y: number; channels: readonly ChannelRender[] },
+  ): string =>
+    buildUrl('/api/images/tile', {
+      ref,
+      t: p.t,
+      z: p.z,
+      scale: p.scale,
+      x: p.x,
+      y: p.y,
+      ch: encodeChannels(p.channels),
+    }),
+  labelTile: (runId: string, p: { scale: number; x: number; y: number; mode: LabelTileMode }): string =>
+    buildUrl(`/api/runs/${enc(runId)}/label-tile`, { scale: p.scale, x: p.x, y: p.y, mode: p.mode }),
+  artifact: (runId: string, name: string): string => `/api/runs/${enc(runId)}/artifacts/${enc(name)}`,
+  /** Event stream URL: live events only without `since`; buffered events after `since` first otherwise. */
+  events: (since: number | null): string => {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const query = since === null ? '' : `?since=${since}`;
+    return `${proto}//${window.location.host}/api/events${query}`;
+  },
+  mcpEndpoint: (): string => `${window.location.origin}/mcp`,
+};
+
+/** Error payload for display, from any thrown value. */
+export function toErrorPayload(error: unknown): ErrorPayload {
+  if (error instanceof ApiError) return error.payload;
+  if (error instanceof Error) return { code: 'INTERNAL', message: error.message };
+  return { code: 'INTERNAL', message: String(error) };
+}

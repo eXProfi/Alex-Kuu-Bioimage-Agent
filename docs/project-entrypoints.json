@@ -1,1 +1,38 @@
-{"version":1,"kind":"template-reference","training":false,"mcp":{"mode":"none","reason":"Template maintenance and the native reference are not a delivered product. A real product replaces these commands and supplies embedded or separate product MCP."},"commands":{"build":{"argv":["{python}","{root}scripts/check_template.py"],"batch":false,"forward_args":false},"run":{"argv":["{python}","-m","examples.text_app"],"batch":false,"forward_args":true}}}
+{
+  "version": 1,
+  "kind": "product",
+  "training": false,
+  "mcp": {
+    "mode": "separate",
+    "reason": "The product MCP server is mounted at /mcp inside the bia serve process (streamable HTTP). run-mcp starts the stdio companion: it proxies to the running server when /health/ready answers and otherwise serves an embedded App over stdio."
+  },
+  "ui": {
+    "base_locale": "en",
+    "catalogs": {
+      "en": "web/src/locales/en.json",
+      "ru": "web/src/locales/ru.json"
+    },
+    "catalog_check": {
+      "argv": ["node", "{root}web/scripts/check-catalogs.mjs"],
+      "batch": false,
+      "forward_args": false
+    }
+  },
+  "commands": {
+    "build": {
+      "argv": ["{python}", "{root}scripts/build_product.py"],
+      "batch": false,
+      "forward_args": false
+    },
+    "run": {
+      "argv": ["{python}", "-m", "bioimage_agent", "serve"],
+      "batch": false,
+      "forward_args": true
+    },
+    "run-mcp": {
+      "argv": ["{python}", "-m", "bioimage_agent", "mcp", "--transport", "stdio"],
+      "batch": false,
+      "forward_args": true
+    }
+  }
+}

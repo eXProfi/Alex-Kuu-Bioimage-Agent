@@ -1,0 +1,146 @@
+"""Public registry for IDR, OME-Zarr, TIFF, and PNG images.
+
+Format readers (zarr, fsspec/aiohttp, tifffile) load when a source is first
+resolved, so listing runs or images does not pay their import cost.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+
+from bioimage_agent.domain.errors import BiaError, ErrorCode
+from bioimage_agent.domain.ports import ImageSource
+from bioimage_agent.domain.types import ImageFormat, ImageListItem
+from bioimage_agent.settings import Settings
+
+from .cache import load_json
+from .refs import ParsedRef, allowed_host, confine, parse_ref
+
+__all__ = ["find_images", "parse_ref", "resolve_source"]
+
+
+def resolve_source(ref: str, settings: Settings) -> ImageSource:
+    parsed = parse_ref(ref)
+    if parsed.kind == "zarr":
+        allowed_host(parsed.value, settings)
+    if parsed.kind != "file" and settings.offline:
+        raise BiaError(ErrorCode.SOURCE_UNREACHABLE, "offline mode", field="ref")
+    if parsed.kind == "idr":
+        from .http import get_json
+        from .idr import resolve_idr
+        from .zarr_source import open_zarr
+
+        url, details = resolve_idr(parsed, settings)
+        if get_json(f"{url}/.zattrs", missing_ok=True) is None:
+            raise BiaError(ErrorCode.SOURCE_INVALID, "IDR image has no public OME-Zarr; use a zarr: URL", field="ref")
+        return open_zarr(parsed, url, settings, details=details)
+    if parsed.kind == "zarr":
+        from .zarr_source import open_zarr
+
+        return open_zarr(parsed, parsed.value, settings)
+
+    root = settings.resolved_data_root
+    path = confine(parsed.value, root)
+    canonical = ParsedRef("file", path.relative_to(root).as_posix())
+    image_format = _file_format(path)
+    if image_format == "ome-zarr":
+        from .zarr_source import open_zarr
+
+        return open_zarr(canonical, path, settings)
+    if image_format in {"ome-tiff", "tiff"}:
+        from .tiff_source import open_tiff
+
+        return open_tiff(path, canonical.canonical, settings)
+    if image_format == "png":
+        from .png_source import open_png
+
+        return open_png(path, canonical.canonical, settings)
+    raise BiaError(ErrorCode.SOURCE_INVALID, "Unsupported local image format.", field="ref")
+
+
+def _file_format(path: Path) -> ImageFormat | None:
+    name = path.name.lower()
+    if path.is_dir():
+        return "ome-zarr" if name.endswith(".zarr") else None
+    if not path.is_file():
+        return None
+    if name.endswith(".png"):
+        return "png"
+    if name.endswith((".ome.tif", ".ome.tiff")):
+        return "ome-tiff"
+    if name.endswith((".tif", ".tiff")):
+        return "tiff"
+    return None
+
+
+def _entries(folder: Path, root: Path, *, descend: bool) -> Iterator[tuple[Path, ImageFormat]]:
+    try:
+        children = list(folder.iterdir())
+    except OSError:
+        raise BiaError(ErrorCode.SOURCE_INVALID, "Cannot list the selected folder.", field="folder") from None
+    for child in children:
+        try:
+            path = confine(child, root)
+            image_format = _file_format(path)
+            if image_format == "ome-zarr":
+                attrs = load_json(confine(path / ".zattrs", root)) or {}
+                multiscales = attrs.get("multiscales")
+                if not isinstance(multiscales, list) or not multiscales:
+                    continue
+        except BiaError:
+            continue
+        if image_format is not None:
+            yield path, image_format
+        elif descend and path.is_dir():
+            yield from _entries(path, root, descend=False)
+
+
+def find_images(
+    settings: Settings,
+    *,
+    query: str | None,
+    folder: str | None,
+    offset: int,
+    limit: int,
+) -> tuple[list[ImageListItem], int]:
+    """List headers and filesystem metadata, never image pixels."""
+    if offset < 0 or limit < 0:
+        raise BiaError(ErrorCode.INVALID_ARGUMENT, "Offset and limit must be non-negative.", field="pagination")
+    if query and query.startswith(("idr:", "zarr:", "file:")):
+        source = resolve_source(query, settings)
+        try:
+            metadata = source.metadata()
+            items = [ImageListItem(ref=metadata.ref, name=metadata.name, format=metadata.format)]
+        finally:
+            source.close()
+        return items[offset : offset + limit], 1
+
+    root = settings.resolved_data_root
+    directory = confine(folder or root, root, field="folder")
+    if not directory.is_dir():
+        raise BiaError(ErrorCode.SOURCE_INVALID, "The selected folder is not a directory.", field="folder")
+    items = []
+    seen: set[Path] = set()
+    needle = (query or "").casefold()
+    for path, image_format in _entries(directory, root, descend=True):
+        relative = path.relative_to(root).as_posix()
+        if path in seen or needle not in relative.casefold():
+            continue
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        seen.add(path)
+        items.append(
+            ImageListItem(
+                ref=f"file:{relative}",
+                name=path.name,
+                format=image_format,
+                size_bytes=None if image_format == "ome-zarr" else stat.st_size,
+                modified=datetime.fromtimestamp(stat.st_mtime, UTC),
+            )
+        )
+    items.sort(key=lambda item: (item.name.casefold(), item.ref.casefold(), item.ref))
+    return items[offset : offset + limit], len(items)

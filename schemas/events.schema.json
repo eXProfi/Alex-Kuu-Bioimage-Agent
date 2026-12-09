@@ -1,0 +1,51 @@
+{
+  "$id": "urn:bioimage-agent:schema:bia.events/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Envelope of the ``bia.events/1`` WebSocket stream; ``seq`` is strictly increasing.",
+  "properties": {
+    "data": {
+      "additionalProperties": true,
+      "description": "JobInfo, RunSummary, McpCallRecord, McpClientInfo or StatusInfo",
+      "title": "Data",
+      "type": "object"
+    },
+    "schema": {
+      "const": "bia.events/1",
+      "default": "bia.events/1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "seq": {
+      "minimum": 1,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    },
+    "type": {
+      "enum": [
+        "job.created",
+        "job.updated",
+        "job.finished",
+        "run.created",
+        "mcp.call",
+        "mcp.client",
+        "status.changed"
+      ],
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "seq",
+    "ts",
+    "type",
+    "data"
+  ],
+  "title": "bia.events/1",
+  "type": "object"
+}

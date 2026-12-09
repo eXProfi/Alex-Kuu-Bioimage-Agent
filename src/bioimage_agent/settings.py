@@ -18,6 +18,8 @@ DEFAULT_ALLOWED_HOSTS: tuple[str, ...] = (
     # IDR public OME-Zarr (EMBL-EBI Embassy S3) and the IDR web API used to resolve image IDs.
     "uk1s3.embassy.ebi.ac.uk",
     "idr.openmicroscopy.org",
+    # Allen Cell public OME-Zarr bucket: the documented F1 substitute while IDR is unreachable.
+    "allencell.s3.amazonaws.com",
 )
 
 MIB = 1024 * 1024
@@ -58,6 +60,21 @@ class Settings(BaseSettings):
         if isinstance(v, str):
             return tuple(h.strip().lower() for h in v.split(",") if h.strip())
         return v
+
+    @property
+    def local_origin(self) -> str:
+        """``http://<host>:<port>`` through which a client on this machine reaches the server.
+
+        A wildcard bind is reached over loopback; IPv6 literals are bracketed.
+        """
+        host = self.host.strip() or "127.0.0.1"
+        if host == "0.0.0.0":  # noqa: S104 - comparing against the wildcard bind, not binding to it
+            host = "127.0.0.1"
+        elif host == "::":
+            host = "::1"
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        return f"http://{host}:{self.port}"
 
     @property
     def is_loopback_bind(self) -> bool:
