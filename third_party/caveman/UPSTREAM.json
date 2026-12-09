@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/JuliusBrussee/caveman",
+  "commit": "b4ee71d557d96e3cbc14f88fa6e953a1362865f5",
+  "upstream_version": "4.1.0",
+  "source_ref": "main, exact commit after the v4.1.0 release",
+  "checked_at_utc": "2026-11-14T22:09:36.923428+00:00",
+  "evidence_local_date": "2026-11-15 Europe/Kyiv",
+  "review_status": "reviewed-skill-and-license",
+  "reviewed_commit": "b4ee71d557d96e3cbc14f88fa6e953a1362865f5",
+  "review_scope": "Native standard response skill, upstream license and attributions; no runtime, installer, hooks or sibling skills included.",
+  "integrity": "Git object fsck passed; each vendored Git blob equals immutable raw GitHub bytes. SHA-256 is recorded, not a signed upstream attestation.",
+  "license": "Apache-2.0 with retained historical MIT attribution",
+  "files": {
+    "skills/caveman/SKILL.md": {
+      "destination": ".agents/skills/caveman/SKILL.md",
+      "sha256": "415d43518f2b1a9498c15a445d4657117b129ee5e81b19454ce348439cc6672b",
+      "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/b4ee71d557d96e3cbc14f88fa6e953a1362865f5/skills/caveman/SKILL.md"
+    },
+    "LICENSE": {
+      "destination": "third_party/caveman/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/b4ee71d557d96e3cbc14f88fa6e953a1362865f5/LICENSE"
+    },
+    "LICENSE-MIT": {
+      "destination": "third_party/caveman/LICENSE-MIT",
+      "sha256": "5eb826cd03151bcc7cce3f80d40e87733237fedfc6c36d6908aca5fd650a0bdb",
+      "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/b4ee71d557d96e3cbc14f88fa6e953a1362865f5/LICENSE-MIT"
+    },
+    "NOTICE": {
+      "destination": "third_party/caveman/NOTICE",
+      "sha256": "20112dc6e62e91da4f03c29fd10cfa41743a9c526389fdf1396c3649c18216fc",
+      "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/b4ee71d557d96e3cbc14f88fa6e953a1362865f5/NOTICE"
+    },
+    "LICENSING.md": {
+      "destination": "third_party/caveman/LICENSING.md",
+      "sha256": "e36ef7b22766ea22f01bce187f629669e62f2346948435154a295f91bd3c3ff2",
+      "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/b4ee71d557d96e3cbc14f88fa6e953a1362865f5/LICENSING.md"
+    }
+  }
+}

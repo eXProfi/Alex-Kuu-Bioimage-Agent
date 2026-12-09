@@ -1,0 +1,26 @@
+{
+  "urn:example:empty:1": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:example:empty:1",
+    "type": "object", "additionalProperties": false, "maxProperties": 0
+  },
+  "urn:example:replace:1": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:example:replace:1",
+    "type": "object", "additionalProperties": false, "required": ["text"],
+    "properties": {"text": {"type": "string", "maxLength": 65536}}
+  },
+  "urn:example:snapshot:1": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:example:snapshot:1",
+    "type": "object", "additionalProperties": false, "required": ["text", "revision"],
+    "properties": {"text": {"type": "string", "maxLength": 65536},
+                   "revision": {"type": "integer", "minimum": 0}}
+  },
+  "urn:example:summary:1": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:example:summary:1",
+    "type": "object", "additionalProperties": false,
+    "required": ["characters", "words", "lines", "revision"],
+    "properties": {"characters": {"type": "integer", "minimum": 0},
+                   "words": {"type": "integer", "minimum": 0},
+                   "lines": {"type": "integer", "minimum": 0},
+                   "revision": {"type": "integer", "minimum": 0}}
+  }
+}

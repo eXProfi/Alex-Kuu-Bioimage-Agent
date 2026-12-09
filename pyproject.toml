@@ -1,0 +1,90 @@
+[project]
+name = "bioimage-agent"
+version = "0.1.0"
+description = "Bioimage Agent Studio: reproducible nuclei segmentation and measurement on open microscopy data, driven from a workstation UI, a CLI and a product MCP server."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+authors = [{ name = "Alex Kuu" }]
+classifiers = [
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Image Processing",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    # Web server, API and configuration
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.8,<3",
+    "pydantic-settings>=2.4,<3",
+    "httpx>=0.27",
+    "platformdirs>=4.2",
+    "typer>=0.12",
+    # Product MCP server (official SDK)
+    "mcp>=2.3,<3",
+    # Image access
+    "numpy>=1.26",
+    "zarr>=3.1,<4",
+    "fsspec[http]>=2024.6",
+    "tifffile>=2024.8",
+    "imagecodecs>=2024.6",
+    "pillow>=10.4",
+    # Analysis
+    "scipy>=1.13",
+    "scikit-image>=0.24",
+    "pandas>=2.2",
+    "cellpose>=3.1,<4",
+    "torch>=2.4",
+]
+
+[project.scripts]
+bia = "bioimage_agent.cli:main"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.6",
+    "pytest>=8.3",
+    "jsonschema>=4.18,<5",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bioimage_agent"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+# CPU wheels are the reference and CI path; the CUDA profile arrives with task_0008.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = ["examples", "third_party", "tools", "web", ".agents"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = [
+    "S101",   # assert is used in tests
+    "RUF001", # micro sign and other Unicode units are intended in user text
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+"scripts/**" = ["S"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/product"]
+addopts = "-ra"

@@ -1,0 +1,13 @@
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.bat text eol=crlf
+# Preserve the exact bytes recorded in provenance and shared contract hashes.
+third_party/caveman/** -text
+.agents/skills/caveman/SKILL.md -text
+docs/contracts/*.schema.json -text
+tools/deepseek-worker/** -text

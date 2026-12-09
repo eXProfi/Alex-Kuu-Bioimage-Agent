@@ -1,0 +1,348 @@
+# Connection packet — Bioimage Agent Studio, first vertical slice (task_0002)
+
+Frozen interface contract between independently implemented modules. The
+[specification](../TECHNICAL_SPECIFICATION.md) owns product behaviour; this
+packet fixes names, signatures, file layout and ownership so modules written
+in parallel connect without guessing. Changing a frozen item requires the
+integration owner (the lead) to update this file first.
+
+Canonical code contracts already written (read them, do not redefine them):
+
+- `src/bioimage_agent/domain/types.py` — every public value type and JSON shape.
+- `src/bioimage_agent/domain/errors.py` — `ErrorCode`, `BiaError`, `ErrorPayload`, HTTP and exit codes.
+- `src/bioimage_agent/domain/ports.py` — `ImageSource`, `SegmentationEngine`, `CancelToken`, `ProgressFn`.
+- `src/bioimage_agent/settings.py` — `Settings` (`BIA_*` environment variables).
+- `pyproject.toml`, `uv.lock` — Python 3.12 dependencies (cellpose 3.1.1.3, torch 2.15 CPU,
+  mcp 2.3.0, zarr 3.4.2, fastapi 0.166, numpy 2.0.2, pandas 3.1, scikit-image 0.26, tifffile 2026.4).
+
+## 1. Decisions recorded for this slice
+
+| Decision | Reason |
+|---|---|
+| Viewer is OpenSeadragon over server-rendered PNG tiles (image and label layers); replaces Viv/deck.gl | One reader path for IDR, `zarr:` URLs and local TIFF/OME-Zarr; the server is the single owner of pixel size, axes and allow-list; no browser CORS dependency on remote hosts; labels render with the same palette as `overlay.png`. OpenSeadragon (BSD-3) supplies pan/zoom, minimap (navigator), multi-layer opacity and keyboard handling. |
+| Pipeline normalises with percentiles; Cellpose is called with `normalize=False` | One owner and one recorded value of normalisation for every engine. |
+| Measurement `*_px` columns are in analysis-plane pixels (the grid of `labels.ome.tif`); API coordinates (`label-at`, contours, QC boxes, tiles) are level-0 full-resolution pixels | CSV matches what napari/Fiji show for the labels file; the viewer always works in level-0 space. |
+| Local bind needs no token; a non-loopback bind always enforces a bearer token, auto-generated and printed as a one-time launch URL when `BIA_TOKEN` is unset | The container must bind 0.0.0.0 for port publishing; Jupyter-style token keeps it closed. |
+| A standalone CLI invocation embeds its own `App`; the server picks up runs written by others by watching the run store | Specification "State ownership". |
+| Job records persist as small JSON files so a restart marks unfinished jobs `cancelled` with reason "server restart" | Specification "Saving and reopening". |
+| React 19 and current major versions of web libraries | Current stable releases at implementation time. |
+| F1 (IDR 6001240) is unreachable from the development machine on 2026-12-09 (EBI S3 refuses TCP 443; IDR web certificate expired). The IDR source is implemented to NGFF 0.4 and stays the default example; proof uses a reachable public OME-Zarr nuclei image added to the allow-list, plus F2 offline | Task card acceptance 1 allows a substitute image with the reason recorded. |
+
+## 2. Package layout and ownership
+
+Exactly one owner per path. Do not edit paths you do not own; if you need a
+change there, describe it in your final report.
+
+| Path | Owner |
+|---|---|
+| `pyproject.toml`, `uv.lock`, `src/bioimage_agent/__init__.py`, `domain/**`, `settings.py`, this packet | lead |
+| `src/bioimage_agent/sources/**`, `src/bioimage_agent/render.py`, `tests/product/test_sources.py`, `tests/product/test_render.py` | worker **sources-render** |
+| `src/bioimage_agent/engines/**`, `measure.py`, `qc.py`, `labels_io.py`, `fixtures.py`, `tests/product/test_engines.py`, `test_measure.py`, `test_qc.py`, `test_labels_io.py` | worker **engines-measure** |
+| `store.py`, `jobs.py`, `events.py`, `pipeline.py`, `paging.py`, `filters.py`, `environment.py`, `app.py`, `tests/product/test_store.py`, `test_jobs.py`, `test_filters.py`, `test_app.py`, `tests/product/conftest.py` | worker **app-exec** |
+| `src/bioimage_agent/api/**`, `cli.py`, `__main__.py`, `logging_setup.py`, `scripts/export_schemas.py`, `schemas/**`, `tests/product/test_api.py`, `test_cli.py` | worker **api-cli** |
+| `src/bioimage_agent/mcp_server/**`, `scripts/mcp_smoke.py`, `tests/product/test_mcp.py` | worker **mcp** |
+| `web/**` | worker **web** |
+| `docker/**`, `.dockerignore`, `docs/project-entrypoints.json`, `build.bat`, `run.bat`, `run-mcp.bat`, `build.sh`, `run.sh`, `run-mcp.sh`, `scripts/build_product.py`, `scripts/check_architecture.py`, `docs/VERSIONS.md`, `README.md`, `THIRD_PARTY.md`, `tests/fixtures/**` | worker **packaging** |
+
+Inward dependency rule (enforced by `scripts/check_architecture.py`):
+`domain` imports nothing from the package; `sources`, `engines`, `measure`,
+`qc`, `labels_io`, `render`, `fixtures` import only `domain` and `settings`;
+`store`, `jobs`, `events`, `pipeline`, `paging`, `filters`, `environment` import
+those plus `domain`/`settings`; `app` composes everything below it; `api`,
+`mcp_server`, `cli` import only `app`, `domain`, `settings` (and
+`logging_setup`). Interfaces never import `sources`, `engines` or `store`.
+
+## 3. Module APIs (frozen signatures)
+
+### sources (worker sources-render)
+
+```python
+# sources/__init__.py
+def parse_ref(ref: str) -> ParsedRef            # validates grammar; INVALID_ARGUMENT field="ref"
+def resolve_source(ref: str, settings: Settings) -> ImageSource
+def find_images(settings: Settings, *, query: str | None, folder: str | None,
+                offset: int, limit: int) -> tuple[list[ImageListItem], int]   # (page, total)
+```
+
+Reference grammar: `idr:<positive int>`; `zarr:https://<host>/<path>` (the
+OME-Zarr image group; HTTPS only; host must be in `settings.allowed_hosts`,
+else `SOURCE_FORBIDDEN`); `file:<path>` relative to `settings.resolved_data_root`
+or absolute inside it (resolve symlinks; anything outside → `SOURCE_FORBIDDEN`).
+`settings.offline` → remote refs fail with `SOURCE_UNREACHABLE` "offline mode".
+Canonical ref strings: `idr:6001240`, `zarr:https://host/a/b.zarr`, `file:demo/f2_synthetic.tif` (POSIX separators, relative to data root).
+
+Readers: NGFF 0.4 multiscales (`.zattrs` `multiscales`, `omero` channels and
+windows, `coordinateTransformations` scale → µm; units `micrometer`,
+`nanometer`, `millimeter` converted to µm) through zarr 3 (`zarr_format=2`) and
+fsspec HTTP; TIFF/OME-TIFF via tifffile (OME `PhysicalSizeX/Y/Z` with units,
+series 0, pyramid levels from `series.levels`); PNG via Pillow (single level,
+no pixel size; RGB treated as 3 channels). IDR resolution: IDR JSON API
+`https://idr.openmicroscopy.org/api/v0/m/images/<id>/` → project/screen name →
+`https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/<idrNNNNX>/<id>.zarr`; cache the
+mapping and metadata JSON under `<cache_dir>/sources/`. Remote reads time out
+(10 s connect, 60 s total per chunk) → `SOURCE_UNREACHABLE`. Size limits:
+plane larger than `max_plane_side` on any axis or `h*w*4 > max_plane_bytes`
+→ `INPUT_TOO_LARGE` field `plane.level` with a recovery naming the smallest
+level that fits. Remote bytes per `read_plane` call bounded by
+`max_download_bytes`. `ImageSource` objects are thread-safe; chunk reads use
+an in-memory LRU bounded to 256 MiB per process.
+
+### render (worker sources-render)
+
+```python
+TILE_SIZE = 256
+def render_image_tile(source: ImageSource, *, t: int, z: int, scale: int, tx: int, ty: int,
+                      channels: list[ChannelRender]) -> bytes        # PNG RGB
+def render_label_tile(labels: np.ndarray, *, downsample: float, scale: int, tx: int, ty: int,
+                      mode: LabelTileMode, highlight: int | None) -> bytes   # PNG RGBA
+def render_overlay(plane: np.ndarray, labels: np.ndarray, *, low_pct: float = 1.0,
+                   high_pct: float = 99.8, max_side: int = 1024) -> bytes    # PNG RGB
+def label_color(label: int) -> tuple[int, int, int]                 # stable palette shared with the web legend
+```
+
+Tile geometry (OpenSeadragon-compatible): `scale` is a power of two ≥ 1
+(level-0 pixels per tile pixel). Tile `(tx, ty)` covers level-0 pixels
+`[tx*256*scale, min((tx+1)*256*scale, W))` × the same in y; output size is the
+covered extent divided by `scale`, rounded up. The renderer reads the pyramid
+level with the largest downsample ≤ `scale` and resamples by area mean (image)
+or nearest (labels). Image composite: per channel `(v-low)/(high-low)` clipped
+to [0, 1], multiplied by the channel colour, additively blended, clipped,
+8-bit. Label `fill`: palette colour, alpha 110; `contour`: 1-pixel boundaries
+(neighbour differs, tile edges padded by one pixel from the label array),
+alpha 255; `highlight` label drawn opaque in `#FFFFFF` contour plus `#22D3EE`
+fill alpha 140. Out-of-range tiles → `INVALID_ARGUMENT`.
+
+### engines, measure, qc, labels_io, fixtures (worker engines-measure)
+
+```python
+# engines/__init__.py
+def create_engines(settings: Settings) -> dict[EngineName, SegmentationEngine]   # lazy model loading
+# engines/baseline.py  class BaselineEngine   — Otsu + distance-transform watershed, deterministic, no downloads
+# engines/cellpose.py  class CellposeEngine   — cellpose 3.1 nuclei; normalize=False; seeds fixed;
+#     torch threads fixed per process; weights from cellpose's model dir (respect CELLPOSE_LOCAL_MODELS_PATH);
+#     missing weights while offline or unreachable → MODEL_UNAVAILABLE; CUDA failure → CPU retry recorded
+#     in effective_params["device_fallback"].
+
+# measure.py
+def measure(labels: np.ndarray, intensity: np.ndarray, pixel_size: PixelSize | None) -> pd.DataFrame
+    # columns exactly MEASUREMENT_COLUMNS in order; px columns in analysis pixels;
+    # µm columns NaN without pixel size; area_um2 == area_px * px.x * px.y exactly;
+    # circularity = 4π·area/perimeter² (perimeter = skimage perimeter); touches_border ∈ {0, 1};
+    # empty labels → zero-row frame with the same columns and dtypes
+def write_csv(df: pd.DataFrame, path: Path) -> None     # UTF-8, comma, header, dot decimal, NaN → empty
+def read_csv(path: Path) -> pd.DataFrame
+
+# qc.py
+def qc_findings(labels: np.ndarray, table: pd.DataFrame, *, downsample: float) -> list[QcFinding]
+    # flags: tiny (area < 0.25 × median), border (touches_border), low_contrast (mean intensity
+    # below the 5th percentile of object means and < 1.2 × local background), over_split_candidate
+    # (adjacent labels whose union is convex: solidity of union ≥ 0.9 and each part < 0.7 × median area),
+    # under_merge_candidate (area > 2.5 × median and solidity < 0.85). bbox in level-0 pixels.
+def object_flags(findings: list[QcFinding]) -> dict[int, list[QcFlag]]
+
+# labels_io.py
+def write_labels(path: Path, labels: np.ndarray, pixel_size: PixelSize | None) -> None
+    # OME-TIFF, uint16 when max ≤ 65535 else uint32, axes YX, PhysicalSizeX/Y in µm, zlib compression
+def read_labels(path: Path) -> tuple[np.ndarray, PixelSize | None]
+def labels_sha256(labels: np.ndarray) -> str    # hash of C-order little-endian bytes + dtype + shape header
+
+# fixtures.py
+def synthetic_nuclei(seed: int = 7, size: int = 256) -> tuple[np.ndarray, np.ndarray]   # F2: uint16 image, uint16 labels
+def write_synthetic(path: Path, seed: int = 7) -> Path    # OME-TIFF with PhysicalSizeX/Y = 0.5 µm
+```
+
+### app-exec (worker app-exec)
+
+Run store layout: `<runs_dir>/<run_id>/{manifest.json, labels.ome.tif,
+measurements.csv, overlay.png, run.log.jsonl}`. A run is written under
+`<runs_dir>/.partial/<run_id>/` and committed by one directory rename; startup
+sweeps `.partial`. Failed runs are committed with `status: failed`, the error
+and `run.log.jsonl` only. Cancelled jobs commit nothing. Job records persist in
+`<runs_dir>/.jobs/<job_id>.json`. Run IDs: `run_<YYYYMMDDTHHMMSSZ>_<8 hex>`
+(UTC); job IDs: `job_<12 hex>`. A finished run is never modified.
+
+Pipeline stages run in the single compute worker thread in this order with
+`CancelToken.raise_if_cancelled()` between stages: `fetch` (resolve source,
+read plane, SHA-256 of the raw plane bytes) → `normalize` (float32,
+`(x - p_low)/(p_high - p_low)` with the configured percentiles, not clipped) →
+`segment` → `postprocess` (remove objects < `min_size_px`, relabel
+sequentially) → `measure` (`measure.measure` with the raw plane as intensity
+and the analysis pixel size) → `write` (labels, CSV, overlay, manifest with
+artifact SHA-256 and stage timings, run log; commit).
+
+`JobManager`: one worker thread, at most one running job and
+`settings.queue_capacity` queued; full queue → `BUSY` with `retry_after_s`.
+Idempotency key scope: (key, canonical JSON of the request); same key with
+different arguments → `INVALID_ARGUMENT` field `idempotency_key`. Cancel of a
+queued job is immediate; of a running job takes effect at the next stage
+boundary. `wait` blocks up to `min(timeout_s, 30)`.
+
+`EventBus`: thread-safe publish from any thread; strictly increasing `seq`;
+ring buffer of the last 1000 events for `replay(since)`; asyncio subscribers
+receive events through `loop.call_soon_threadsafe`.
+
+Measurement filters (`filters.py`): clauses `<column> <op> <number>` joined by
+`and` (case-insensitive); ops `> >= < <= == !=`; column ∈ `MEASUREMENT_COLUMNS`;
+anything else → `INVALID_ARGUMENT` field `filter`. A µm column in a run without
+pixel size → `UNITS_UNAVAILABLE` field `filter`. Sort by one column.
+
+Cursors (`paging.py`): opaque URL-safe base64 JSON `{"o": offset, "q": digest}`
+where the digest binds the query arguments and a snapshot token (run ID for
+measurements; newest run ID at the first page for run lists; folder listing
+digest for images); mismatch → `CURSOR_EXPIRED`.
+
+```python
+# app.py — the only state owner; every interface calls these methods.
+def build_app(settings: Settings | None = None, *, start_worker: bool = True,
+              watch_store: bool = False) -> App
+class App:
+    settings: Settings
+    events: EventBus
+    def close(self) -> None
+    def status(self) -> StatusInfo
+    def overview(self) -> Overview                      # serialised ≤ 4 KiB; trims recent_runs to fit
+    def find_images(self, query: str | None = None, folder: str | None = None,
+                    limit: int = 25, cursor: str | None = None) -> ImagePage
+    def inspect_image(self, ref: str) -> ImageMetadata
+    def histogram(self, ref: str, plane: PlaneSelection, bins: int = 256) -> Histogram
+    def image_tile(self, ref: str, *, t: int, z: int, scale: int, tx: int, ty: int,
+                   channels: list[ChannelRender]) -> bytes
+    def start_segmentation(self, request: SegmentRequest, client: str | None = None) -> JobInfo
+    def job(self, job_id: str, action: Literal["status", "wait", "cancel"] = "status",
+            timeout_s: float = 30.0) -> JobInfo
+    def list_jobs(self) -> list[JobInfo]
+    def list_runs(self, limit: int = 50, cursor: str | None = None, ref: str | None = None) -> RunPage
+    def get_run(self, run_id: str) -> RunManifest
+    def artifact_path(self, run_id: str, name: str) -> Path     # only names listed in the manifest
+    def measurements(self, run_id: str, filter: str | None = None, sort: str | None = None,
+                     descending: bool = False, columns: list[str] | None = None,
+                     limit: int = 50, cursor: str | None = None) -> MeasurementsPage
+    def object_detail(self, run_id: str, label: int) -> ObjectDetail
+    def label_at(self, run_id: str, x: float, y: float) -> int  # 0 = background
+    def qc_findings(self, run_id: str) -> list[QcFinding]
+    def label_tile(self, run_id: str, *, scale: int, tx: int, ty: int, mode: LabelTileMode,
+                   highlight: int | None = None) -> bytes
+    def overlay_png(self, run_id: str) -> bytes
+    def reproduce(self, run_id: str, client: str | None = None) -> JobInfo
+    def reproduce_report(self, original_run: str, new_run: str) -> ReproduceReport
+    def ensure_demo_data(self) -> list[str]             # writes F2 into <data_root>/demo; returns refs
+    # MCP traffic, recorded by mcp_server and published as events
+    def record_mcp_call(self, record: McpCallRecord) -> None
+    def mcp_client_seen(self, session_id: str, client: str | None, transport: Literal["http", "stdio"]) -> None
+    def mcp_client_gone(self, session_id: str) -> None
+    def mcp_calls(self, limit: int = 100) -> list[McpCallRecord]
+    def mcp_clients(self) -> list[McpClientInfo]
+```
+
+`client` strings: `studio`, `cli`, `api`, `mcp:<clientInfo.name>`.
+
+## 4. REST and WebSocket API (worker api-cli)
+
+All JSON bodies use the domain models (`by_alias=True`). Errors: HTTP status
+from `HTTP_STATUS`, body `ErrorPayload`. Request validation failures map to
+`INVALID_ARGUMENT` with the first failing field path.
+
+| Method and path | Result |
+|---|---|
+| `GET /health/live` | `{"status":"ok"}` |
+| `GET /health/ready` | `{"status":"ready","version":...}` once the App is built |
+| `GET /api/status` | `StatusInfo` |
+| `GET /api/overview` | `Overview` |
+| `GET /api/images?query=&folder=&limit=&cursor=` | `ImagePage` |
+| `GET /api/images/metadata?ref=` | `ImageMetadata` |
+| `GET /api/images/histogram?ref=&t=&c=&z=&level=&bins=` | `Histogram` |
+| `GET /api/images/tile?ref=&t=&z=&scale=&x=&y=&ch=` | `image/png`; `ch` = `index:RRGGBB:low:high` items joined by `;` |
+| `POST /api/segment` (body `SegmentRequest`) | `202 JobInfo` |
+| `GET /api/jobs` | `list[JobInfo]` |
+| `GET /api/jobs/{job_id}` | `JobInfo` |
+| `POST /api/jobs/{job_id}/cancel` | `JobInfo` |
+| `GET /api/jobs/{job_id}/wait?timeout_s=` | `JobInfo` |
+| `GET /api/runs?limit=&cursor=&ref=` | `RunPage` |
+| `GET /api/runs/{run_id}` | `RunManifest` |
+| `GET /api/runs/{run_id}/measurements?filter=&sort=&descending=&columns=&limit=&cursor=` | `MeasurementsPage`; `columns` comma-separated; `limit` ≤ 5000 for the UI table (MCP keeps ≤ 50) |
+| `GET /api/runs/{run_id}/objects/{label}` | `ObjectDetail` |
+| `GET /api/runs/{run_id}/label-at?x=&y=` | `{"label": int}` |
+| `GET /api/runs/{run_id}/qc` | `list[QcFinding]` |
+| `GET /api/runs/{run_id}/label-tile?scale=&x=&y=&mode=&highlight=` | `image/png` |
+| `GET /api/runs/{run_id}/artifacts/{name}` | file download with `Content-Disposition` |
+| `POST /api/runs/{run_id}/reproduce` | `202 JobInfo` |
+| `GET /api/mcp/calls?limit=` | `list[McpCallRecord]` |
+| `GET /api/mcp/clients` | `list[McpClientInfo]` |
+| `WS /api/events?since=<seq>` | stream of `Event` JSON text frames; replays from `since` |
+| `/mcp` | MCP streamable HTTP endpoint (mounted from `mcp_server`) |
+| `/` and any other GET | static web client (`index.html` fallback for client routes) |
+
+Security: `Host` header must be `127.0.0.1`, `localhost` or `[::1]` (with
+port) for a loopback bind (DNS-rebinding protection); WebSocket `Origin` must
+match the served origin. When a token is set every `/api`, `/mcp` and
+WebSocket request needs `Authorization: Bearer <token>` or the `bia_session`
+cookie; `GET /?token=<token>` sets the HttpOnly `SameSite=Strict` cookie and
+redirects to `/`. No CORS headers (same-origin client). Requests from the
+Studio send `X-BIA-Client: studio`, used as the job `client`.
+
+## 5. Product MCP (worker mcp)
+
+Official `mcp` 2.3 SDK; the low-level server API is acceptable when it is the
+only way to meet the byte budgets. Same `App` instance as the REST API.
+Streamable HTTP mounted at `/mcp` inside the FastAPI process (stateful
+sessions, JSON responses allowed); `bia mcp --transport stdio` bridges stdio to
+`http://<host>:<port>/mcp` when `/health/ready` answers (forwarding the bearer
+token), otherwise serves an embedded `App` over stdio.
+
+Cold catalog, six tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes):
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `overview` | — | `Overview` (≤ 4 KiB) |
+| `find_images` | `query?`, `folder?`, `limit?` (≤ 25), `cursor?` | `ImagePage` |
+| `inspect_image` | `ref` | `ImageMetadata` (≤ 8 KiB) |
+| `segment` | `ref`, `channel?`, `z?` (int or `"max"`), `t?`, `level?`, `engine?`, `diameter_px?`, `flow_threshold?`, `cellprob_threshold?`, `min_size_px?`, `parent_run?`, `idempotency_key?` | `{job_id, run_id, state, queue_position}` |
+| `job` | `job_id`, `action?` (`status`/`wait`/`cancel`), `timeout_s?` (≤ 30) | compact `JobInfo` |
+| `measurements` | `run_id`, `filter?`, `sort?`, `descending?`, `columns?`, `limit?` (≤ 50), `cursor?`, `include_overlay?` | `MeasurementsPage` (+ PNG image content when `include_overlay`) |
+
+Resource templates: `bia://runs/{run_id}/measurements.csv` (`text/csv`),
+`bia://runs/{run_id}/overlay.png` (`image/png`, ≤ 512 KiB),
+`bia://runs/{run_id}/manifest.json`. Tool errors use the SDK error result
+(`isError: true`) whose text is the compact `ErrorPayload` JSON. Every request
+is recorded through `App.record_mcp_call` with request/response byte sizes and
+latency; sessions through `mcp_client_seen`/`mcp_client_gone`. Byte budgets:
+`initialize` ≤ 2 KiB, ordinary results ≤ 16 KiB.
+
+## 6. CLI (worker api-cli)
+
+`bia` (Typer). Exit codes from `EXIT_CODE`; `--json` prints the domain model.
+
+`bia serve [--host] [--port] [--open-browser/--no-browser]` ·
+`bia mcp [--transport stdio|http] [--server-url URL]` ·
+`bia overview` · `bia find [QUERY] [--folder F]` · `bia inspect REF` ·
+`bia segment REF [--channel N] [--z N|mid|max] [--t N] [--level N] [--engine cellpose|baseline]
+[--diameter PX] [--flow-threshold F] [--cellprob-threshold F] [--min-size PX] [--parent-run ID] [--wait/--no-wait]` ·
+`bia runs [--limit N]` · `bia show RUN_ID [--filter EXPR] [--sort COL] [--desc] [--limit N]` ·
+`bia reproduce RUN_ID` (waits, prints `ReproduceReport`, exit 0 only when identical) ·
+`bia jobs` · `bia demo-data` · `bia export-schemas [--out DIR]`.
+
+`serve` builds the App with `watch_store=True`, prints the launch URL, waits
+for readiness, then opens the browser unless `--no-browser`.
+
+## 7. Web client (worker web)
+
+`web/`: Vite + React 19 + TypeScript strict; OpenSeadragon; Apache ECharts;
+TanStack Table + Virtual; TanStack Query; zustand for presentation state;
+i18next with `src/locales/en.json` (base) and `src/locales/ru.json`, loaded
+before first render; Inter and JetBrains Mono bundled via `@fontsource`;
+lucide icons. Talks only to the REST/WS API above. Presentation state
+(active tab, viewer position, layers, selection, sort/filter, splitters,
+locale, "Show engineering tabs") persists in `localStorage`. Build output
+`web/dist`, served by FastAPI. `web/scripts/check-catalogs.mjs` verifies both
+catalogs parse and have identical key sets. Playwright config captures
+1920 × 1080 screenshots; vitest for pure logic.
+
+## 8. Packaging (worker packaging)
+
+`docker/Dockerfile.cpu`: stage 1 node builds `web/dist`; stage 2 python 3.12
+slim with uv installs from `uv.lock` (`--frozen --no-dev`), bakes Cellpose
+`nuclei` weights into `/opt/cellpose-models` (`CELLPOSE_LOCAL_MODELS_PATH`),
+records their SHA-256, runs as a non-root user with `BIA_HOME=/home/bia`,
+`BIA_RUNS_DIR=/runs`, `BIA_DATA_ROOT=/data`; `ENTRYPOINT ["bia"]`, default
+command `serve --host 0.0.0.0 --no-browser`. Launchers are generated from
+`docs/project-entrypoints.json` by `scripts/project_entrypoints.py generate`.

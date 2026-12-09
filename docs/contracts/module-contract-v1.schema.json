@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:modular-app:contract:1",
+  "title": "Modular application portable connection profile v1",
+  "description": "Wire message by default; validate other records through their named $defs. Domain schemas are supplied by each project, never fetched from sender URLs.",
+  "$ref": "#/$defs/message",
+  "$defs": {
+    "composition": {
+      "description": "Optional development-only composition inventory; not a runtime handshake or permission grant.",
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "host_api", "host_services", "modules"],
+      "properties": {
+        "version": {"const": 1},
+        "host_api": {"$ref": "#/$defs/hostApi"},
+        "host_services": {"type": "array", "maxItems": 128, "items": {"$ref": "#/$defs/offeredService"}},
+        "host_operations": {"type": "array", "maxItems": 512, "items": {"$ref": "#/$defs/operation"}},
+        "modules": {"type": "array", "minItems": 1, "maxItems": 128, "items": {"$ref": "#/$defs/manifest"}}
+      }
+    },
+    "id": {"type": "string", "minLength": 3, "maxLength": 160, "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$"},
+    "token": {"type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[A-Za-z0-9._:-]+$"},
+    "endpoint": {"oneOf": [{"$ref": "#/$defs/id"}, {"const": "$host"}]},
+    "schemaId": {"type": "string", "minLength": 5, "maxLength": 240, "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9:._-]+$"},
+    "minor": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+    "revision": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "permissions": {"type": "array", "maxItems": 128, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+    "hostApi": {
+      "type": "object", "additionalProperties": false,
+      "required": ["major", "min_minor", "max_minor"],
+      "properties": {"major": {"const": 1}, "min_minor": {"$ref": "#/$defs/minor"}, "max_minor": {"$ref": "#/$defs/minor"}}
+    },
+    "service": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "major", "min_minor", "optional"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "major": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "min_minor": {"$ref": "#/$defs/minor"}, "optional": {"type": "boolean"}
+      }
+    },
+    "operation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "input_schema", "output_schema", "required_grants"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "kind": {"enum": ["command", "query"]},
+        "input_schema": {"$ref": "#/$defs/schemaId"}, "output_schema": {"$ref": "#/$defs/schemaId"},
+        "required_grants": {"$ref": "#/$defs/permissions"}
+      }
+    },
+    "offeredService": {
+      "type": "object", "additionalProperties": false, "required": ["id", "major", "minor"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "major": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "minor": {"$ref": "#/$defs/minor"}
+      }
+    },
+    "eventDeclaration": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "payload_schema"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "payload_schema": {"$ref": "#/$defs/schemaId"}}
+    },
+    "extensions": {
+      "type": "object", "maxProperties": 32,
+      "propertyNames": {"$ref": "#/$defs/id"},
+      "additionalProperties": {"type": "object"}
+    },
+    "manifest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["protocol", "id", "version", "host_api", "execution", "presentation", "provides", "requires", "permissions", "operations", "events"],
+      "properties": {
+        "protocol": {"const": "modular-app/1"}, "id": {"$ref": "#/$defs/id"},
+        "version": {"type": "string", "maxLength": 100, "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"},
+        "host_api": {"$ref": "#/$defs/hostApi"},
+        "execution": {"enum": ["native", "ffi", "process", "wasm", "worker"]},
+        "presentation": {"enum": ["none", "host-surface", "custom-surface"]},
+        "provides": {"type": "array", "maxItems": 128, "items": {"$ref": "#/$defs/offeredService"}},
+        "requires": {"type": "array", "maxItems": 128, "items": {"$ref": "#/$defs/service"}},
+        "permissions": {"$ref": "#/$defs/permissions"},
+        "operations": {"type": "array", "maxItems": 512, "items": {"$ref": "#/$defs/operation"}},
+        "events": {"type": "array", "maxItems": 512, "items": {"$ref": "#/$defs/eventDeclaration"}},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    },
+    "handshakeRequest": {
+      "type": "object", "additionalProperties": false, "required": ["manifest"],
+      "properties": {"manifest": {"$ref": "#/$defs/manifest"}}
+    },
+    "handshakeResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["session_id", "host_api", "granted", "services"],
+      "properties": {
+        "session_id": {"$ref": "#/$defs/token"},
+        "host_api": {
+          "type": "object", "additionalProperties": false, "required": ["major", "minor"],
+          "properties": {"major": {"const": 1}, "minor": {"$ref": "#/$defs/minor"}}
+        },
+        "granted": {"$ref": "#/$defs/permissions"},
+        "services": {
+          "type": "array", "maxItems": 128,
+          "items": {"$ref": "#/$defs/offeredService"}
+        }
+      }
+    },
+    "cursor": {
+      "type": "object", "additionalProperties": false, "required": ["stream", "epoch", "revision"],
+      "properties": {"stream": {"$ref": "#/$defs/id"}, "epoch": {"$ref": "#/$defs/token"}, "revision": {"$ref": "#/$defs/revision"}}
+    },
+    "observeRequest": {
+      "type": "object", "additionalProperties": false, "required": ["stream"],
+      "properties": {"stream": {"$ref": "#/$defs/id"}}
+    },
+    "observeResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["subscription_id", "cursor", "snapshot_schema", "snapshot"],
+      "properties": {
+        "subscription_id": {"$ref": "#/$defs/token"}, "cursor": {"$ref": "#/$defs/cursor"},
+        "snapshot_schema": {"$ref": "#/$defs/schemaId"}, "snapshot": {"type": "object"}
+      }
+    },
+    "observeResume": {
+      "type": "object", "additionalProperties": false, "required": ["subscription_id", "cursor"],
+      "properties": {"subscription_id": {"$ref": "#/$defs/token"}, "cursor": {"$ref": "#/$defs/cursor"}}
+    },
+    "observeClose": {
+      "type": "object", "additionalProperties": false, "required": ["subscription_id"],
+      "properties": {"subscription_id": {"$ref": "#/$defs/token"}}
+    },
+    "observeInvalidated": {
+      "type": "object", "additionalProperties": false, "required": ["subscription_id", "reason"],
+      "properties": {
+        "subscription_id": {"$ref": "#/$defs/token"},
+        "reason": {"enum": ["gap", "overflow", "restart", "unavailable"]}
+      }
+    },
+    "ack": {
+      "type": "object", "additionalProperties": false, "required": ["accepted"],
+      "properties": {"accepted": {"type": "boolean"}}
+    },
+    "cancelRequest": {
+      "type": "object", "additionalProperties": false, "required": ["operation_id"],
+      "properties": {"operation_id": {"$ref": "#/$defs/token"}}
+    },
+    "cancelResult": {
+      "type": "object", "additionalProperties": false, "required": ["status"],
+      "properties": {"status": {"enum": ["accepted", "already_terminal", "too_late"]}}
+    },
+    "error": {
+      "type": "object", "additionalProperties": false, "required": ["code", "message", "retryable"],
+      "properties": {
+        "code": {"enum": ["invalid_input", "incompatible", "unauthorized", "unavailable", "conflict", "busy", "deadline_exceeded", "cancelled", "internal"]},
+        "message": {"type": "string", "minLength": 1, "maxLength": 2048}, "retryable": {"type": "boolean"},
+        "details_schema": {"$ref": "#/$defs/schemaId"}, "details": {"type": "object"}
+      },
+      "dependentRequired": {"details_schema": ["details"], "details": ["details_schema"]}
+    },
+    "message": {
+      "type": "object", "additionalProperties": false,
+      "required": ["protocol", "kind", "id", "source", "target", "name", "schema", "payload"],
+      "properties": {
+        "protocol": {"const": "modular-app/1"}, "kind": {"enum": ["command", "query", "result", "error", "event"]},
+        "id": {"$ref": "#/$defs/token"}, "source": {"$ref": "#/$defs/endpoint"},
+        "target": {"oneOf": [{"$ref": "#/$defs/endpoint"}, {"const": "*"}]},
+        "name": {"$ref": "#/$defs/id"}, "schema": {"$ref": "#/$defs/schemaId"}, "payload": {"type": "object"},
+        "reply_to": {"$ref": "#/$defs/token"}, "trace_id": {"$ref": "#/$defs/token"},
+        "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "idempotency_key": {"$ref": "#/$defs/token"}, "state": {"$ref": "#/$defs/cursor"},
+        "subscription_id": {"$ref": "#/$defs/token"}, "extensions": {"$ref": "#/$defs/extensions"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"enum": ["command", "query"]}}},
+          "then": {
+            "required": ["timeout_ms"], "properties": {"target": {"$ref": "#/$defs/endpoint"}},
+            "not": {"anyOf": [{"required": ["reply_to"]}, {"required": ["state"]}, {"required": ["subscription_id"]}]}
+          }
+        },
+        {
+          "if": {"properties": {"kind": {"enum": ["result", "error"]}}},
+          "then": {
+            "required": ["reply_to"], "properties": {"target": {"$ref": "#/$defs/endpoint"}},
+            "not": {"anyOf": [{"required": ["timeout_ms"]}, {"required": ["idempotency_key"]}, {"required": ["state"]}, {"required": ["subscription_id"]}]}
+          }
+        },
+        {
+          "if": {"properties": {"kind": {"const": "error"}}},
+          "then": {"properties": {"schema": {"const": "urn:modular-app:error:1"}, "payload": {"$ref": "#/$defs/error"}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "event"}}},
+          "then": {
+            "not": {"anyOf": [{"required": ["reply_to"]}, {"required": ["timeout_ms"]}, {"required": ["idempotency_key"]}]},
+            "dependentRequired": {"state": ["subscription_id"], "subscription_id": ["state"]},
+            "if": {"required": ["state"]}, "then": {"properties": {"target": {"$ref": "#/$defs/endpoint"}}}
+          }
+        }
+      ]
+    },
+    "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?$"},
+    "presentation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "epoch", "revision", "style_id", "color_scheme", "colors", "typography", "geometry", "control_variant", "density", "icon_set", "locale", "direction", "contrast", "motion"],
+      "properties": {
+        "version": {"const": 1}, "epoch": {"$ref": "#/$defs/token"}, "revision": {"$ref": "#/$defs/revision"},
+        "style_id": {"$ref": "#/$defs/id"}, "color_scheme": {"enum": ["light", "dark"]},
+        "colors": {
+          "type": "object", "additionalProperties": false,
+          "required": ["surface", "panel", "text", "muted_text", "icon", "border", "accent", "on_accent", "selection", "focus", "disabled", "error", "warning", "success"],
+          "properties": {
+            "surface": {"$ref": "#/$defs/color"}, "panel": {"$ref": "#/$defs/color"}, "text": {"$ref": "#/$defs/color"},
+            "muted_text": {"$ref": "#/$defs/color"}, "icon": {"$ref": "#/$defs/color"}, "border": {"$ref": "#/$defs/color"},
+            "accent": {"$ref": "#/$defs/color"}, "on_accent": {"$ref": "#/$defs/color"}, "selection": {"$ref": "#/$defs/color"},
+            "focus": {"$ref": "#/$defs/color"}, "disabled": {"$ref": "#/$defs/color"}, "error": {"$ref": "#/$defs/color"},
+            "warning": {"$ref": "#/$defs/color"}, "success": {"$ref": "#/$defs/color"}
+          }
+        },
+        "typography": {
+          "type": "object", "additionalProperties": false, "required": ["family", "size", "line_height", "weight"],
+          "properties": {
+            "family": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 120}},
+            "size": {"type": "number", "exclusiveMinimum": 0, "maximum": 256},
+            "line_height": {"type": "number", "exclusiveMinimum": 0, "maximum": 8},
+            "weight": {"type": "integer", "minimum": 100, "maximum": 900}
+          }
+        },
+        "geometry": {
+          "type": "object", "additionalProperties": false, "required": ["spacing_unit", "control_height", "control_radius", "panel_radius"],
+          "properties": {
+            "spacing_unit": {"type": "number", "minimum": 0, "maximum": 128},
+            "control_height": {"type": "number", "exclusiveMinimum": 0, "maximum": 512},
+            "control_radius": {"type": "number", "minimum": 0, "maximum": 256},
+            "panel_radius": {"type": "number", "minimum": 0, "maximum": 256}
+          }
+        },
+        "control_variant": {"enum": ["filled", "outlined", "plain"]}, "density": {"enum": ["compact", "comfortable"]},
+        "icon_set": {"$ref": "#/$defs/id"}, "locale": {"type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$"},
+        "direction": {"enum": ["ltr", "rtl"]}, "contrast": {"enum": ["normal", "more", "forced"]},
+        "motion": {"enum": ["full", "reduced", "none"]}, "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    }
+  }
+}

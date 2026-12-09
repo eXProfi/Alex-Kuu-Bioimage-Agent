@@ -1,0 +1,9 @@
+{
+  "version": "0.8.3",
+  "wheel": "deepseek_mcp-0.8.3-py3-none-any.whl",
+  "sha256": {
+    "requirements.lock": "e53ff6f84ddc5721f88e6cd7dbd71ccda0c17722ade15852cee32e09cfe21cf9",
+    "launch.py": "be39cb5ea46543506afa3fffe0992721f80b359ae8ee326b5657cc8f9e127ae8",
+    "deepseek_mcp-0.8.3-py3-none-any.whl": "e7060998e99687cee4385a35c9df34e12c63d2bcda277d8815603661956865e2"
+  }
+}

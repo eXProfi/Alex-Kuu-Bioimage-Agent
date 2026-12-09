@@ -1,0 +1,20 @@
+# Derived graphs and private/generated files are not graph inputs.
+.git/
+.venv/
+.agent/
+_trash/
+.headroom/
+.codebase-memory/
+__pycache__/
+*.pyc
+graphify-out/
+node_modules/
+target/
+dist/
+build/
+artifacts/
+.env
+.env.*
+knowledge/.obsidian/
+knowledge/.obsidian-mcp/
+third_party/caveman/

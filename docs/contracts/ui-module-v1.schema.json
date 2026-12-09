@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:modular-app:ui-contract:1",
+  "title": "UI and localization extension profile for modular-app/1",
+  "description": "Resolve both this schema and urn:modular-app:contract:1 from trusted local files. This profile does not modify the base v1 contract.",
+  "$ref": "#/$defs/uiManifest",
+  "$defs": {
+    "id": {"$ref": "urn:modular-app:contract:1#/$defs/id"},
+    "locale": {"type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$"},
+    "size": {
+      "type": "object", "additionalProperties": false, "required": ["width", "height"],
+      "properties": {
+        "width": {"type": "number", "minimum": 0, "maximum": 65535},
+        "height": {"type": "number", "minimum": 0, "maximum": 65535}
+      }
+    },
+    "view": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "slot", "title_key", "kind", "instance_policy", "close_policy", "min_size"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "slot": {"$ref": "#/$defs/id"}, "title_key": {"$ref": "#/$defs/id"},
+        "kind": {"enum": ["panel", "document", "tool", "overlay", "window"]},
+        "instance_policy": {"enum": ["singleton", "per-document", "multiple"]},
+        "close_policy": {"enum": ["dispose", "suspend"]},
+        "min_size": {"$ref": "#/$defs/size"}, "preferred_size": {"$ref": "#/$defs/size"}, "max_size": {"$ref": "#/$defs/size"},
+        "priority": {"type": "integer", "minimum": -10000, "maximum": 10000}
+      }
+    },
+    "action": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "command", "label_key", "placements", "scope"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "command": {"$ref": "#/$defs/id"}, "label_key": {"$ref": "#/$defs/id"},
+        "tooltip_key": {"$ref": "#/$defs/id"}, "icon": {"$ref": "#/$defs/id"},
+        "placements": {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "scope": {"enum": ["global", "view"]}, "view_id": {"$ref": "#/$defs/id"},
+        "shortcut_hint": {"type": "string", "minLength": 1, "maxLength": 80}
+      },
+      "if": {"properties": {"scope": {"const": "view"}}},
+      "then": {"required": ["view_id"]}
+    },
+    "contributions": {
+      "type": "object", "additionalProperties": false, "required": ["surface_profile", "views"],
+      "properties": {
+        "surface_profile": {"$ref": "#/$defs/id"},
+        "views": {"type": "array", "minItems": 1, "maxItems": 128, "items": {"$ref": "#/$defs/view"}},
+        "actions": {"type": "array", "maxItems": 512, "items": {"$ref": "#/$defs/action"}}
+      }
+    },
+    "catalogResource": {
+      "type": "object", "additionalProperties": false, "required": ["locale", "resource", "status"],
+      "properties": {
+        "locale": {"$ref": "#/$defs/locale"}, "status": {"enum": ["complete", "partial"]},
+        "resource": {
+          "type": "string", "minLength": 1, "maxLength": 240,
+          "not": {"pattern": "[\\u0000-\\u001f\\\\:]|^/|(?:^|/)\\.\\.(?:/|$)"}
+        }
+      }
+    },
+    "localization": {
+      "type": "object", "additionalProperties": false,
+      "required": ["namespace", "base_locale", "format", "catalogs"],
+      "properties": {
+        "namespace": {"$ref": "#/$defs/id"}, "base_locale": {"$ref": "#/$defs/locale"},
+        "shared_namespaces": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "format": {"enum": ["json", "icu-json", "fluent", "gettext", "native"]},
+        "catalogs": {"type": "array", "minItems": 1, "maxItems": 128, "items": {"$ref": "#/$defs/catalogResource"}}
+      }
+    },
+    "catalog": {
+      "type": "object", "minProperties": 1, "maxProperties": 20000,
+      "propertyNames": {"$ref": "#/$defs/id"},
+      "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 32768}
+    },
+    "localeContext": {
+      "type": "object", "additionalProperties": false, "required": ["catalog_revision", "fallback_chain"],
+      "properties": {
+        "catalog_revision": {"$ref": "urn:modular-app:contract:1#/$defs/token"},
+        "fallback_chain": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/locale"}}
+      }
+    },
+    "presentation": {
+      "allOf": [
+        {"$ref": "urn:modular-app:contract:1#/$defs/presentation"},
+        {
+          "required": ["extensions"],
+          "properties": {"extensions": {"required": ["modular.i18n"], "properties": {"modular.i18n": {"$ref": "#/$defs/localeContext"}}}}
+        }
+      ]
+    },
+    "uiManifest": {
+      "allOf": [
+        {"$ref": "urn:modular-app:contract:1#/$defs/manifest"},
+        {
+          "properties": {
+            "extensions": {
+              "properties": {"modular.ui": {"$ref": "#/$defs/contributions"}, "modular.i18n": {"$ref": "#/$defs/localization"}}
+            }
+          },
+          "if": {"properties": {"presentation": {"enum": ["host-surface", "custom-surface"]}}},
+          "then": {
+            "required": ["extensions"],
+            "properties": {
+              "extensions": {"required": ["modular.ui", "modular.i18n"]},
+              "requires": {"contains": {"properties": {"id": {"const": "host.ui"}, "major": {"const": 1}, "optional": {"const": false}}, "required": ["id", "major", "optional"]}}
+            }
+          }
+        },
+        {
+          "if": {"required": ["extensions"], "properties": {"extensions": {"required": ["modular.i18n"]}}},
+          "then": {
+            "properties": {"requires": {"contains": {"properties": {"id": {"const": "host.i18n"}, "major": {"const": 1}, "optional": {"const": false}}, "required": ["id", "major", "optional"]}}}
+          }
+        }
+      ]
+    }
+  }
+}

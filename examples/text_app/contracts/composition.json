@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "host_api": {"major": 1, "min_minor": 0, "max_minor": 0},
+  "host_services": [],
+  "modules": [
+    {
+      "protocol": "modular-app/1", "id": "org.example.statistics", "version": "1.0.0",
+      "host_api": {"major": 1, "min_minor": 0, "max_minor": 0},
+      "execution": "native", "presentation": "none",
+      "provides": [{"id": "org.example.statistics", "major": 1, "minor": 0}],
+      "requires": [{"id": "org.example.document", "major": 1, "min_minor": 0, "optional": false}],
+      "permissions": ["document.read"],
+      "operations": [{"id": "org.example.statistics.summarize", "kind": "query",
+        "input_schema": "urn:example:empty:1", "output_schema": "urn:example:summary:1",
+        "required_grants": ["document.read"]}],
+      "events": []
+    },
+    {
+      "protocol": "modular-app/1", "id": "org.example.document", "version": "1.0.0",
+      "host_api": {"major": 1, "min_minor": 0, "max_minor": 0},
+      "execution": "native", "presentation": "none",
+      "provides": [{"id": "org.example.document", "major": 1, "minor": 0}],
+      "requires": [], "permissions": ["document.read", "document.write"],
+      "operations": [
+        {"id": "org.example.document.replace", "kind": "command",
+         "input_schema": "urn:example:replace:1", "output_schema": "urn:example:snapshot:1",
+         "required_grants": ["document.write"]},
+        {"id": "org.example.document.snapshot", "kind": "query",
+         "input_schema": "urn:example:empty:1", "output_schema": "urn:example:snapshot:1",
+         "required_grants": ["document.read"]}
+      ],
+      "events": []
+    }
+  ]
+}

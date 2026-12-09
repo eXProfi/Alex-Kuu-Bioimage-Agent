@@ -1,0 +1,4 @@
+interface:
+  display_name: "Oleksii Akhrimenko · Clean Desk"
+  short_description: "Task scratch outside the project, leftover checks and the _trash quarantine"
+  default_prompt: "Apply $oleksii-clean-desk before working with files, check leftovers from earlier agents and clean up before the answer. Move what may not be deleted to _trash."

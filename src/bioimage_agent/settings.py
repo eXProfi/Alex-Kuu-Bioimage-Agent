@@ -1,0 +1,95 @@
+"""Process configuration from ``BIA_*`` environment variables.
+
+One :class:`Settings` instance is created by the composition root and passed
+down explicitly; modules never read the environment themselves.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from pathlib import Path
+from typing import Literal
+
+from platformdirs import user_data_path
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_ALLOWED_HOSTS: tuple[str, ...] = (
+    # IDR public OME-Zarr (EMBL-EBI Embassy S3) and the IDR web API used to resolve image IDs.
+    "uk1s3.embassy.ebi.ac.uk",
+    "idr.openmicroscopy.org",
+)
+
+MIB = 1024 * 1024
+
+
+def _default_home() -> Path:
+    return user_data_path("bioimage-agent", "AlexKuu", roaming=False)
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="BIA_", extra="ignore", frozen=True)
+
+    home: Path = Field(default_factory=_default_home, description="Root of user-owned state")
+    runs_dir: Path | None = Field(default=None, description="Run store; default <home>/runs")
+    data_root: Path | None = Field(default=None, description="Readable local images; default <home>/data")
+    cache_dir: Path | None = Field(
+        default=None, description="Remote metadata/chunk and model cache; default <home>/cache"
+    )
+
+    host: str = "127.0.0.1"
+    port: int = Field(default=8765, ge=1, le=65535)
+    token: SecretStr | None = Field(default=None, description="Bearer token; enforced whenever it is set")
+    web_dir: Path | None = Field(default=None, description="Built web client; default: packaged or repository web/dist")
+
+    allowed_hosts: tuple[str, ...] = DEFAULT_ALLOWED_HOSTS
+    offline: bool = Field(default=False, description="Disable every remote source")
+
+    max_plane_side: int = Field(default=4096, ge=256)
+    max_plane_bytes: int = Field(default=64 * MIB, ge=MIB, description="Analysed plane as float32")
+    max_download_bytes: int = Field(default=256 * MIB, ge=MIB, description="Remote bytes per run")
+    queue_capacity: int = Field(default=8, ge=1, le=64)
+    device: Literal["cpu", "cuda", "auto"] = "cpu"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    @field_validator("allowed_hosts", mode="before")
+    @classmethod
+    def _split_hosts(cls, v: object) -> object:
+        if isinstance(v, str):
+            return tuple(h.strip().lower() for h in v.split(",") if h.strip())
+        return v
+
+    @property
+    def is_loopback_bind(self) -> bool:
+        if self.host in ("localhost",):
+            return True
+        try:
+            return ipaddress.ip_address(self.host).is_loopback
+        except ValueError:
+            return False
+
+    @property
+    def requires_token(self) -> bool:
+        """A non-loopback bind must authenticate every API and MCP request.
+
+        ``bia serve`` generates a random token and prints a one-time launch URL
+        when such a bind has no ``BIA_TOKEN`` (as Jupyter does), so the server
+        never listens beyond this machine without authentication.
+        """
+        return not self.is_loopback_bind
+
+    @property
+    def resolved_runs_dir(self) -> Path:
+        return (self.runs_dir or self.home / "runs").resolve()
+
+    @property
+    def resolved_data_root(self) -> Path:
+        return (self.data_root or self.home / "data").resolve()
+
+    @property
+    def resolved_cache_dir(self) -> Path:
+        return (self.cache_dir or self.home / "cache").resolve()
+
+    def ensure_dirs(self) -> None:
+        for d in (self.resolved_runs_dir, self.resolved_data_root, self.resolved_cache_dir):
+            d.mkdir(parents=True, exist_ok=True)
