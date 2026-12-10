@@ -25,7 +25,7 @@ import { PlaneStrip } from './PlaneStrip';
 import { ActivityPanel, AssistantMini, ExportsPanel } from './SidePanels';
 import { Viewer } from './Viewer';
 
-/** Keys 1–3 toggle layers (control C4); Escape clears the selection (control C5). */
+/** Keys 1–4 toggle layers (control C4); Escape clears the selection (control C5). */
 function useImagesShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -36,6 +36,7 @@ function useImagesShortcuts() {
       if (e.key === '1') studio.toggleLayer('image');
       else if (e.key === '2') studio.toggleLayer('labels');
       else if (e.key === '3') studio.toggleLayer('contours');
+      else if (e.key === '4') studio.toggleLayer('centroids');
       else if (e.key === 'Escape' && studio.selection.length > 0) studio.clearSelection();
       else return;
       e.preventDefault();

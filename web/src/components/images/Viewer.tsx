@@ -1,6 +1,7 @@
 /**
  * S3 viewer: OpenSeadragon over the server tile endpoints with image, label
- * fill and contour layers (control C4, keys 1–3), label opacity, zoom, fit,
+ * fill and contour layers plus centroid markers (control C4, keys 1–4), label
+ * opacity, zoom, fit,
  * screenshot, scale bar, navigator minimap, object click selection (control
  * C5) with the selected outline drawn as an SVG overlay, and hatched failed
  * tiles with retry.
@@ -10,10 +11,11 @@ import { Camera, Circle, Contrast, Image as ImageIcon, Layers, Maximize, RotateC
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, toErrorPayload, urls } from '../../api/client';
-import { useObjectDetails } from '../../api/queries';
+import { MEASUREMENT_ROW_LIMIT, useMeasurements, useObjectDetails, useRun } from '../../api/queries';
 import type { ChannelRender, ImageMetadata, ObjectDetail } from '../../api/types';
 import type { PlaneState } from '../../lib/plane';
 import { downloadBlob } from '../../lib/artifacts';
+import { CENTROID_COLUMNS, type CentroidPoint, centroidPath, centroidPoints } from '../../lib/centroids';
 import { encodeChannels } from '../../lib/tileGeometry';
 import { computeScaleBar, scaleUnitKey } from '../../lib/scaleBar';
 import { useSession } from '../../state/session';
@@ -62,6 +64,31 @@ const SelectionOverlay = memo(function SelectionOverlay({ details, primary }: { 
         );
       })}
     </>
+  );
+});
+
+/**
+ * Centroid markers as four SVG paths (halo and dot for unselected and selected
+ * objects) in the image-space overlay group, so pan and zoom move them with
+ * the tiles while the non-scaling stroke keeps their screen size constant.
+ */
+const CentroidOverlay = memo(function CentroidOverlay({ points, selection, primary }: { points: CentroidPoint[]; selection: readonly number[]; primary: number | null }) {
+  const paths = useMemo(() => {
+    const selected = new Set(selection);
+    return {
+      rest: centroidPath(points, (l) => !selected.has(l)),
+      secondary: centroidPath(points, (l) => selected.has(l) && l !== primary),
+      primary: primary === null ? '' : centroidPath(points, (l) => l === primary),
+    };
+  }, [points, selection, primary]);
+  return (
+    <g className="centroids">
+      <path d={paths.rest} className="centroid-halo" vectorEffect="non-scaling-stroke" />
+      <path d={paths.rest} className="centroid-dot" vectorEffect="non-scaling-stroke" />
+      <path d={paths.secondary + paths.primary} className="centroid-halo centroid-selected" vectorEffect="non-scaling-stroke" />
+      <path d={paths.secondary} className="centroid-dot centroid-secondary" vectorEffect="non-scaling-stroke" />
+      <path d={paths.primary} className="centroid-dot centroid-primary" vectorEffect="non-scaling-stroke" />
+    </g>
   );
 });
 
@@ -224,6 +251,15 @@ export function Viewer({ meta, t: plT, z, renderChannels, labelRunId, runPlane, 
   const stableDetails = useMemo(() => details, [detailKey, labelRunId]);
   const primary = selection.length > 0 ? (selection[selection.length - 1] as number) : null;
 
+  // Centroids: the run's measurement centroids (analysis pixels) mapped to level 0.
+  const showCentroids = layers.centroids && labelRunId !== null;
+  const runQuery = useRun(showCentroids ? labelRunId : null);
+  const centroidQuery = useMeasurements(labelRunId, { columns: CENTROID_COLUMNS, limit: MEASUREMENT_ROW_LIMIT }, showCentroids);
+  const centroidPage = showCentroids && centroidQuery.data?.run_id === labelRunId ? centroidQuery.data : undefined;
+  const downsample = runQuery.data?.run_id === labelRunId ? runQuery.data.input.downsample : null;
+  const centroids = useMemo(() => (downsample === null ? [] : centroidPoints(centroidPage, downsample)), [centroidPage, downsample]);
+  const centroidError = showCentroids ? (centroidQuery.error ?? runQuery.error) : null;
+
   const scaleBar = computeScaleBar(umPerPixel, zoomPx, 120);
   const zoomPercent = Math.round(zoomPx * 100);
   const scaleLabel = scaleBar
@@ -233,6 +269,20 @@ export function Viewer({ meta, t: plT, z, renderChannels, labelRunId, runPlane, 
   const screenshot = async () => {
     if (!controller) return;
     const blob = await controller.screenshot((ctx, toCanvas, ratio) => {
+      if (showCentroids) {
+        const selected = new Set(selection);
+        for (const p of centroids) {
+          const c = toCanvas(p.x, p.y);
+          const isSelected = selected.has(p.label);
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, (isSelected ? 4.5 : 3) * ratio, 0, Math.PI * 2);
+          ctx.fillStyle = p.label === primary ? '#22d3ee' : isSelected ? '#ff3ea5' : '#ffb020';
+          ctx.fill();
+          ctx.lineWidth = 1.5 * ratio;
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+          ctx.stroke();
+        }
+      }
       for (const d of stableDetails) {
         if (d.contour.length < 2) continue;
         ctx.beginPath();
@@ -278,6 +328,7 @@ export function Viewer({ meta, t: plT, z, renderChannels, labelRunId, runPlane, 
               <rect key={f.id} x={f.x0} y={f.y0} width={f.x1 - f.x0} height={f.y1 - f.y0} className="failed-tile" vectorEffect="non-scaling-stroke" />
             ))}
             <SelectionOverlay details={stableDetails} primary={primary} />
+            {showCentroids ? <CentroidOverlay points={centroids} selection={selection} primary={primary} /> : null}
           </g>
         </svg>
         <div className="viewer-hud hud-top-left">
@@ -287,6 +338,10 @@ export function Viewer({ meta, t: plT, z, renderChannels, labelRunId, runPlane, 
             {runPlane ? <span className="hud-chip hud-warn">{t('viewer.runOtherPlane', { plane: runPlaneText })}</span> : null}
             {channelsHidden ? <span className="hud-chip">{t('viewer.noChannels')}</span> : null}
             {message ? <span className="hud-chip">{message}</span> : null}
+            {centroidError ? <span className="hud-chip hud-error">{t('viewer.centroidsFailed', { message: toErrorPayload(centroidError).message })}</span> : null}
+            {centroidPage && centroidPage.rows.length < centroidPage.matched ? (
+              <span className="hud-chip hud-warn">{t('viewer.centroidsPartial', { shown: centroidPage.rows.length, total: centroidPage.matched })}</span>
+            ) : null}
           </div>
           {runPlane ? (
             <button type="button" className="btn btn-default btn-xs" onClick={onShowRunPlane}>
@@ -315,12 +370,7 @@ export function Viewer({ meta, t: plT, z, renderChannels, labelRunId, runPlane, 
           <LayerToggle pressed={layers.image} label={t('viewer.image')} keyName="1" icon={<ImageIcon size={14} aria-hidden="true" />} onClick={() => toggleLayer('image')} />
           <LayerToggle pressed={layers.labels} label={t('viewer.labels')} keyName="2" icon={<Layers size={14} aria-hidden="true" />} onClick={() => toggleLayer('labels')} />
           <LayerToggle pressed={layers.contours} label={t('viewer.contours')} keyName="3" icon={<Spline size={14} aria-hidden="true" />} onClick={() => toggleLayer('contours')} />
-          <Tooltip text={t('common.planned', { task: 'task_0011' })}>
-            <button type="button" className="btn btn-default toggle" aria-pressed={false} aria-disabled="true">
-              <Circle size={14} aria-hidden="true" />
-              <span>{t('viewer.centroids')}</span>
-            </button>
-          </Tooltip>
+          <LayerToggle pressed={layers.centroids} label={t('viewer.centroids')} keyName="4" icon={<Circle size={14} aria-hidden="true" />} onClick={() => toggleLayer('centroids')} />
         </div>
         <label className="opacity-control">
           <Contrast size={14} aria-hidden="true" />

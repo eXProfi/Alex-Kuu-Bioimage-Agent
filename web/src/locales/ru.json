@@ -180,7 +180,9 @@
     "showRunPlane": "Перейти к {{plane}}",
     "noChannels": "Все каналы скрыты",
     "selectionFailed": "Не удалось найти объект: {{message}}",
-    "background": "Фон: в этой точке нет объекта"
+    "background": "Фон: в этой точке нет объекта",
+    "centroidsFailed": "Центроиды недоступны: {{message}}",
+    "centroidsPartial": "Центроиды: показано {{shown}}, всего объектов: {{total}}"
   },
   "inspector": {
     "region": "Инспектор",

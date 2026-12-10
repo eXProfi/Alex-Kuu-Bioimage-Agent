@@ -15,7 +15,7 @@ describe('sanitizePersisted', () => {
       plane: { t: 0, c: 1, z: 84, level: 2 },
       runId: 'run_20261215T101501Z_3fa2c19b',
       viewer: { ref: 'idr:6001240', x: 0.5, y: 0.25, zoom: 3.2 },
-      layers: { image: true, labels: false, contours: true },
+      layers: { image: true, labels: false, contours: true, centroids: true },
       labelOpacity: 0.55,
       selection: [217, 219],
       table: { sort: 'area_um2', descending: true, filter: 'area_um2 > 30' },
@@ -33,7 +33,7 @@ describe('sanitizePersisted', () => {
       plane: { t: 0, c: 1, z: 84, level: 2 },
       runId: 'run_20261215T101501Z_3fa2c19b',
       viewer: { ref: 'idr:6001240', x: 0.5, y: 0.25, zoom: 3.2 },
-      layers: { image: true, labels: false, contours: true },
+      layers: { image: true, labels: false, contours: true, centroids: true },
       labelOpacity: 0.55,
       selection: [217, 219],
       table: { sort: 'area_um2', descending: true, filter: 'area_um2 > 30' },
@@ -58,7 +58,10 @@ describe('sanitizePersisted', () => {
       inspectorWidth: 9000,
       locale: 'de',
       jobFilter: 'some',
+      layers: { image: false, labels: true, contours: true },
     });
+    // Layers saved before the centroid toggle existed keep their values; centroids start off.
+    expect(restored.layers).toEqual({ image: false, labels: true, contours: true, centroids: false });
     expect(restored.tab).toBe('images');
     expect(restored.ref).toBeNull();
     // Plane and run belong to an image; without one they are dropped.

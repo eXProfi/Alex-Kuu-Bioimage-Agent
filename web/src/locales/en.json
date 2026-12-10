@@ -180,7 +180,9 @@
     "showRunPlane": "Go to {{plane}}",
     "noChannels": "All channels are hidden",
     "selectionFailed": "Object lookup failed: {{message}}",
-    "background": "Background: no object at this point"
+    "background": "Background: no object at this point",
+    "centroidsFailed": "Centroids unavailable: {{message}}",
+    "centroidsPartial": "Centroids: showing {{shown}} of {{total}} objects"
   },
   "inspector": {
     "region": "Inspector",

@@ -17,6 +17,7 @@ export interface LayerVisibility {
   image: boolean;
   labels: boolean;
   contours: boolean;
+  centroids: boolean;
 }
 
 export interface ChannelDisplay {
@@ -128,7 +129,7 @@ export const DEFAULT_STUDIO: PersistedStudio = {
   plane: null,
   runId: null,
   viewer: null,
-  layers: { image: true, labels: true, contours: true },
+  layers: { image: true, labels: true, contours: true, centroids: false },
   labelOpacity: 0.7,
   selection: [],
   table: { sort: null, descending: false, filter: '' },
@@ -184,6 +185,7 @@ export function sanitizePersisted(raw: unknown): PersistedStudio {
       image: typeof layers.image === 'boolean' ? layers.image : d.layers.image,
       labels: typeof layers.labels === 'boolean' ? layers.labels : d.layers.labels,
       contours: typeof layers.contours === 'boolean' ? layers.contours : d.layers.contours,
+      centroids: typeof layers.centroids === 'boolean' ? layers.centroids : d.layers.centroids,
     },
     labelOpacity: isFiniteNumber(s.labelOpacity) ? Math.min(1, Math.max(0, s.labelOpacity)) : d.labelOpacity,
     selection: Array.isArray(s.selection)

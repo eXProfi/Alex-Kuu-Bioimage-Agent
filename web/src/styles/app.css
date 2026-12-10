@@ -1393,6 +1393,8 @@ input[type='range']:focus-visible {
 }
 
 .osd-host .navigator {
+  /* Above the image-space overlay (centroids, selection) so markers never cover the minimap. */
+  z-index: 1;
   border: 1px solid var(--border) !important;
   background: rgba(7, 11, 26, 0.85) !important;
 }
@@ -1440,6 +1442,36 @@ input[type='range']:focus-visible {
 .sel-secondary .sel-line {
   stroke: var(--magenta);
   stroke-width: 1.5;
+}
+
+/* Centroid markers: zero-length subpaths drawn as round dots of constant screen size. */
+.centroids path {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.centroid-halo {
+  stroke: rgba(0, 0, 0, 0.75);
+  stroke-width: 8;
+}
+
+.centroid-halo.centroid-selected {
+  stroke-width: 12;
+}
+
+.centroid-dot {
+  stroke: var(--amber);
+  stroke-width: 5;
+}
+
+.centroid-secondary {
+  stroke: var(--magenta);
+  stroke-width: 8;
+}
+
+.centroid-primary {
+  stroke: var(--cyan);
+  stroke-width: 8;
 }
 
 .viewer-hud {
