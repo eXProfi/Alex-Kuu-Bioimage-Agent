@@ -286,6 +286,24 @@ def test_invalid_configuration_is_a_usage_error(fake: FakeApp, monkeypatch: pyte
     assert "BIA_PORT" in result.stderr
 
 
+@pytest.mark.parametrize("value", ["A.example, b.example", '["a.example", "B.example"]'])
+def test_allowed_hosts_accept_a_comma_list_or_a_json_list(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("BIA_ALLOWED_HOSTS", value)  # README documents the comma form; the launcher passes JSON
+    assert Settings().allowed_hosts == ("a.example", "b.example")
+
+
+def test_import_labels_refuses_an_oversize_file_before_reading_it(fake: FakeApp, tmp_path: Path) -> None:
+    fake.settings = Settings(max_labels_upload_bytes=1024 * 1024)  # type: ignore[attr-defined]
+    big = tmp_path / "big.tif"
+    big.write_bytes(b"\0" * (1024 * 1024 + 1))
+    result = runner.invoke(cli, ["import-labels", RUN_ID, str(big), "--json"])
+    assert result.exit_code == EXIT_CODE[ErrorCode.INPUT_TOO_LARGE]
+    payload = ErrorPayload.model_validate_json(result.stdout)
+    assert (payload.code, payload.field) == (ErrorCode.INPUT_TOO_LARGE, "file")
+    assert payload.recovery == "Save the labels compressed (OME-TIFF with zlib) or as uint16/uint32."
+    assert not [c for c in fake.calls if c[0] == "import_labels"]
+
+
 # ---------------------------------------------------------------------------- segment and reproduce
 
 

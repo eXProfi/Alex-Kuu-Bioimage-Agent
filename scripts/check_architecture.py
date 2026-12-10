@@ -16,11 +16,12 @@ leaf                   ``sources``, ``engines``, ``measure``, ``qc``,       doma
                        ``labels_io``, ``render``, ``fixtures``,
                        ``evaluation``, ``groundtruth``, ``tracking``
 service                ``store``, ``jobs``, ``events``, ``pipeline``,       leaf, service, domain,
-                       ``paging``, ``filters``, ``environment``             settings, root
+                       ``paging``, ``filters``, ``environment``,            settings, root
+                       ``edits``, ``launcher``
 app                    ``app``                                              service, leaf, domain,
                                                                             settings, root
 interface              ``api``, ``mcp_server``, ``cli``, ``__main__``,      app, interface, domain,
-                       ``logging_setup``                                    settings, root
+                       ``logging_setup``, ``napari_viewer``                 settings, root
 =====================  ==================================================  ===========================
 
 Every module may import its own part (for example ``sources.idr`` imports
@@ -65,9 +66,11 @@ LAYER_PARTS: dict[str, frozenset[str]] = {
             "tracking",
         }
     ),
-    "service": frozenset({"store", "jobs", "events", "pipeline", "paging", "filters", "environment"}),
+    "service": frozenset(
+        {"store", "jobs", "events", "pipeline", "paging", "filters", "environment", "edits", "launcher"}
+    ),
     "app": frozenset({"app"}),
-    "interface": frozenset({"api", "mcp_server", "cli", "__main__", "logging_setup"}),
+    "interface": frozenset({"api", "mcp_server", "cli", "__main__", "logging_setup", "napari_viewer"}),
 }
 PART_LAYER: dict[str, str] = {part: layer for layer, parts in LAYER_PARTS.items() for part in parts}
 

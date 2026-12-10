@@ -24,6 +24,7 @@ import type {
   McpCallRecord,
   McpClientInfo,
   MeasurementsPage,
+  NapariLaunch,
   ObjectDetail,
   QcFinding,
   ReproduceReport,
@@ -191,6 +192,7 @@ export const api = {
     request<CompareReport>('GET', '/api/runs/compare', { query: { a, b }, signal }),
   lineage: (runId: string, signal?: AbortSignal) => request<Lineage>('GET', `/api/runs/${enc(runId)}/lineage`, { signal }),
   reproduce: (runId: string) => request<JobInfo>('POST', `/api/runs/${enc(runId)}/reproduce`),
+  openInNapari: (runId: string) => request<NapariLaunch>('POST', `/api/runs/${enc(runId)}/open-in-napari`),
   reproduceReport: (runId: string, newRun: string, signal?: AbortSignal) =>
     request<ReproduceReport>('GET', `/api/runs/${enc(runId)}/reproduce-report`, { query: { new_run: newRun }, signal }),
   groundTruth: (signal?: AbortSignal) => request<GroundTruthInfo[]>('GET', '/api/ground-truth', { signal }),

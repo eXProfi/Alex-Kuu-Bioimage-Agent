@@ -14,6 +14,7 @@ stderr.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import secrets
@@ -34,7 +35,7 @@ from pydantic import BaseModel, SecretStr, ValidationError
 from typer.exceptions import TyperException
 
 from bioimage_agent import __version__
-from bioimage_agent.domain.errors import EXIT_CODE, BiaError, ErrorCode, ErrorPayload
+from bioimage_agent.domain.errors import EXIT_CODE, BiaError, ErrorCode, ErrorPayload, label_file_too_large
 from bioimage_agent.domain.types import (
     CompareReport,
     EvalReport,
@@ -804,6 +805,75 @@ def compare(
     """Compare two runs: object-count delta, area distributions, matched objects and the manifest diff."""
     with _embedded_app(json_out) as bia:
         _output(bia.compare_runs(run_a, run_b), json_out, _print_compare)
+
+
+def _print_child(manifest: RunManifest) -> None:
+    edit = manifest.edit
+    typer.echo(f"{manifest.run_id}: manual-edit child of {manifest.parent_run}, {manifest.object_count} objects")
+    if edit is not None:
+        typer.echo(
+            f"  file {edit.file_name} ({edit.file_format}, {edit.file_bytes} bytes, sha256 {edit.file_sha256[:12]})"
+        )
+        typer.echo(
+            f"  labels added {edit.added_count}, removed {edit.removed_count}, changed {edit.changed_count}, "
+            f"unchanged {edit.unchanged_count}; {edit.changed_pixels} px changed"
+        )
+    typer.echo("  artifacts: " + ", ".join(a.name for a in manifest.artifacts))
+
+
+@cli.command("import-labels")
+def import_labels(
+    run_id: Annotated[str, typer.Argument(help="Run whose labels were edited (the parent).")],
+    file: Annotated[
+        Path,
+        typer.Argument(
+            exists=True, dir_okay=False, readable=True, help="Edited labels: .ome.tif, .tif, .png (16-bit) or .npy."
+        ),
+    ],
+    json_out: JsonFlag = False,
+) -> None:
+    """Import edited labels as a re-measured manual-edit child run; the parent run stays unchanged."""
+    with _embedded_app(json_out) as bia:
+        size = file.stat().st_size
+        if size > bia.settings.max_labels_upload_bytes:
+            raise label_file_too_large(size, bia.settings.max_labels_upload_bytes)
+        manifest = bia.import_labels(run_id, file.read_bytes(), file.name, client="cli")
+        _output(manifest, json_out, _print_child)
+
+
+@cli.command()
+def view(
+    run_id: Annotated[str, typer.Argument(help="Run to open.")],
+    screenshot: Annotated[
+        Path | None,
+        typer.Option(
+            help="Show the viewer window briefly, save a PNG of the whole window (layer list and canvas) "
+            "here and exit; needs a desktop session."
+        ),
+    ] = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Open a run in napari: image, labels and centroids layers at the run's physical pixel size."""
+    with _embedded_app(json_out) as bia:
+        data = bia.view_data(run_id)
+    # The viewer runs after the App is closed: it holds no run-store lock while the window is open.
+    with _cli_errors(json_out):
+        from bioimage_agent import napari_viewer
+
+        if data.plane is None and not json_out:
+            _err(f"warning: image layer omitted: {data.plane_reason}")
+        if screenshot is not None:
+            report = napari_viewer.screenshot(data, screenshot.resolve())
+        else:
+            report = napari_viewer.show(data)
+        if json_out:
+            typer.echo(json.dumps(dataclasses.asdict(report), indent=2, ensure_ascii=True))
+        else:
+            typer.echo(report.title)
+            for layer in report.layers:
+                typer.echo(f"  {layer.name}: {layer.kind} {layer.shape} scale {layer.scale} {layer.units}")
+            if report.screenshot:
+                typer.echo(f"screenshot: {report.screenshot}")
 
 
 @cli.command("export-schemas")

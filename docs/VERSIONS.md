@@ -50,6 +50,7 @@ matter for behaviour, provenance and licences ([THIRD_PARTY](../THIRD_PARTY.md))
 | `@fontsource/inter`, `@fontsource/jetbrains-mono` | 5.3.1, 5.3.1 | Bundled fonts. |
 | Vite, TypeScript, Vitest | 8.4.2, 7.0.2, 5.1.2 | Web build and unit tests. |
 | Playwright, `@axe-core/playwright` | 1.65.2, 4.14.1 | Screenshots and accessibility scan. |
+| napari, napari-ome-zarr, PyQt6 (optional extra `napari`, task_0006) | 0.10.0 (`napari[pyqt6]>=0.6,<0.11`), 0.10.0 (`>=0.10,<0.11`), 6.12.1 | `bia view`, Open in napari and the OME-Zarr labels reader; installed by `uv sync --extra napari` and the local build gate, not by CI or the CPU image. The lock change is additive (no locked version of an existing package moved). On Windows napari renders only in a shown window, so `bia view --screenshot` needs a desktop session. |
 | MLflow (optional extra `tracking`, task_0005) | 3.18.1 (`mlflow>=3.18,<4`) | Run and evaluation tracking when `BIA_MLFLOW_URI` is set; installed with `uv sync --extra tracking`, not part of the default environment or the CPU image. MLflow 3.18 refuses the legacy `file:` store, so local tracking uses `sqlite:///<path>/mlflow.db`. Its pin `cryptography<51` moved the locked cryptography from 51.0.1 to 50.0.2 for every install. |
 
 ## Pinned bioimage.io model (engine `bioimageio`, task_0004)

@@ -4,7 +4,10 @@
 → ``normalize`` (float32 ``(x - p_low) / (p_high - p_low)``, not clipped)
 → ``segment`` → ``postprocess`` (drop objects below ``min_size_px``, relabel
 1..N) → ``measure`` → ``write`` (labels, CSV, overlay, run log, manifest,
-commit). ``CancelToken.raise_if_cancelled()`` runs between stages.
+commit). ``CancelToken.raise_if_cancelled()`` runs between stages. A run of a
+local OME-Zarr input also writes ``labels.ome.zarr`` (the analysed plane with a
+``labels/`` group, :func:`write_ome_zarr_export`) inside its run directory: the
+source under the data root is never modified.
 
 Failure policy:
 
@@ -102,6 +105,9 @@ class RunDraftPort(Protocol):
 
     @property
     def log_path(self) -> Path: ...
+
+    @property
+    def ome_zarr_path(self) -> Path: ...
 
     def artifacts(self) -> list[ArtifactInfo]: ...
 
@@ -276,6 +282,32 @@ def postprocess_labels(labels: np.ndarray, min_size_px: int) -> tuple[np.ndarray
     new_ids = np.zeros(ids.shape, dtype=out_dtype)
     new_ids[keep] = np.arange(1, kept + 1, dtype=out_dtype)
     return new_ids[np.searchsorted(ids, values)], removed
+
+
+def exports_ome_zarr(record: InputRecord) -> bool:
+    """True for local OME-Zarr inputs, whose runs carry ``labels.ome.zarr`` (specification, File exchange)."""
+    return record.format == "ome-zarr" and record.ref.startswith("file:")
+
+
+def write_ome_zarr_export(
+    draft: RunDraftPort, record: InputRecord, plane: np.ndarray, labels: np.ndarray, engine: EngineRecord | None
+) -> None:
+    """Write the analysed plane and its labels as ``labels.ome.zarr`` into the draft (NGFF 0.4).
+
+    The display window is the run's normalisation range when the engine recorded one.
+    """
+    normalization = (engine.effective_params.get("normalization") if engine is not None else None) or {}
+    low, high = normalization.get("low_value"), normalization.get("high_value")
+    window = (float(low), float(high)) if isinstance(low, int | float) and isinstance(high, int | float) else None
+    labels_io.write_ome_zarr(
+        draft.ome_zarr_path,
+        plane,
+        labels,
+        record.pixel_size,
+        image_name=record.name,
+        channel_name=record.channel_name,
+        window=window,
+    )
 
 
 def _finite(value: Any) -> Any:
@@ -595,6 +627,8 @@ class Pipeline:
         if not isinstance(overlay, bytes | bytearray) or not overlay:
             raise BiaError(ErrorCode.INTERNAL, "The overlay renderer returned no PNG bytes.")
         draft.overlay_path.write_bytes(bytes(overlay))
+        if exports_ome_zarr(fetched.record):
+            write_ome_zarr_export(draft, fetched.record, fetched.plane, labels, engine_record)
         task.report("write", 0.8)
         clock.done()
         count = int(labels.max()) if labels.size else 0

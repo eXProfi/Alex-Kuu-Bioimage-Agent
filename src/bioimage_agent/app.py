@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import csv
 import errno
+import hashlib
 import io
 import json
 import logging
@@ -22,6 +23,7 @@ import math
 import secrets
 import sys
 import threading
+import time
 from collections import OrderedDict, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -34,8 +36,8 @@ from typing import Any, Literal, Protocol
 import numpy as np
 import pandas as pd
 
-from . import __version__, evaluation, fixtures, groundtruth, labels_io, qc
-from .domain.errors import BiaError, ErrorCode
+from . import __version__, edits, evaluation, fixtures, groundtruth, labels_io, qc
+from .domain.errors import BiaError, ErrorCode, label_file_too_large
 from .domain.ports import CancelToken, ImageSource, PinnedModelProvider, ProgressFn, SegmentationEngine, Tracker
 from .domain.types import (
     IOU_THRESHOLDS,
@@ -65,6 +67,7 @@ from .domain.types import (
     McpClientInfo,
     MeasurementsPage,
     ModelPullReport,
+    NapariLaunch,
     ObjectDetail,
     Overview,
     PinnedModelInfo,
@@ -86,10 +89,21 @@ from .environment import environment_record
 from .events import EventBus
 from .filters import MeasurementFilter, parse_columns, parse_filter, parse_sort, sort_table
 from .jobs import MAX_WAIT_S, JobContext, JobManager, JobOutcome
+from .launcher import ViewerLauncher
 from .paging import check_digest, decode_cursor, next_cursor, query_digest, read_cursor
 from .pipeline import OverlayRenderer, Pipeline, check_plane_size, plane_sha256, resolve_plane
 from .settings import Settings
-from .store import OVERLAY_NAME, EvalDraft, FsEvalStore, FsRunStore, LruCache, new_eval_id, replace_with_retry
+from .store import (
+    DIRECTORY_ARTIFACTS,
+    OVERLAY_NAME,
+    EvalDraft,
+    FsEvalStore,
+    FsRunStore,
+    LruCache,
+    new_eval_id,
+    replace_with_retry,
+    zip_directory,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -243,6 +257,23 @@ def _close_quietly(source: ImageSource) -> None:
         logger.warning("closing image source %s failed", getattr(source, "ref", "?"), exc_info=True)
 
 
+@dataclass(frozen=True)
+class RunView:
+    """What a viewer shows for one run: the manifest, its raw analysis plane, labels and measurements.
+
+    ``plane`` is ``None`` when the source no longer yields the recorded plane (unreachable or
+    changed); ``plane_reason`` then says why. ``labels`` is a writable copy, so a viewer can edit
+    it without touching the run store's cached array.
+    """
+
+    manifest: RunManifest
+    plane: np.ndarray | None
+    plane_reason: str | None
+    labels: np.ndarray
+    table: pd.DataFrame
+    contrast: tuple[float, float] | None
+
+
 # --------------------------------------------------------------------------- the App
 
 
@@ -279,7 +310,9 @@ class App:
         self._mcp_sessions: OrderedDict[str, McpClientInfo] = OrderedDict()
         self._demo_lock = threading.Lock()
         self._ground_truth_lock = threading.Lock()
+        self._import_lock = threading.Lock()  # one manual-edit import at a time: replays find the first child
         self._tracker = tracker
+        self._viewers = ViewerLauncher(settings)
         self._store = FsRunStore(settings.resolved_runs_dir, on_created=self._on_run_created)
         self._evals = FsEvalStore(settings.resolved_runs_dir)
         try:
@@ -367,6 +400,7 @@ class App:
                 "--server-url",
                 self.settings.local_origin,
             ],
+            napari=self._viewers.status(),
         )
 
     def overview(self) -> Overview:
@@ -598,6 +632,14 @@ class App:
     def reproduce(self, run_id: str, client: str | None = None) -> JobInfo:
         """Start a job with the run's original request (same ref, plane and parameters, no parent)."""
         manifest = self._store.get(run_id)
+        if manifest.edit_source == "manual-edit":
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Run {run_id} holds imported (manually edited) labels; there is no segmentation to recompute.",
+                field="run_id",
+                recovery=f"Reproduce its parent run {manifest.parent_run}; the edit is the file recorded in "
+                "manifest.edit (file_sha256).",
+            )
         request = SegmentRequest(
             ref=manifest.input.ref,
             plane=manifest.input.plane.model_copy(),
@@ -617,6 +659,94 @@ class App:
             new_labels_sha256=new,
             identical=original == new,
         )
+
+    # -- manual edits and napari -------------------------------------------------------------
+
+    def import_labels(self, run_id: str, data: bytes, file_name: str, client: str | None = None) -> RunManifest:
+        """Store an edited label image of run ``run_id`` as a re-measured ``manual-edit`` child run.
+
+        ``data`` is the file content (OME-TIFF, TIFF, PNG or ``.npy``, chosen by ``file_name``); its
+        shape must equal the run's analysis plane (checked from the file header before decoding).
+        The parent's raw plane is re-read from its source and must still have the recorded SHA-256.
+        The parent run is not modified. Importing labels whose content equals an existing
+        ``manual-edit`` child of the same parent returns that child instead of creating another,
+        so a retried upload is safe.
+        """
+        parent = self._succeeded(run_id)
+        limit = self.settings.max_labels_upload_bytes
+        if len(data) > limit:
+            raise label_file_too_large(len(data), limit)
+        labels, file_format = labels_io.read_label_file(data, file_name, expected_shape=tuple(parent.input.shape))
+        labels_sha256 = labels_io.labels_sha256(labels_io.to_storage_dtype(labels))
+        with self._import_lock:
+            existing = self._manual_edit_child(run_id, labels_sha256)
+            if existing is not None:
+                return existing
+            started = time.perf_counter()
+            plane = self._read_analysis_plane(parent)
+            fetch_seconds = time.perf_counter() - started
+            imported = edits.ImportedFile(
+                name=labels_io.base_name(file_name) or "labels",
+                format=file_format,
+                bytes=len(data),
+                sha256=hashlib.sha256(data).hexdigest(),
+            )
+            manifest = edits.write_manual_edit(
+                writer=self._store,
+                run_id=self._store.reserve_run_id(),
+                parent=parent,
+                parent_labels=self._store.labels(run_id),
+                labels=labels,
+                plane=plane,
+                imported=imported,
+                client=client,
+                render_overlay=self._renderer.overlay,
+                environment=environment_record,
+                fetch_seconds=fetch_seconds,
+            )
+        if self.settings.mlflow_uri:
+            self._tracker.log_run(manifest, self._store.run_dir(manifest.run_id))
+        return manifest.model_copy(deep=True)
+
+    def _manual_edit_child(self, parent_run: str, labels_sha256: str) -> RunManifest | None:
+        """The oldest succeeded ``manual-edit`` child of ``parent_run`` whose labels have this content hash."""
+        for summary in sorted(self._store.list(), key=lambda s: (s.created_at, s.run_id)):
+            if (summary.parent_run, summary.edit_source, summary.status) != (parent_run, "manual-edit", "succeeded"):
+                continue
+            child = self._store.get(summary.run_id)
+            if child.edit is not None and child.edit.labels_sha256 == labels_sha256:
+                return child.model_copy(deep=True)
+        return None
+
+    def view_data(self, run_id: str) -> RunView:
+        """Data for a viewer of run ``run_id`` (``bia view``): plane, labels, measurements and display range."""
+        manifest = self._succeeded(run_id)
+        plane: np.ndarray | None
+        try:
+            plane = self._read_analysis_plane(manifest)
+            reason = None
+        except BiaError as exc:
+            plane, reason = None, exc.message
+        return RunView(
+            manifest=manifest.model_copy(deep=True),
+            plane=plane,
+            plane_reason=reason,
+            labels=np.array(self._store.labels(run_id), copy=True),
+            table=self._table(run_id).copy(),
+            contrast=_display_range(manifest, plane),
+        )
+
+    def open_in_napari(self, run_id: str) -> NapariLaunch:
+        """Launch napari on the server machine with run ``run_id`` (control C11); loopback servers only."""
+        self._succeeded(run_id)
+        return self._viewers.launch(run_id)
+
+    def artifact_archive(self, run_id: str, name: str) -> bytes:
+        """A directory artifact (``labels.ome.zarr``) as ZIP bytes; ``INVALID_ARGUMENT`` for file artifacts."""
+        path = self._store.artifact_path(run_id, name)
+        if name not in DIRECTORY_ARTIFACTS or not path.is_dir():
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, f"{name} is a file artifact, not a directory.", field="name")
+        return zip_directory(path)
 
     def ensure_demo_data(self) -> list[str]:
         """Write fixture F2 to ``<data_root>/demo/f2_synthetic.ome.tif`` if absent; return its refs."""
@@ -1005,7 +1135,10 @@ class App:
         except BiaError:
             return ""
         if b.edit_source == "manual-edit":
-            return "manual-edit"
+            if b.edit is None:
+                return "manual-edit"
+            e = b.edit
+            return f"manual-edit +{e.added_count} −{e.removed_count} ~{e.changed_count}"
 
         def shown(manifest: RunManifest, key: str, value: Any) -> Any:
             # An automatic parameter (null) is shown with the value the engine used, e.g. diameter 17→25.
@@ -1199,25 +1332,40 @@ class App:
         return self._qc_cache.get_or_load(run_id, compute)
 
     def _analysis_plane(self, manifest: RunManifest) -> np.ndarray | None:
-        """The run's raw analysis plane, re-read from its source only if it still has the recorded SHA-256.
+        """The run's raw analysis plane, or ``None`` when :meth:`_read_analysis_plane` fails.
 
         Runs do not store the raw plane; without it the low-contrast QC rule is skipped.
         """
+        try:
+            return self._read_analysis_plane(manifest)
+        except BiaError as exc:
+            logger.info("QC of %s without intensity: %s", manifest.run_id, exc.message)
+            return None
+
+    def _read_analysis_plane(self, manifest: RunManifest) -> np.ndarray:
+        """The run's raw analysis plane, re-read from its source only if it still has the recorded SHA-256."""
         record = manifest.input
         try:
             with self._sources.lease(record.ref) as source:
                 plane = np.asarray(
                     source.read_plane(record.plane.t, record.plane.c, record.z_resolved, record.plane.level)
                 )
-        except BiaError as exc:
-            logger.info("QC of %s without intensity: %s", manifest.run_id, exc.message)
-            return None
-        except Exception:
-            logger.warning("QC of %s without intensity: reading the source failed", manifest.run_id, exc_info=True)
-            return None
+        except BiaError:
+            raise
+        except Exception as exc:
+            logger.warning("reading the plane of %s failed", manifest.run_id, exc_info=True)
+            raise BiaError(
+                ErrorCode.SOURCE_INVALID,
+                f"Reading the analysed plane of {record.ref} failed: {type(exc).__name__}: {exc}",
+                field="ref",
+            ) from exc
         if plane.shape != tuple(record.shape) or plane_sha256(plane) != record.array_sha256:
-            logger.info("QC of %s without intensity: the source plane changed since the run", manifest.run_id)
-            return None
+            raise BiaError(
+                ErrorCode.SOURCE_INVALID,
+                f"The analysed plane of {record.ref} changed since run {manifest.run_id} (SHA-256 differs).",
+                field="ref",
+                recovery="Restore the original image; measurements need the plane the run analysed.",
+            )
         return plane
 
     def _engine_descriptors(self) -> list[EngineDescriptor]:
@@ -1471,6 +1619,22 @@ def _csv_row(
 
 
 # --------------------------------------------------------------------------- helpers
+
+
+def _display_range(manifest: RunManifest, plane: np.ndarray | None) -> tuple[float, float] | None:
+    """The run's normalisation range (its display contrast), or the same percentiles of ``plane``."""
+    normalization = manifest.engine.effective_params.get("normalization") if manifest.engine else None
+    if isinstance(normalization, dict):
+        low, high = normalization.get("low_value"), normalization.get("high_value")
+        if isinstance(low, int | float) and isinstance(high, int | float) and high > low:
+            return float(low), float(high)
+    if plane is None:
+        return None
+    finite = plane[np.isfinite(plane)] if plane.dtype.kind == "f" else plane
+    if finite.size == 0:
+        return None
+    low, high = (float(v) for v in np.percentile(finite, [manifest.params.norm_low, manifest.params.norm_high]))
+    return (low, high) if high > low else (low, low + 1.0)
 
 
 def _compact_size(model: Overview) -> int:

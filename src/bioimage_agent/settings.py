@@ -7,12 +7,13 @@ down explicitly; modules never read the environment themselves.
 from __future__ import annotations
 
 import ipaddress
+import json
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from platformdirs import user_data_path
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEFAULT_ALLOWED_HOSTS: tuple[str, ...] = (
     # IDR public OME-Zarr (EMBL-EBI Embassy S3) and the IDR web API used to resolve image IDs.
@@ -47,12 +48,16 @@ class Settings(BaseSettings):
     token: SecretStr | None = Field(default=None, description="Bearer token; enforced whenever it is set")
     web_dir: Path | None = Field(default=None, description="Built web client; default: packaged or repository web/dist")
 
-    allowed_hosts: tuple[str, ...] = DEFAULT_ALLOWED_HOSTS
+    # NoDecode: the validator below receives the raw environment string (comma list or JSON list).
+    allowed_hosts: Annotated[tuple[str, ...], NoDecode] = DEFAULT_ALLOWED_HOSTS
     offline: bool = Field(default=False, description="Disable every remote source")
 
     max_plane_side: int = Field(default=4096, ge=256)
     max_plane_bytes: int = Field(default=64 * MIB, ge=MIB, description="Analysed plane as float32")
     max_download_bytes: int = Field(default=256 * MIB, ge=MIB, description="Remote bytes per run")
+    max_labels_upload_bytes: int = Field(
+        default=160 * MIB, ge=MIB, description="Edited label file accepted by import-labels (int64 4096² fits)"
+    )
     queue_capacity: int = Field(default=8, ge=1, le=64)
     device: Literal["cpu", "cuda", "auto"] = "cpu"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
@@ -67,7 +72,12 @@ class Settings(BaseSettings):
     @classmethod
     def _split_hosts(cls, v: object) -> object:
         if isinstance(v, str):
-            return tuple(h.strip().lower() for h in v.split(",") if h.strip())
+            if v.lstrip().startswith("["):
+                v = json.loads(v)
+            else:
+                return tuple(h.strip().lower() for h in v.split(",") if h.strip())
+        if isinstance(v, list | tuple):
+            return tuple(str(h).strip().lower() for h in v if str(h).strip())
         return v
 
     @property

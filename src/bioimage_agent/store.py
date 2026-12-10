@@ -3,6 +3,7 @@
 Layout::
 
     <runs_dir>/<run_id>/manifest.json, labels.ome.tif, measurements.csv, overlay.png, run.log.jsonl
+    <runs_dir>/<run_id>/labels.ome.zarr/   NGFF image + labels/ group (local OME-Zarr inputs only)
     <runs_dir>/.partial/<run_id>/          run being written (one directory rename commits it)
     <runs_dir>/.partial/<run_id>.owner     store instance that writes it
     <runs_dir>/.jobs/<job_id>.json         job records (written by the JobManager)
@@ -14,12 +15,17 @@ invocations). Each :class:`FsRunStore` holds an exclusive OS lock on its own
 runs whose writer is gone, and job recovery cancels only records whose owner is
 gone. A committed run is never modified; listing validates every manifest and
 skips directories that are not valid runs.
+
+A directory artifact (``labels.ome.zarr``) is listed like a file: ``bytes`` is
+the sum of its file sizes and ``sha256`` the tree digest of
+:func:`directory_digest`. The REST API serves it as a ZIP archive.
 """
 
 from __future__ import annotations
 
 import errno
 import hashlib
+import io
 import logging
 import os
 import re
@@ -28,6 +34,7 @@ import shutil
 import sys
 import threading
 import time
+import zipfile
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -55,6 +62,8 @@ LABELS_NAME = "labels.ome.tif"
 MEASUREMENTS_NAME = "measurements.csv"
 OVERLAY_NAME = "overlay.png"
 LOG_NAME = "run.log.jsonl"
+OME_ZARR_NAME = "labels.ome.zarr"
+OME_ZARR_MEDIA_TYPE = "application/x-ome-zarr"
 
 # Artifact files in manifest order with their media types.
 ARTIFACT_MEDIA_TYPES: dict[str, str] = {
@@ -62,7 +71,9 @@ ARTIFACT_MEDIA_TYPES: dict[str, str] = {
     MEASUREMENTS_NAME: "text/csv",
     OVERLAY_NAME: "image/png",
     LOG_NAME: "application/x-ndjson",
+    OME_ZARR_NAME: OME_ZARR_MEDIA_TYPE,
 }
+DIRECTORY_ARTIFACTS = frozenset({OME_ZARR_NAME})
 
 PARTIAL_DIR = ".partial"
 JOBS_DIR = ".jobs"
@@ -79,6 +90,30 @@ def sha256_file(path: Path) -> str:
         for block in iter(lambda: fh.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def directory_digest(path: Path) -> tuple[int, str]:
+    """``(total bytes, tree SHA-256)`` of a directory artifact.
+
+    The digest is the SHA-256 of one line ``<relative POSIX path>\t<bytes>\t<file SHA-256>\n``
+    per regular file, sorted by path; directories themselves contribute nothing.
+    """
+    lines: list[str] = []
+    total = 0
+    for file in sorted((f for f in path.rglob("*") if f.is_file()), key=lambda f: f.relative_to(path).as_posix()):
+        size = file.stat().st_size
+        total += size
+        lines.append(f"{file.relative_to(path).as_posix()}\t{size}\t{sha256_file(file)}\n")
+    return total, hashlib.sha256("".join(lines).encode("utf-8")).hexdigest()
+
+
+def zip_directory(path: Path) -> bytes:
+    """The directory as a ZIP archive whose single top-level folder is ``path.name`` (stored, not deflated)."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as archive:
+        for file in sorted(f for f in path.rglob("*") if f.is_file()):
+            archive.write(file, f"{path.name}/{file.relative_to(path).as_posix()}")
+    return buffer.getvalue()
 
 
 def new_run_id(now: datetime | None = None) -> str:
@@ -269,12 +304,19 @@ class RunDraft:
     def log_path(self) -> Path:
         return self.directory / LOG_NAME
 
+    @property
+    def ome_zarr_path(self) -> Path:
+        return self.directory / OME_ZARR_NAME
+
     def artifacts(self) -> list[ArtifactInfo]:
         """ArtifactInfo (size, SHA-256) of every canonical artifact present, in manifest order."""
         found: list[ArtifactInfo] = []
         for name, media_type in ARTIFACT_MEDIA_TYPES.items():
             path = self.directory / name
-            if path.is_file():
+            if name in DIRECTORY_ARTIFACTS and path.is_dir():
+                size, digest = directory_digest(path)
+                found.append(ArtifactInfo(name=name, media_type=media_type, bytes=size, sha256=digest))
+            elif path.is_file():
                 found.append(
                     ArtifactInfo(name=name, media_type=media_type, bytes=path.stat().st_size, sha256=sha256_file(path))
                 )
@@ -431,13 +473,15 @@ class FsRunStore:
             raise BiaError(ErrorCode.INTERNAL, f"Run {run_id} has no partial directory to commit.")
         for artifact in manifest.artifacts:
             path = source / artifact.name
-            if not _ARTIFACT_NAME_RE.match(artifact.name) or not path.is_file():
+            directory = artifact.name in DIRECTORY_ARTIFACTS and path.is_dir()
+            if not _ARTIFACT_NAME_RE.match(artifact.name) or not (directory or path.is_file()):
                 raise BiaError(ErrorCode.INTERNAL, f"Artifact {artifact.name!r} of run {run_id} is missing.")
-            if path.stat().st_size != artifact.bytes:
+            size = directory_digest(path)[0] if directory else path.stat().st_size
+            if size != artifact.bytes:
                 raise BiaError(ErrorCode.INTERNAL, f"Artifact {artifact.name!r} of run {run_id} changed size.")
         manifest_path = source / MANIFEST_NAME
         manifest_path.write_text(manifest.model_dump_json(by_alias=True, indent=2) + "\n", encoding="utf-8")
-        for path in source.iterdir():
+        for path in source.rglob("*"):
             _fsync(path)
         target = self.root / run_id
         with self._lock:
@@ -514,15 +558,22 @@ class FsRunStore:
         manifest = self.get(run_id)
         listed = [a.name for a in manifest.artifacts]
         if name != MANIFEST_NAME and name not in listed:
+            recovery = "Use one of: " + ", ".join([MANIFEST_NAME, *listed]) + "."
+            if name == OME_ZARR_NAME:
+                recovery = (
+                    f"{OME_ZARR_NAME} is written only for runs of a local OME-Zarr image (file:...); "
+                    "remote sources are never written. " + recovery
+                )
             raise BiaError(
                 ErrorCode.INVALID_ARGUMENT,
                 f"Run {run_id} has no artifact named {name!r}.",
                 field="name",
-                recovery="Use one of: " + ", ".join([MANIFEST_NAME, *listed]) + ".",
+                recovery=recovery,
             )
         directory = self.root / run_id
         path = directory / name
-        if path.parent != directory or not path.is_file():
+        present = path.is_dir() if name in DIRECTORY_ARTIFACTS else path.is_file()
+        if path.parent != directory or not present:
             raise BiaError(ErrorCode.INTERNAL, f"Artifact {name!r} of run {run_id} is missing from the store.")
         return path
 

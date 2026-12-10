@@ -1,13 +1,14 @@
 /**
  * S2 header: image title and reference, chips (format, organism, licence,
- * pixel size), "Open in napari" (planned) and the "Export ▾" menu with the
+ * pixel size), "Open in napari" (control C11) and the "Export ▾" menu with the
  * current run's artifacts (control C12).
  */
 
 import { ChevronDown, Download, Dna, FileImage, Ruler, Scale, ScanSearch } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { urls } from '../api/client';
-import { downloadManifest, exportRows } from '../lib/artifacts';
+import { toErrorPayload, urls } from '../api/client';
+import { useOpenInNapari, useStatus } from '../api/queries';
+import { REASON_KEY, downloadManifest, exportRows } from '../lib/artifacts';
 import { formatBytes, shortRunId } from '../lib/format';
 import { useWorkspace } from '../state/workspace';
 import { Menu, MenuItem } from './Menu';
@@ -64,7 +65,7 @@ function ExportMenu() {
     >
       {(close) =>
         rows.map((row) => {
-          const reason = row.available ? null : row.reason === 'failedRun' ? t('artifacts.failedRun') : t('artifacts.missing');
+          const reason = row.available || !row.reason ? null : t(REASON_KEY[row.reason]);
           const detail = `${row.format}${row.bytes != null ? ` · ${formatBytes(row.bytes, i18n.language)}` : ''}`;
           if (row.available && row.source === 'manifest-api') {
             return (
@@ -80,7 +81,7 @@ function ExportMenu() {
               icon={<Download size={14} />}
               detail={detail}
               href={row.available ? urls.artifact(run.run_id, row.name) : undefined}
-              download={row.available ? `${run.run_id}_${row.name}` : undefined}
+              download={row.available ? `${run.run_id}_${row.name}${row.kind === 'omeZarr' ? '.zip' : ''}` : undefined}
               disabledReason={reason}
             >
               <ArtifactLabel kind={row.kind} name={row.name} />
@@ -89,6 +90,51 @@ function ExportMenu() {
         })
       }
     </Menu>
+  );
+}
+
+/**
+ * Control C11: launches napari on the server machine with the current run's image, labels and
+ * centroids layers. Enabled only when the server reports napari as available (installed, a
+ * desktop display and a loopback bind) and a succeeded run is open; the reason is the tooltip otherwise.
+ */
+export function OpenInNapariButton() {
+  const { t, i18n } = useTranslation();
+  const { run } = useWorkspace();
+  const status = useStatus();
+  const launch = useOpenInNapari();
+  const napari = status.data?.napari;
+  let reason: string | null = null;
+  if (!status.data) reason = t('header.napariChecking');
+  else if (!napari?.available) reason = t('header.napariUnavailable', { reason: napari?.reason ?? '' });
+  else if (!run || run.status !== 'succeeded') reason = t('header.napariNoRun');
+  else if (launch.isPending) reason = t('header.napariOpening');
+  const px = run?.input.pixel_size?.x;
+  const scale = px
+    ? t('header.napariScaleUm', { value: new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 4 }).format(px) })
+    : t('header.napariScalePx');
+  const result =
+    launch.data && run && launch.data.run_id === run.run_id
+      ? t('header.napariOpened', { run: shortRunId(launch.data.run_id), pid: launch.data.pid })
+      : launch.error
+        ? t('header.napariFailed', { message: toErrorPayload(launch.error).message })
+        : null;
+  return (
+    <>
+      <Button
+        icon={<ScanSearch size={14} aria-hidden="true" />}
+        disabledReason={reason}
+        tooltip={run ? t('header.napariTooltip', { run: shortRunId(run.run_id), scale }) : undefined}
+        onClick={() => {
+          if (run) launch.mutate(run.run_id);
+        }}
+      >
+        {t('header.openInNapari')}
+      </Button>
+      <span className={`header-note${launch.error ? ' header-note-error' : ''}`} role="status" aria-live="polite">
+        {result}
+      </span>
+    </>
   );
 }
 
@@ -141,9 +187,7 @@ export function ImageHeader() {
         </ul>
       ) : null}
       <div className="header-actions">
-        <Button icon={<ScanSearch size={14} aria-hidden="true" />} disabledReason={t('common.planned', { task: 'task_0006' })}>
-          {t('header.openInNapari')}
-        </Button>
+        <OpenInNapariButton />
         <ExportMenu />
       </div>
     </div>

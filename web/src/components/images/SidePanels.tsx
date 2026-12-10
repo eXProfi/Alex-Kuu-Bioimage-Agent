@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { urls } from '../../api/client';
 import { useMcpCalls, useMcpClients, useStatus } from '../../api/queries';
 import type { McpCallRecord, RunManifest } from '../../api/types';
-import { downloadManifest, exportRows } from '../../lib/artifacts';
+import { REASON_KEY, downloadManifest, exportRows } from '../../lib/artifacts';
 import { formatBytes, formatTimeUtc, shortRunId } from '../../lib/format';
 import { claudeMcpAddCommand } from '../../lib/mcpCommand';
 import { useNavigation } from '../../state/actions';
@@ -125,7 +125,7 @@ export function ExportsPanel({ run }: { run: RunManifest | null }) {
           <tbody>
             {rows.map((row) => {
               const label = <ArtifactLabel kind={row.kind} name={row.name} />;
-              const reason = row.reason === 'failedRun' ? t('artifacts.failedRun') : t('artifacts.missing');
+              const reason = t(REASON_KEY[row.reason ?? 'missing']);
               return (
                 <tr key={row.name} className={row.available ? '' : 'unavailable'}>
                   <td>

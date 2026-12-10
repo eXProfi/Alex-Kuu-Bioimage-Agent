@@ -254,6 +254,11 @@ export function useReproduce() {
   });
 }
 
+/** Control C11: launches napari for a run on the server machine (loopback-bound servers only). */
+export function useOpenInNapari() {
+  return useMutation({ mutationFn: (runId: string) => api.openInNapari(runId) });
+}
+
 export function useGroundTruth() {
   return useQuery({ queryKey: qk.groundTruth, queryFn: ({ signal }) => api.groundTruth(signal) });
 }

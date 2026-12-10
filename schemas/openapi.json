@@ -643,10 +643,12 @@
             "title": "Model Sha256"
           },
           "name": {
+            "description": "Engine that produced the labels; 'manual-edit' for imported labels",
             "enum": [
               "cellpose",
               "bioimageio",
-              "baseline"
+              "baseline",
+              "manual-edit"
             ],
             "title": "Name",
             "type": "string"
@@ -1934,6 +1936,116 @@
         "title": "LabelAt",
         "type": "object"
       },
+      "LabelEdit": {
+        "additionalProperties": false,
+        "description": "Imported label file of a ``manual-edit`` child run and what it changed against the parent's labels.\n\nLabels are compared by value: ``added`` labels exist only in the import, ``removed`` only in the\nparent, ``changed`` in both with a different pixel set. Label lists are capped at\n:data:`EDIT_LIST_MAX` entries each; the counts are exact.",
+        "properties": {
+          "added": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "title": "Added",
+            "type": "array"
+          },
+          "added_count": {
+            "minimum": 0.0,
+            "title": "Added Count",
+            "type": "integer"
+          },
+          "changed": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "title": "Changed",
+            "type": "array"
+          },
+          "changed_count": {
+            "minimum": 0.0,
+            "title": "Changed Count",
+            "type": "integer"
+          },
+          "changed_pixels": {
+            "description": "Pixels whose label value differs from the parent",
+            "minimum": 0.0,
+            "title": "Changed Pixels",
+            "type": "integer"
+          },
+          "file_bytes": {
+            "minimum": 0.0,
+            "title": "File Bytes",
+            "type": "integer"
+          },
+          "file_format": {
+            "enum": [
+              "ome-tiff",
+              "tiff",
+              "png",
+              "npy"
+            ],
+            "title": "File Format",
+            "type": "string"
+          },
+          "file_name": {
+            "description": "Base name of the imported file",
+            "maxLength": 255,
+            "title": "File Name",
+            "type": "string"
+          },
+          "file_sha256": {
+            "description": "SHA-256 of the imported file bytes",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "labels_sha256": {
+            "description": "Label content hash of this run",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Labels Sha256",
+            "type": "string"
+          },
+          "parent_labels_sha256": {
+            "description": "Label content hash of the parent",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Parent Labels Sha256",
+            "type": "string"
+          },
+          "removed": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "title": "Removed",
+            "type": "array"
+          },
+          "removed_count": {
+            "minimum": 0.0,
+            "title": "Removed Count",
+            "type": "integer"
+          },
+          "unchanged_count": {
+            "minimum": 0.0,
+            "title": "Unchanged Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_name",
+          "file_format",
+          "file_bytes",
+          "file_sha256",
+          "parent_labels_sha256",
+          "labels_sha256",
+          "added_count",
+          "removed_count",
+          "changed_count",
+          "unchanged_count",
+          "changed_pixels"
+        ],
+        "title": "LabelEdit",
+        "type": "object"
+      },
       "LevelInfo": {
         "additionalProperties": false,
         "properties": {
@@ -2455,6 +2567,74 @@
         "title": "ModelIdentity",
         "type": "object"
       },
+      "NapariLaunch": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Command",
+            "type": "array"
+          },
+          "pid": {
+            "description": "Process ID of the napari viewer started on the server machine",
+            "minimum": 1.0,
+            "title": "Pid",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "pid",
+          "command"
+        ],
+        "title": "NapariLaunch",
+        "type": "object"
+      },
+      "NapariStatus": {
+        "additionalProperties": false,
+        "description": "Whether \"Open in napari\" can launch a viewer on the server's desktop.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the launcher is unavailable",
+            "title": "Reason"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Installed napari version",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "NapariStatus",
+        "type": "object"
+      },
       "ObjectDetail": {
         "additionalProperties": false,
         "properties": {
@@ -2880,7 +3060,8 @@
             "enum": [
               "cellpose",
               "bioimageio",
-              "baseline"
+              "baseline",
+              "manual-edit"
             ],
             "title": "Engine",
             "type": "string"
@@ -3000,6 +3181,17 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "edit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabelEdit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Imported labels of a manual-edit run"
           },
           "edit_source": {
             "anyOf": [
@@ -3190,7 +3382,8 @@
             "enum": [
               "cellpose",
               "bioimageio",
-              "baseline"
+              "baseline",
+              "manual-edit"
             ],
             "title": "Engine",
             "type": "string"
@@ -3521,6 +3714,10 @@
             },
             "title": "Mcp Stdio Command",
             "type": "array"
+          },
+          "napari": {
+            "$ref": "#/components/schemas/NapariStatus",
+            "description": "napari launcher availability on the server machine"
           },
           "offline": {
             "description": "True when remote sources are disabled",
@@ -4963,6 +5160,7 @@
     },
     "/api/runs/{run_id}/artifacts/{name}": {
       "get": {
+        "description": "A run artifact; the directory artifact ``labels.ome.zarr`` arrives as ``labels.ome.zarr.zip``.",
         "operationId": "artifact_api_runs__run_id__artifacts__name__get",
         "parameters": [
           {
@@ -5003,6 +5201,92 @@
           }
         },
         "summary": "Artifact",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/import-labels": {
+      "post": {
+        "description": "Store edited labels of ``run_id`` as a re-measured ``manual-edit`` child run (controls C9 and J6).",
+        "operationId": "import_labels_api_runs__run_id__import_labels_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "File name; its suffix sets the format",
+            "in": "query",
+            "name": "filename",
+            "required": true,
+            "schema": {
+              "description": "File name; its suffix sets the format",
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Filename",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "Edited label file bytes (OME-TIFF, TIFF, 16-bit PNG or .npy), at most BIA_MAX_LABELS_UPLOAD_BYTES (default 160 MiB)",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunManifest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Import Labels",
         "tags": [
           "runs"
         ]
@@ -5398,6 +5682,49 @@
           }
         },
         "summary": "Object Detail",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/open-in-napari": {
+      "post": {
+        "description": "Launch napari on the server machine with the run's layers (control C11; loopback-bound servers only).",
+        "operationId": "open_in_napari_api_runs__run_id__open_in_napari_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NapariLaunch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Open In Napari",
         "tags": [
           "runs"
         ]

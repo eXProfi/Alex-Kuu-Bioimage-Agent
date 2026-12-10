@@ -6,8 +6,14 @@ function artifact(name: string, bytes: number, mediaType = 'application/octet-st
   return { name, media_type: mediaType, bytes, sha256: '0'.repeat(64) };
 }
 
-function run(status: RunManifest['status'], artifacts: ArtifactInfo[]): RunManifest {
-  return { schema: 'bia.run/1', run_id: 'run_20261215T101501Z_3fa2c19b', status, artifacts } as unknown as RunManifest;
+const LOCAL_ZARR = { ref: 'file:demo/f2_local.ome.zarr', format: 'ome-zarr' };
+
+function run(
+  status: RunManifest['status'],
+  artifacts: ArtifactInfo[],
+  input: { ref: string; format: string } = LOCAL_ZARR,
+): RunManifest {
+  return { schema: 'bia.run/1', run_id: 'run_20261215T101501Z_3fa2c19b', status, artifacts, input } as unknown as RunManifest;
 }
 
 describe('exportRows', () => {
@@ -44,7 +50,23 @@ describe('exportRows', () => {
     const rows = exportRows(run('failed', [artifact('run.log.jsonl', 900)]));
     expect(rows.find((r) => r.kind === 'labels')).toMatchObject({ available: false, reason: 'failedRun' });
     expect(rows.find((r) => r.kind === 'log')).toMatchObject({ available: true });
-    expect(rows.find((r) => r.kind === 'omeZarr')).toMatchObject({ reason: 'missing' });
+    expect(rows.find((r) => r.kind === 'omeZarr')).toMatchObject({ available: false, reason: 'failedRun' });
+  });
+
+  it('says OME-Zarr labels exist only for runs of a local OME-Zarr image', () => {
+    const inputs = [
+      { ref: 'zarr:https://allencell.s3.amazonaws.com/aics/raw.ome.zarr', format: 'ome-zarr' },
+      { ref: 'idr:9836842', format: 'ome-zarr' },
+      { ref: 'file:demo/nuclei.ome.tif', format: 'ome-tiff' },
+    ];
+    for (const input of inputs) {
+      const rows = exportRows(run('succeeded', [artifact('labels.ome.tif', 10)], input));
+      expect(rows.find((r) => r.kind === 'omeZarr')).toMatchObject({ available: false, reason: 'localZarrOnly' });
+      expect(rows.find((r) => r.kind === 'csv')).toMatchObject({ reason: 'missing' });
+    }
+    const failedRemote = exportRows(run('failed', [], inputs[0]));
+    expect(failedRemote.find((r) => r.kind === 'omeZarr')?.reason).toBe('localZarrOnly');
+    expect(failedRemote.find((r) => r.kind === 'labels')?.reason).toBe('failedRun');
   });
 
   it('appends other artifacts with a format from the extension', () => {

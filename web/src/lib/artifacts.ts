@@ -2,7 +2,8 @@
  * Export rows for a run (control C12, surface S8): the known artifact kinds in
  * a fixed order, each available when listed in the run manifest, plus any
  * other listed artifact. A kind the run did not produce stays visible but
- * unavailable with its reason.
+ * unavailable with its reason. OME-Zarr labels exist only for runs of a local
+ * OME-Zarr image (`file:` reference); other runs say so instead of "missing".
  */
 
 import type { RunManifest } from '../api/types';
@@ -10,6 +11,15 @@ import type { RunManifest } from '../api/types';
 export type ArtifactKind = 'labels' | 'csv' | 'overlay' | 'manifest' | 'log' | 'omeZarr' | 'other';
 
 export type ArtifactSource = 'file' | 'manifest-api';
+
+export type UnavailableReason = 'missing' | 'failedRun' | 'localZarrOnly';
+
+/** Catalog key of the text that explains an unavailable row. */
+export const REASON_KEY = {
+  missing: 'artifacts.missing',
+  failedRun: 'artifacts.failedRun',
+  localZarrOnly: 'artifacts.omeZarrLocalOnly',
+} as const satisfies Record<UnavailableReason, string>;
 
 export interface ExportRow {
   kind: ArtifactKind;
@@ -19,7 +29,7 @@ export interface ExportRow {
   bytes: number | null;
   available: boolean;
   /** Why the row is unavailable. */
-  reason: 'missing' | 'failedRun' | null;
+  reason: UnavailableReason | null;
   /** `file`: download from the artifacts endpoint; `manifest-api`: serialise the manifest returned by the API. */
   source: ArtifactSource | null;
 }
@@ -38,8 +48,17 @@ function formatOf(name: string, mediaType: string): string {
   return ext || mediaType;
 }
 
+/** True when the run's input is a local OME-Zarr image, the only input whose runs write `labels.ome.zarr`. */
+function localOmeZarr(run: RunManifest): boolean {
+  return run.input?.format === 'ome-zarr' && run.input.ref.startsWith('file:');
+}
+
+function unavailableReason(run: RunManifest, kind: ArtifactKind): UnavailableReason {
+  if (kind === 'omeZarr' && !localOmeZarr(run)) return 'localZarrOnly';
+  return run.status === 'failed' ? 'failedRun' : 'missing';
+}
+
 export function exportRows(run: RunManifest): ExportRow[] {
-  const failed = run.status === 'failed';
   const rows: ExportRow[] = KNOWN.map((k) => {
     const artifact = run.artifacts.find((a) => a.name === k.name);
     if (artifact) {
@@ -55,7 +74,7 @@ export function exportRows(run: RunManifest): ExportRow[] {
       format: k.format,
       bytes: null,
       available: false,
-      reason: failed && k.kind !== 'omeZarr' ? 'failedRun' : 'missing',
+      reason: unavailableReason(run, k.kind),
       source: null,
     };
   });

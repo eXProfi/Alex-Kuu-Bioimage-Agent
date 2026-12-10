@@ -47,6 +47,10 @@ bia = "bioimage_agent.cli:main"
 tracking = [
     "mlflow>=3.18,<4",
 ]
+napari = [
+    "napari-ome-zarr>=0.10,<0.11",
+    "napari[pyqt6]>=0.6,<0.11",
+]
 
 [dependency-groups]
 dev = [

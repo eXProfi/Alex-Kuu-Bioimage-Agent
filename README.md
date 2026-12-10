@@ -57,7 +57,7 @@ run-mcp.bat
 ```
 
 `build.bat` checks the English and Russian UI catalogs, then runs
-[`scripts/build_product.py`](scripts/build_product.py): `uv sync --frozen --extra tracking`,
+[`scripts/build_product.py`](scripts/build_product.py): `uv sync --frozen --extra tracking --extra napari`,
 `pnpm install --frozen-lockfile`, catalog check, `ruff check`, `ruff format
 --check`, ESLint, `pytest`, `vitest` and the web build into `web/dist`; the first failing step stops the build with its
 exit code. `run.bat` starts `bia serve` on `http://127.0.0.1:8765` and opens the
@@ -104,6 +104,24 @@ bia reproduce RUN_ID                                  # exit 0 only when the lab
 bia inspect idr:6001240 --json
 ```
 
+napari is an optional extra (`uv sync --frozen --extra tracking --extra napari`,
+which `build.bat` installs). It opens a run as three named layers at the
+manifest's physical scale (`image` with the run's contrast, `labels`,
+`centroids` carrying the measurement table as point features). Labels edited
+and saved in napari, Fiji or any tool come back as a re-measured child run;
+the original run is never changed:
+
+```sh
+bia view RUN_ID                                       # napari window; --screenshot out.png captures it
+bia import-labels RUN_ID edited_labels.tif           # OME-TIFF, TIFF, PNG or NPY of the same shape
+```
+
+The child run's engine is `manual-edit`; its manifest records the parent run,
+the file name and SHA-256 and the added, removed and changed labels. The
+Studio header's **Open in napari** starts the same viewer on the server
+machine (loopback-bound servers only) and `POST
+/api/runs/RUN_ID/import-labels?filename=NAME` accepts the file over REST.
+
 A remote OME-Zarr image works the same way. The reachable public image used
 for the first-slice proof is recorded in the
 [fixture register](tests/fixtures/README.md) with its licence, levels and
@@ -126,6 +144,7 @@ Each run is a directory `<runs_dir>/<run_id>/`:
 | `overlay.png` | Contours on the percentile-normalised plane, longest side ≤ 1024 px | any image viewer, MCP hosts |
 | `manifest.json` | `bia.run/1` provenance: source, plane, raw-plane SHA-256, parameters, engine and model identity, versions, platform, stage timings, artifact SHA-256 | `bia reproduce`, any JSON tool |
 | `run.log.jsonl` | Structured stage log | any JSON-lines tool |
+| `labels.ome.zarr/` | Runs of a local OME-Zarr image only: NGFF 0.4 image plane with its `labels/segmentation` group (downloaded from the Studio as a ZIP) | napari (`napari-ome-zarr`), `ome-zarr-py`, any NGFF 0.4 reader |
 
 ## Connect an MCP host
 
@@ -282,9 +301,10 @@ All settings are `BIA_*` environment variables (see
 | `BIA_RUNS_DIR`, `BIA_DATA_ROOT`, `BIA_CACHE_DIR` | `<home>/runs`, `<home>/data`, `<home>/cache` | Run store, readable images, remote metadata cache |
 | `BIA_HOST`, `BIA_PORT` | `127.0.0.1`, `8765` | Bind address and port |
 | `BIA_TOKEN` | unset | Bearer token; always enforced when set |
-| `BIA_ALLOWED_HOSTS` | IDR hosts and `allencell.s3.amazonaws.com` | Comma-separated HTTPS hosts for remote images |
+| `BIA_ALLOWED_HOSTS` | IDR hosts and `allencell.s3.amazonaws.com` | HTTPS hosts for remote images, comma-separated or as a JSON list |
 | `BIA_OFFLINE` | `false` | Disable every remote source |
 | `BIA_MAX_PLANE_SIDE`, `BIA_MAX_PLANE_BYTES`, `BIA_MAX_DOWNLOAD_BYTES` | 4096, 64 MiB, 256 MiB | Input limits |
+| `BIA_MAX_LABELS_UPLOAD_BYTES` | 160 MiB | Largest edited label file accepted by `import-labels` |
 | `BIA_QUEUE_CAPACITY` | 8 | Queued jobs besides the running one |
 | `BIA_DEVICE` | `cpu` | `cpu`, `cuda` or `auto`; the device of segmentation requests that name none |
 | `BIA_LOG_LEVEL` | `INFO` | Log level |

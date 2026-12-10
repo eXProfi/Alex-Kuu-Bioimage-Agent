@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from bioimage_agent import __version__
-from bioimage_agent.domain.errors import BiaError, ErrorCode, ErrorPayload
+from bioimage_agent.domain.errors import BiaError, ErrorCode, ErrorPayload, label_file_too_large
 from bioimage_agent.domain.types import (
     ChannelRender,
     CompareReport,
@@ -36,6 +36,7 @@ from bioimage_agent.domain.types import (
     McpCallRecord,
     McpClientInfo,
     MeasurementsPage,
+    NapariLaunch,
     ObjectDetail,
     Overview,
     PlaneSelection,
@@ -384,11 +385,69 @@ def label_tile(
     responses={200: {"content": {"application/octet-stream": {}}, "description": "Artifact file download"}},
     tags=["runs"],
 )
-def artifact(bia: BiaApp, run_id: str, name: str) -> FileResponse:
+def artifact(bia: BiaApp, run_id: str, name: str) -> Response:
+    """A run artifact; the directory artifact ``labels.ome.zarr`` arrives as ``labels.ome.zarr.zip``."""
     path = bia.artifact_path(run_id, name)
+    if path.is_dir():
+        return Response(
+            bia.artifact_archive(run_id, name),
+            media_type="application/zip",
+            headers={
+                "Cache-Control": ARTIFACT_CACHE,
+                "Content-Disposition": f'attachment; filename="{name}.zip"',
+            },
+        )
     info = bia.get_run(run_id).artifact(name)
     media_type = info.media_type if info is not None else "application/octet-stream"
     return FileResponse(path, media_type=media_type, filename=name, headers={"Cache-Control": ARTIFACT_CACHE})
+
+
+_LABEL_FILE_BODY: dict[str, Any] = {
+    "requestBody": {
+        "required": True,
+        "description": "Edited label file bytes (OME-TIFF, TIFF, 16-bit PNG or .npy), at most "
+        "BIA_MAX_LABELS_UPLOAD_BYTES (default 160 MiB)",
+        "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+    }
+}
+
+
+@router.post(
+    "/api/runs/{run_id}/import-labels",
+    status_code=201,
+    response_model=RunManifest,
+    tags=["runs"],
+    openapi_extra=_LABEL_FILE_BODY,
+)
+async def import_labels(
+    request: Request,
+    bia: BiaApp,
+    run_id: str,
+    filename: Annotated[str, Query(min_length=1, max_length=255, description="File name; its suffix sets the format")],
+    x_bia_client: ClientHeader = None,
+) -> RunManifest:
+    """Store edited labels of ``run_id`` as a re-measured ``manual-edit`` child run (controls C9 and J6)."""
+    limit: int = bia.settings.max_labels_upload_bytes
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        raise label_file_too_large(None, limit)
+    chunks: list[bytes] = []
+    received = 0
+    async for chunk in request.stream():
+        received += len(chunk)
+        if received > limit:
+            raise label_file_too_large(None, limit)
+        chunks.append(chunk)
+    data = b"".join(chunks)
+    if not data:
+        raise BiaError(ErrorCode.INVALID_ARGUMENT, "The request body holds no label file.", field="file")
+    return await run_in_threadpool(bia.import_labels, run_id, data, filename, client_label(x_bia_client))
+
+
+@router.post("/api/runs/{run_id}/open-in-napari", status_code=202, response_model=NapariLaunch, tags=["runs"])
+def open_in_napari(bia: BiaApp, run_id: str) -> NapariLaunch:
+    """Launch napari on the server machine with the run's layers (control C11; loopback-bound servers only)."""
+    return bia.open_in_napari(run_id)
 
 
 @router.post("/api/runs/{run_id}/reproduce", status_code=202, response_model=JobInfo, tags=["runs"])

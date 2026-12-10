@@ -49,6 +49,9 @@ export type SourceKind = 'idr' | 'zarr' | 'file';
 export type ImageFormat = 'ome-zarr' | 'ome-tiff' | 'tiff' | 'png';
 export type EngineName = 'cellpose' | 'bioimageio' | 'baseline';
 export const ENGINE_NAMES: readonly EngineName[] = ['cellpose', 'bioimageio', 'baseline'];
+/** Producer of a stored run's labels: a segmentation engine, or imported labels (`manual-edit`). */
+export type RunEngineName = EngineName | 'manual-edit';
+export type LabelFileFormat = 'ome-tiff' | 'tiff' | 'png' | 'npy';
 export type Device = 'cpu' | 'cuda' | 'auto';
 export type JobState = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 export type Stage = 'fetch' | 'normalize' | 'segment' | 'postprocess' | 'measure' | 'write';
@@ -284,7 +287,8 @@ export interface ModelIdentity {
 }
 
 export interface EngineRecord {
-  name: EngineName;
+  /** Engine that produced the labels; `manual-edit` for imported labels. */
+  name: RunEngineName;
   version: string;
   model_id: string;
   model_sha256?: string | null;
@@ -317,6 +321,26 @@ export interface RunManifest {
   object_count?: number | null;
   artifacts: ArtifactInfo[];
   error?: ErrorPayload | null;
+  /** Imported labels of a manual-edit run. */
+  edit?: LabelEdit | null;
+}
+
+/** Imported label file of a `manual-edit` child run and what it changed against the parent (lists capped at 50). */
+export interface LabelEdit {
+  file_name: string;
+  file_format: LabelFileFormat;
+  file_bytes: number;
+  file_sha256: string;
+  parent_labels_sha256: string;
+  labels_sha256: string;
+  added_count: number;
+  removed_count: number;
+  changed_count: number;
+  unchanged_count: number;
+  changed_pixels: number;
+  added: number[];
+  removed: number[];
+  changed: number[];
 }
 
 export interface RunSummary {
@@ -328,7 +352,7 @@ export interface RunSummary {
   image_name: string;
   plane: PlaneSelection;
   z_resolved: number | 'max';
-  engine: EngineName;
+  engine: RunEngineName;
   model_id?: string | null;
   object_count?: number | null;
   parent_run?: string | null;
@@ -456,6 +480,25 @@ export interface StatusInfo {
   offline: boolean;
   /** argv that starts this installation's stdio MCP companion, bridged to this server. */
   mcp_stdio_command: string[];
+  /** napari launcher availability on the server machine. */
+  napari: NapariStatus;
+}
+
+/** Whether "Open in napari" can launch a viewer on the server's desktop. */
+export interface NapariStatus {
+  available: boolean;
+  /** Installed napari version. */
+  version?: string | null;
+  /** Why the launcher is unavailable. */
+  reason?: string | null;
+}
+
+/** Result of `POST /api/runs/{run_id}/open-in-napari`. */
+export interface NapariLaunch {
+  run_id: string;
+  /** Process ID of the napari viewer started on the server machine. */
+  pid: number;
+  command: string[];
 }
 
 export interface Overview {
@@ -515,7 +558,7 @@ export interface RunHistoryItem {
   created_at: string;
   ref: string;
   image_name: string;
-  engine: EngineName;
+  engine: RunEngineName;
   model_id?: string | null;
   /** Absent for cancelled jobs. */
   params?: SegmentationParams | null;

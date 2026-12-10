@@ -77,10 +77,12 @@
           "title": "Model Sha256"
         },
         "name": {
+          "description": "Engine that produced the labels; 'manual-edit' for imported labels",
           "enum": [
             "cellpose",
             "bioimageio",
-            "baseline"
+            "baseline",
+            "manual-edit"
           ],
           "title": "Name",
           "type": "string"
@@ -329,6 +331,116 @@
         "array_sha256"
       ],
       "title": "InputRecord",
+      "type": "object"
+    },
+    "LabelEdit": {
+      "additionalProperties": false,
+      "description": "Imported label file of a ``manual-edit`` child run and what it changed against the parent's labels.\n\nLabels are compared by value: ``added`` labels exist only in the import, ``removed`` only in the\nparent, ``changed`` in both with a different pixel set. Label lists are capped at\n:data:`EDIT_LIST_MAX` entries each; the counts are exact.",
+      "properties": {
+        "added": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 50,
+          "title": "Added",
+          "type": "array"
+        },
+        "added_count": {
+          "minimum": 0,
+          "title": "Added Count",
+          "type": "integer"
+        },
+        "changed": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 50,
+          "title": "Changed",
+          "type": "array"
+        },
+        "changed_count": {
+          "minimum": 0,
+          "title": "Changed Count",
+          "type": "integer"
+        },
+        "changed_pixels": {
+          "description": "Pixels whose label value differs from the parent",
+          "minimum": 0,
+          "title": "Changed Pixels",
+          "type": "integer"
+        },
+        "file_bytes": {
+          "minimum": 0,
+          "title": "File Bytes",
+          "type": "integer"
+        },
+        "file_format": {
+          "enum": [
+            "ome-tiff",
+            "tiff",
+            "png",
+            "npy"
+          ],
+          "title": "File Format",
+          "type": "string"
+        },
+        "file_name": {
+          "description": "Base name of the imported file",
+          "maxLength": 255,
+          "title": "File Name",
+          "type": "string"
+        },
+        "file_sha256": {
+          "description": "SHA-256 of the imported file bytes",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "File Sha256",
+          "type": "string"
+        },
+        "labels_sha256": {
+          "description": "Label content hash of this run",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Labels Sha256",
+          "type": "string"
+        },
+        "parent_labels_sha256": {
+          "description": "Label content hash of the parent",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Parent Labels Sha256",
+          "type": "string"
+        },
+        "removed": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 50,
+          "title": "Removed",
+          "type": "array"
+        },
+        "removed_count": {
+          "minimum": 0,
+          "title": "Removed Count",
+          "type": "integer"
+        },
+        "unchanged_count": {
+          "minimum": 0,
+          "title": "Unchanged Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file_name",
+        "file_format",
+        "file_bytes",
+        "file_sha256",
+        "parent_labels_sha256",
+        "labels_sha256",
+        "added_count",
+        "removed_count",
+        "changed_count",
+        "unchanged_count",
+        "changed_pixels"
+      ],
+      "title": "LabelEdit",
       "type": "object"
     },
     "ModelIdentity": {
@@ -607,6 +719,18 @@
       "format": "date-time",
       "title": "Created At",
       "type": "string"
+    },
+    "edit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LabelEdit"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Imported labels of a manual-edit run"
     },
     "edit_source": {
       "anyOf": [

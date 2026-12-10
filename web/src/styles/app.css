@@ -626,6 +626,26 @@ a {
   margin-left: auto;
 }
 
+/* Result of "Open in napari" (C11): one line, announced politely, hidden while empty. */
+.header-note {
+  align-self: center;
+  order: -1;
+  max-width: 320px;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--fs-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-note:empty {
+  display: none;
+}
+
+.header-note-error {
+  color: var(--amber);
+}
+
 .chip {
   display: inline-flex;
   align-items: center;

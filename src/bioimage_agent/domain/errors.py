@@ -150,3 +150,14 @@ class BiaError(Exception):
 
     def __repr__(self) -> str:
         return f"BiaError({self.code.value}, {self.message!r}, field={self.field!r})"
+
+
+def label_file_too_large(size: int | None, limit: int) -> BiaError:
+    """``INPUT_TOO_LARGE`` (field ``file``) for an edited label file above the upload limit (App, CLI and REST)."""
+    held = f"has {size} bytes" if size is not None else "exceeds the upload limit"
+    return BiaError(
+        ErrorCode.INPUT_TOO_LARGE,
+        f"The label file {held}; the limit is {limit} bytes.",
+        field="file",
+        recovery="Save the labels compressed (OME-TIFF with zlib) or as uint16/uint32.",
+    )

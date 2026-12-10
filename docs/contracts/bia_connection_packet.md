@@ -48,15 +48,17 @@ change there, describe it in your final report.
 | `src/bioimage_agent/mcp_server/**`, `scripts/mcp_smoke.py`, `tests/product/test_mcp.py` | worker **mcp** |
 | `web/**` | worker **web** |
 | `groundtruth/**`, `evaluation.py`, `tracking.py`, `tests/product/test_evaluation.py`, `web/src/components/runs/**`, `web/src/components/evaluation/**`, `web/e2e/provenance.spec.ts` (task_0005) | lead |
+| `edits.py`, `launcher.py`, `napari_viewer.py`, `tests/product/test_manual_edit.py`, `web/e2e/napari.spec.ts` (task_0006) | lead |
 | `docker/**`, `.dockerignore`, `docs/project-entrypoints.json`, `build.bat`, `run.bat`, `run-mcp.bat`, `build.sh`, `run.sh`, `run-mcp.sh`, `scripts/build_product.py`, `scripts/check_architecture.py`, `docs/VERSIONS.md`, `README.md`, `THIRD_PARTY.md`, `tests/fixtures/**` | worker **packaging** |
 
 Inward dependency rule (enforced by `scripts/check_architecture.py`):
 `domain` imports nothing from the package; `sources`, `engines`, `measure`,
 `qc`, `labels_io`, `render`, `fixtures`, `evaluation`, `groundtruth`, `tracking` import only `domain` and `settings`;
-`store`, `jobs`, `events`, `pipeline`, `paging`, `filters`, `environment` import
+`store`, `jobs`, `events`, `pipeline`, `paging`, `filters`, `environment`, `edits`, `launcher` import
 those plus `domain`/`settings`; `app` composes everything below it; `api`,
 `mcp_server`, `cli` import only `app`, `domain`, `settings` (and
-`logging_setup`). Interfaces never import `sources`, `engines` or `store`.
+`logging_setup`); `napari_viewer` (interface, imported lazily by `cli view`) imports
+only `app`, `domain` and `napari`. Interfaces never import `sources`, `engines` or `store`.
 
 ## 3. Module APIs (frozen signatures)
 
@@ -179,6 +181,21 @@ def read_labels(path: Path) -> tuple[np.ndarray, PixelSize | None]
 def labels_sha256(labels: np.ndarray) -> str    # hash of C-order little-endian bytes + dtype + shape header
 def storage_dtype(labels: np.ndarray) -> np.dtype          # uint16 when max ≤ 65535 else uint32
 def to_storage_dtype(labels: np.ndarray) -> np.ndarray     # labels cast to storage_dtype
+def label_file_format(file_name: str) -> LabelFileFormat   # by suffix: .ome.tif(f), .tif(f), .png, .npy;
+    # anything else → INVALID_ARGUMENT field file
+def read_label_file(data: bytes, file_name: str,
+                    expected_shape: tuple[int, int] | None = None) -> tuple[np.ndarray, LabelFileFormat]
+    # one 2-D plane (singleton leading axes dropped); integer or bool dtype (bool TIFF, .npy and
+    # 1-bit PNG become uint8), values 0..2**32-1; .npy is read with allow_pickle=False; PNG modes
+    # L, I, I;16, 1. Shape and dtype come from the TIFF series, .npy header or PNG header before
+    # any pixel is decoded: > MAX_LABEL_PIXELS → INPUT_TOO_LARGE, shape ≠ expected_shape →
+    # INVALID_ARGUMENT, other content → SOURCE_INVALID; every error names field file and carries
+    # LABEL_FILE_RECOVERY
+    # (domain.errors.label_file_too_large(size, limit): the INPUT_TOO_LARGE field file error that
+    # App, CLI and REST raise for an upload above max_labels_upload_bytes)
+def write_ome_zarr(path, plane, labels, pixel_size, *, image_name, channel_name, window) -> None
+    # NGFF 0.4, zarr v2 ("/" chunk keys): image array "0" (yx, µm scale when known, omero window =
+    # the run's normalization range) and labels/segmentation (image-label source "../../")
 
 # fixtures.py
 def synthetic_nuclei(seed: int = 7, size: int = 256) -> tuple[np.ndarray, np.ndarray]   # F2: uint16 image, uint16 labels
@@ -289,6 +306,12 @@ class App:
     def get_evaluation(self, eval_id: str) -> EvalReport
     def evaluation_artifact_path(self, eval_id: str, name: str) -> Path
     def tracking_status(self, limit: int = 20) -> TrackingStatus     # limit ≤ 200
+    # napari consumer and manual edits (task_0006)
+    def import_labels(self, run_id: str, data: bytes, file_name: str,
+                      client: str | None = None) -> RunManifest     # child run, engine manual-edit
+    def view_data(self, run_id: str) -> RunView   # plane (or None + reason), writable labels copy, table, contrast
+    def open_in_napari(self, run_id: str) -> NapariLaunch
+    def artifact_archive(self, run_id: str, name: str) -> bytes   # ZIP of a directory artifact
 ```
 
 `client` strings: `studio`, `cli`, `api`, `mcp:<clientInfo.name>`.
@@ -349,6 +372,79 @@ the request and engine, metrics object count and stage timings, artifacts
 evaluated run's MLflow run receives its per-image metrics, the `bia.eval_id` tag
 and its overlay under `evaluation/`.
 
+### napari consumer, manual edits and OME-Zarr labels (task_0006)
+
+napari is an optional extra (`uv sync --extra napari`: `napari[pyqt6]`,
+`napari-ome-zarr`). Nothing in the service layers imports napari; only
+`napari_viewer` does, and only when `bia view` runs. CI does not install it.
+
+Manual edit (`edits.write_manual_edit`, called by `App.import_labels`): the
+parent must be a succeeded run; the file is at most
+`Settings.max_labels_upload_bytes` (`BIA_MAX_LABELS_UPLOAD_BYTES`, default
+160 MiB) → else `INPUT_TOO_LARGE` field `file`; it must hold one plane of the
+parent's analysis shape (`input.shape`, checked from the file header before the
+pixels are decoded, so decoding never allocates more than `input.shape` × 8
+bytes) → else `INVALID_ARGUMENT` field `file`;
+labels identical to the parent's → `INVALID_ARGUMENT` field `file`; more than
+`MAX_OBJECTS` objects → `INPUT_TOO_LARGE`. The analysis plane is re-read and
+its SHA-256 must equal `input.array_sha256` → else `SOURCE_INVALID` field `ref`
+(the CSV would describe another image). Label values are kept (no
+relabelling), so the label IDs a user painted stay the IDs in the CSV. The
+child run copies `input` and `params`, records `parent_run`,
+`edit_source: "manual-edit"`, `engine = {name: "manual-edit", model_id:
+"manual-edit", version: <package>, device: cpu, effective_params:
+{base_engine, base_model_id, normalization}}` (for an edit of an edit,
+`base_engine` and `base_model_id` are carried over from the parent edit, so they
+always name the segmentation engine), stage timings `fetch`,
+`measure`, `write`, and `edit` (`LabelEdit`): `file_name` (base name only),
+`file_format`, `file_bytes`, `file_sha256`, `parent_labels_sha256`,
+`labels_sha256`, `added_count`, `removed_count`, `changed_count`,
+`unchanged_count`, `changed_pixels` and the first 50 IDs of `added`,
+`removed`, `changed` (a label is changed when present in both and any of its
+pixels differ). `edit` requires `edit_source == "manual-edit"` and a
+`parent_run`. Labels, CSV, overlay and QC are recomputed with the same
+functions as a pipeline run; the parent directory is never touched. Import is
+replay-safe: when the parent already has a succeeded `manual-edit` child whose
+`edit.labels_sha256` equals the imported labels (whatever the file container),
+that child is returned and no run is created; imports in one process are
+serialised so a retry racing the first request also gets the first child. The
+lineage edge label is `manual-edit +A −R ~C`. `reproduce` of a manual-edit
+run → `INVALID_ARGUMENT` (reproduce the parent). Engine names in manifests
+and summaries (`RunEngineName`) add `manual-edit`; `EngineName` (selectable
+engines) is unchanged.
+
+OME-Zarr labels export: a succeeded run (pipeline or manual edit) whose input
+is a local OME-Zarr (`input.ref` starts with `file:` and `input.format` is
+`ome-zarr`) also writes the directory artifact `labels.ome.zarr`
+(`application/x-ome-zarr`) inside its own run directory; the source image is
+never written. A directory artifact's `bytes` and `sha256` are over the sorted
+lines `<relpath>\t<size>\t<file sha256>\n` (`store.directory_digest`).
+`GET /api/runs/{run_id}/artifacts/labels.ome.zarr` returns it as
+`application/zip` named `labels.ome.zarr.zip`; for a run without it the
+`INVALID_ARGUMENT` recovery says it is written only for local OME-Zarr inputs,
+and the Studio Export rows show the reason `artifacts.omeZarrLocalOnly` for
+runs of any other input.
+
+napari view (`bia view RUN_ID [--screenshot PATH]`): three layers named
+`image` (the analysis plane, gray, contrast = the run's normalization range,
+metadata channel/ref/plane SHA-256), `labels` (opacity 0.5) and `centroids`
+(points at `centroid_y_px, centroid_x_px`, `features` = the measurement
+table), all with scale = pixel size in µm (else 1 px) and a scale bar. When
+the source plane is unavailable or changed, the image layer is omitted and the
+reason printed. `--screenshot` needs a desktop session (it shows the window
+briefly, captures it and closes).
+
+Open in napari (`launcher.ViewerLauncher`, control C11): `StatusInfo.napari =
+NapariStatus {available, version, reason}`; unavailable when napari or a Qt
+binding is not installed, when the server binds a non-loopback host, or on
+Linux without `DISPLAY`/`WAYLAND_DISPLAY`. `open_in_napari` → non-loopback
+bind `UNAUTHORIZED`; unavailable `INVALID_ARGUMENT` field `napari`; it starts
+`<python> -m bioimage_agent view RUN_ID` detached on the server machine with
+the server's store settings and returns `NapariLaunch {run_id, pid, command}`;
+a viewer that exits within 1.5 s → `INTERNAL` with the command to run by hand.
+No MCP tool is added (the specification's tool table has none; the cold
+catalog budget is unchanged).
+
 ## 4. REST and WebSocket API (worker api-cli)
 
 All JSON bodies use the domain models (`by_alias=True`). Errors: HTTP status
@@ -377,7 +473,9 @@ from `HTTP_STATUS`, body `ErrorPayload`. Request validation failures map to
 | `GET /api/runs/{run_id}/label-at?x=&y=` | `{"label": int}` |
 | `GET /api/runs/{run_id}/qc` | `list[QcFinding]` |
 | `GET /api/runs/{run_id}/label-tile?scale=&x=&y=&mode=&highlight=` | `image/png` |
-| `GET /api/runs/{run_id}/artifacts/{name}` | file download with `Content-Disposition` |
+| `GET /api/runs/{run_id}/artifacts/{name}` | file download with `Content-Disposition`; directory artifacts (`labels.ome.zarr`) as `application/zip` `<name>.zip` |
+| `POST /api/runs/{run_id}/import-labels?filename=` (raw body, `application/octet-stream`) | `201 RunManifest` (manual-edit child; a replay of the same label content returns the existing child with the same `201` response, like `/api/segment` with an `idempotency_key`); body over `max_labels_upload_bytes` → `413 INPUT_TOO_LARGE` (checked from `Content-Length` and while streaming); empty body → `INVALID_ARGUMENT` |
+| `POST /api/runs/{run_id}/open-in-napari` | `202 NapariLaunch`; loopback-bound servers only |
 | `POST /api/runs/{run_id}/reproduce` | `202 JobInfo` |
 | `GET /api/runs/{run_id}/reproduce-report?new_run=` | `ReproduceReport` |
 | `GET /api/runs/history?limit=` | `list[RunHistoryItem]` (`limit` ≤ 500) |
@@ -447,6 +545,8 @@ latency; sessions through `mcp_client_seen`/`mcp_client_gone`. Byte budgets:
 `bia fixtures list` · `bia fixtures fetch SET_ID` (downloads and verifies a ground-truth set, e.g. `f3`) ·
 `bia eval [RUN_ID ...] [--gt f3] [--engine E ...] [--segment-missing] [--list]` (prints the metrics table and gate;
 `--segment-missing` first segments set images without a run and exits with the job's code if one fails) · `bia compare RUN_A RUN_B` (prints `CompareReport`) ·
+`bia import-labels RUN_ID FILE` (OME-TIFF/TIFF/PNG/NPY; prints the child run and edit summary) ·
+`bia view RUN_ID [--screenshot PATH]` (napari extra; opens or captures the three layers) ·
 `bia models list` (pinned models, file pins, cache state) ·
 `bia models pull [RDF_ID]` (default every pinned model: download missing files,
 verify every SHA-256, run the self-test; `MODEL_INVALID`/`MODEL_UNAVAILABLE`

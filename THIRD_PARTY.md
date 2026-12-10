@@ -45,6 +45,21 @@ and not in the container):
 |---|---|---|---|
 | MLflow (with mlflow-skinny, mlflow-tracing) | 3.18.1 | Apache-2.0 | Run and evaluation tracking, experiment `bioimage-agent` |
 
+Optional extra `napari` (`uv sync --extra napari`, task_0006; installed by the
+local `build.bat`/`build.sh` gate, not by default, not in CI and not in the container):
+
+| Package | Version | Licence | Role |
+|---|---|---|---|
+| napari (with vispy, superqt, app-model, magicgui, napari-console, napari-svg) | 0.10.0 | BSD-3-Clause (magicgui, qtpy MIT) | Desktop viewer of `bia view` and Open in napari |
+| napari-ome-zarr | 0.10.0 | BSD-3-Clause | Reads the `labels.ome.zarr` export |
+| PyQt6, PyQt6-Qt6 | 6.12.1 | GPL-3.0-only (PyQt6), LGPL-3.0 (Qt 6) | Qt binding of napari |
+
+PyQt6 is GPL-3.0. Only the user's own environment installs it, on request;
+the project imports `napari`, never PyQt6, and distributes neither (no wheel,
+image or bundle contains them). A redistributed build that bundles the
+`napari` extra must either comply with GPL-3.0 or replace PyQt6 by PySide6
+(LGPL-3.0, `napari[pyside6]`), which napari also supports.
+
 The LGPL-3.0 packages (`fastremap`, `fill-voids`) and the MPL-2.0 packages
 (`tqdm`, `certifi`) are used unmodified as separately installed Python
 packages that can be replaced in the environment; their source code is

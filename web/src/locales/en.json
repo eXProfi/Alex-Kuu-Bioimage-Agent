@@ -52,7 +52,8 @@
   "engines": {
     "cellpose": "Cellpose",
     "bioimageio": "bioimage.io",
-    "baseline": "Baseline"
+    "baseline": "Baseline",
+    "manual-edit": "Manual edit"
   },
   "languages": {
     "en": "English",
@@ -93,6 +94,15 @@
     "organism": "Organism: {{value}}",
     "format": "Format: {{value}}",
     "openInNapari": "Open in napari",
+    "napariTooltip": "Open run {{run}} in napari on this computer: image, labels and centroids at {{scale}}",
+    "napariNoRun": "Open a succeeded run to view it in napari",
+    "napariChecking": "Checking whether napari is installed on the server…",
+    "napariUnavailable": "napari cannot be opened from here: {{reason}}",
+    "napariOpening": "Opening napari…",
+    "napariOpened": "napari opened run {{run}} (process {{pid}})",
+    "napariFailed": "napari did not open: {{message}}",
+    "napariScalePx": "pixel scale",
+    "napariScaleUm": "{{value}} µm/px",
     "export": "Export",
     "exportNoRun": "Run a segmentation to export results",
     "exportMenu": "Export results of run {{run}}"
@@ -113,6 +123,7 @@
     "other": "{{name}}",
     "missing": "Not produced by this run",
     "failedRun": "The run failed; it has no result files",
+    "omeZarrLocalOnly": "Written only for runs of a local OME-Zarr image; remote sources are never written",
     "ready": "Ready",
     "unavailable": "Missing"
   },

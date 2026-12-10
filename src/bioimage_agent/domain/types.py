@@ -38,6 +38,9 @@ MLFLOW_EXPERIMENT = "bioimage-agent"
 SourceKind = Literal["idr", "zarr", "file"]
 ImageFormat = Literal["ome-zarr", "ome-tiff", "tiff", "png"]
 EngineName = Literal["cellpose", "bioimageio", "baseline"]
+# Producer of a stored run's labels: a segmentation engine, or labels imported as a manual edit.
+RunEngineName = Literal["cellpose", "bioimageio", "baseline", "manual-edit"]
+LabelFileFormat = Literal["ome-tiff", "tiff", "png", "npy"]
 Device = Literal["cpu", "cuda", "auto"]
 JobState = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 Stage = Literal["fetch", "normalize", "segment", "postprocess", "measure", "write"]
@@ -373,13 +376,40 @@ class InputRecord(_Model):
 
 
 class EngineRecord(_Model):
-    name: EngineName
+    name: RunEngineName = Field(description="Engine that produced the labels; 'manual-edit' for imported labels")
     version: str
     model_id: str
     model_sha256: str | None = None
     model: ModelIdentity | None = Field(default=None, description="Pinned published model (bioimageio engine)")
     device: Literal["cpu", "cuda"]
     effective_params: dict[str, Any] = Field(default_factory=dict)
+
+
+class LabelEdit(_Model):
+    """Imported label file of a ``manual-edit`` child run and what it changed against the parent's labels.
+
+    Labels are compared by value: ``added`` labels exist only in the import, ``removed`` only in the
+    parent, ``changed`` in both with a different pixel set. Label lists are capped at
+    :data:`EDIT_LIST_MAX` entries each; the counts are exact.
+    """
+
+    file_name: str = Field(max_length=255, description="Base name of the imported file")
+    file_format: LabelFileFormat
+    file_bytes: int = Field(ge=0)
+    file_sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="SHA-256 of the imported file bytes")
+    parent_labels_sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="Label content hash of the parent")
+    labels_sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="Label content hash of this run")
+    added_count: int = Field(ge=0)
+    removed_count: int = Field(ge=0)
+    changed_count: int = Field(ge=0)
+    unchanged_count: int = Field(ge=0)
+    changed_pixels: int = Field(ge=0, description="Pixels whose label value differs from the parent")
+    added: list[int] = Field(default_factory=list, max_length=50)
+    removed: list[int] = Field(default_factory=list, max_length=50)
+    changed: list[int] = Field(default_factory=list, max_length=50)
+
+
+EDIT_LIST_MAX = 50
 
 
 class EnvironmentRecord(_Model):
@@ -407,6 +437,13 @@ class RunManifest(_Model):
     object_count: int | None = Field(default=None, ge=0)
     artifacts: list[ArtifactInfo] = Field(default_factory=list)
     error: ErrorPayload | None = None
+    edit: LabelEdit | None = Field(default=None, description="Imported labels of a manual-edit run")
+
+    @model_validator(mode="after")
+    def _edit_lineage(self) -> RunManifest:
+        if self.edit is not None and (self.edit_source != "manual-edit" or self.parent_run is None):
+            raise ValueError("edit requires edit_source 'manual-edit' and parent_run")
+        return self
 
     def artifact(self, name: str) -> ArtifactInfo | None:
         return next((a for a in self.artifacts if a.name == name), None)
@@ -421,7 +458,7 @@ class RunSummary(_Model):
     image_name: str
     plane: PlaneSelection
     z_resolved: int | Literal["max"]
-    engine: EngineName
+    engine: RunEngineName
     model_id: str | None = None
     object_count: int | None = None
     parent_run: str | None = None
@@ -441,7 +478,7 @@ class RunSummary(_Model):
             image_name=m.input.name,
             plane=m.input.plane,
             z_resolved=m.input.z_resolved,
-            engine=m.params.engine,
+            engine=m.engine.name if m.engine else m.params.engine,
             model_id=m.engine.model_id if m.engine else None,
             object_count=m.object_count,
             parent_run=m.parent_run,
@@ -466,7 +503,7 @@ class RunHistoryItem(_Model):
     created_at: datetime
     ref: str
     image_name: str
-    engine: EngineName
+    engine: RunEngineName
     model_id: str | None = None
     params: SegmentationParams | None = Field(default=None, description="Absent for cancelled jobs")
     device: Literal["cpu", "cuda"] | None = None
@@ -800,6 +837,20 @@ class QueueStatus(_Model):
     capacity: int = Field(ge=1, description="Maximum queued jobs")
 
 
+class NapariStatus(_Model):
+    """Whether "Open in napari" can launch a viewer on the server's desktop."""
+
+    available: bool
+    version: str | None = Field(default=None, description="Installed napari version")
+    reason: str | None = Field(default=None, description="Why the launcher is unavailable")
+
+
+class NapariLaunch(_Model):
+    run_id: str
+    pid: int = Field(ge=1, description="Process ID of the napari viewer started on the server machine")
+    command: list[str]
+
+
 class StatusInfo(_Model):
     version: str
     ready: bool
@@ -815,6 +866,10 @@ class StatusInfo(_Model):
     offline: bool = Field(description="True when remote sources are disabled")
     mcp_stdio_command: list[str] = Field(
         description="argv that starts this installation's stdio MCP companion, bridged to this server"
+    )
+    napari: NapariStatus = Field(
+        default_factory=lambda: NapariStatus(available=False, reason="Not reported"),
+        description="napari launcher availability on the server machine",
     )
 
 

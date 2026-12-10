@@ -52,7 +52,8 @@
   "engines": {
     "cellpose": "Cellpose",
     "bioimageio": "bioimage.io",
-    "baseline": "Базовый метод"
+    "baseline": "Базовый метод",
+    "manual-edit": "Ручная правка"
   },
   "languages": {
     "en": "English",
@@ -93,6 +94,15 @@
     "organism": "Организм: {{value}}",
     "format": "Формат: {{value}}",
     "openInNapari": "Открыть в napari",
+    "napariTooltip": "Открыть запуск {{run}} в napari на этом компьютере: изображение, маски и центроиды в масштабе {{scale}}",
+    "napariNoRun": "Откройте успешный запуск, чтобы посмотреть его в napari",
+    "napariChecking": "Проверяем, установлен ли napari на сервере…",
+    "napariUnavailable": "Открыть napari отсюда нельзя: {{reason}}",
+    "napariOpening": "Открываем napari…",
+    "napariOpened": "napari открыл запуск {{run}} (процесс {{pid}})",
+    "napariFailed": "napari не открылся: {{message}}",
+    "napariScalePx": "пикселей",
+    "napariScaleUm": "{{value}} мкм/пикс.",
     "export": "Экспорт",
     "exportNoRun": "Запустите сегментацию, чтобы экспортировать результаты",
     "exportMenu": "Экспорт результатов запуска {{run}}"
@@ -113,6 +123,7 @@
     "other": "{{name}}",
     "missing": "Этот запуск не создал такой файл",
     "failedRun": "Запуск завершился ошибкой; файлов результата нет",
+    "omeZarrLocalOnly": "Создаётся только для запусков на локальном изображении OME-Zarr; удалённые источники не изменяются",
     "ready": "Готово",
     "unavailable": "Нет"
   },
