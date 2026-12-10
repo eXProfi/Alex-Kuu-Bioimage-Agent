@@ -80,6 +80,12 @@ def resolve_idr(ref: ParsedRef, settings: Settings) -> tuple[str, dict[str, str]
             raise BiaError(ErrorCode.SOURCE_INVALID, "Invalid IDR image metadata.", field="ref")
         study = derive_study_key(payload)
         if study is None:
+            # The JSON API omits container names; the webclient image record carries
+            # them ("projectName": "idr0062-blin-nuclearsegmentation/experimentA").
+            image_data = get_json(f"{_API}/webclient/imgData/{ref.value}/", missing_ok=True)
+            if isinstance(image_data, dict):
+                study = derive_study_key(image_data.get("meta"))
+        if study is None:
             paths = get_json(f"{_API}/webclient/api/paths_to_object/?type=image&id={ref.value}")
             study = derive_study_key(paths)
         if study is None:

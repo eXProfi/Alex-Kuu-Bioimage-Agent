@@ -277,3 +277,26 @@ def test_cached_idr_mapping(settings: Settings) -> None:
     url, details = resolve_idr(parse_ref("idr:55"), settings)
     assert url.endswith("/idr0062A/55.zarr")
     assert details == {"study": "idr0062A", "name": "An image", "licence": "CC0"}
+
+
+def test_idr_study_from_the_webclient_image_record(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The live JSON API record of 6001240 names no container; imgData does (2026-12-10).
+    import bioimage_agent.sources.idr as idr
+
+    responses = {
+        "https://idr.openmicroscopy.org/api/v0/m/images/6001240/": {"data": {"Name": "B1_C1.tif"}},
+        "https://idr.openmicroscopy.org/webclient/imgData/6001240/": {
+            "meta": {"imageName": "B1_C1.tif", "projectName": "idr0062-blin-nuclearsegmentation/experimentA"}
+        },
+    }
+    requested: list[str] = []
+
+    def fake_get_json(url: str, *, missing_ok: bool = False) -> object:
+        requested.append(url)
+        return responses[url]
+
+    monkeypatch.setattr(idr, "get_json", fake_get_json)
+    url, details = resolve_idr(parse_ref("idr:6001240"), settings.model_copy(update={"offline": False}))
+    assert url == "https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr"
+    assert details["study"] == "idr0062A" and details["name"] == "B1_C1.tif"
+    assert requested == list(responses)

@@ -147,6 +147,17 @@ and `bia segment idr:6001240 --channel 0 --engine cellpose --json`, record the
 URL, level, plane SHA-256 and licence in `tests/fixtures/README.md` and move
 this card to `done/`.
 
+
+Re-probed 2026-12-10 00:40 UTC: `idr.openmicroscopy.org` now verifies through
+the operating-system trust store. Two product defects found on the live API
+were fixed: the shared aiohttp session verified with OpenSSL path building over
+the Windows store, which chose an expired cross-signed root, and now uses
+`truststore` like httpx2; the `api/v0` image record names no container, so the
+study key now falls back to `webclient/imgData` (`idr0062A` for 6001240, test
+in `tests/product/test_sources.py`). `bia inspect idr:6001240` now reaches the
+OME-Zarr URL and stops only at `uk1s3.embassy.ebi.ac.uk:443` (TCP refused).
+Remaining owner: EMBL-EBI. Retry signal: TCP 443 to `uk1s3.embassy.ebi.ac.uk`.
+
 Evidence (2026-12-09, Windows 10, 8 torch threads, CPU only):
 
 | Item | Result |

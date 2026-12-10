@@ -5,6 +5,7 @@ from __future__ import annotations
 import atexit
 import json
 import logging
+import ssl
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -12,6 +13,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 import aiohttp
+import truststore
 from fsspec.implementations.http import HTTPFileSystem
 from zarr.core.sync import sync
 
@@ -69,7 +71,20 @@ class _HTTPFileSystem(HTTPFileSystem):
             return bytes(data)
 
 
+# Certificates are verified by the operating system's trust store (truststore), the
+# same policy httpx2 uses for the MCP bridge and the probes. OpenSSL's own path
+# building over the Windows store can pick an expired cross-signed root that the OS
+# verifier skips, which made valid servers (idr.openmicroscopy.org) fail verification.
+TLS_CONTEXT = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+
+
+async def _client(**kwargs: object) -> aiohttp.ClientSession:
+    """aiohttp session factory for fsspec; the connector carries :data:`TLS_CONTEXT`."""
+    return aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=TLS_CONTEXT), **kwargs)  # type: ignore[arg-type]
+
+
 HTTP = _HTTPFileSystem(
+    get_client=_client,
     asynchronous=True,
     skip_instance_cache=True,
     allow_redirects=False,
