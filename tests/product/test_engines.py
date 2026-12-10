@@ -176,6 +176,22 @@ def test_cellpose_offline_without_weights_is_unavailable(tmp_path, f2):
     assert err.value.code is ErrorCode.MODEL_UNAVAILABLE
 
 
+def test_cellpose_describe_ignores_a_torch_module_still_being_imported(tmp_path, monkeypatch):
+    import importlib.util
+    import types
+
+    import bioimage_agent.engines.cellpose as cellpose_engine
+
+    # What sys.modules holds while another thread is still executing torch/__init__.py:
+    # a module with its spec set but without its attributes (no `cuda` yet).
+    partial = types.ModuleType("torch")
+    partial.__spec__ = importlib.util.find_spec("torch")
+    monkeypatch.setattr(cellpose_engine, "_TORCH", None)
+    monkeypatch.setitem(sys.modules, "torch", partial)
+    descriptor = CellposeEngine(Settings(home=tmp_path), model_dir=tmp_path / "models").describe()
+    assert descriptor.devices == ["cpu"]
+
+
 def test_cellpose_failed_download_is_unavailable_and_leaves_no_partial_file(tmp_path, f2):
     models = tmp_path / "models"
     engine = CellposeEngine(Settings(home=tmp_path), model_dir=models, weights_url="https://127.0.0.1:9/models")

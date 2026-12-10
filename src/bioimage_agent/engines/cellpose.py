@@ -175,7 +175,10 @@ class CellposeEngine:
                 weights_cached=False,
                 devices=devices,
             )
-        torch = sys.modules.get("torch")  # report CUDA only once PyTorch is loaded; never import it here
+        # Report CUDA only once _import_torch() has finished; never import PyTorch here.
+        # sys.modules would expose a partially initialised module while a worker thread
+        # is still importing it.
+        torch = _TORCH
         if torch is not None and torch.cuda.is_available():
             devices.append("cuda")
         cached = self.weights_cached()
@@ -454,7 +457,14 @@ class CellposeEngine:
         logger.info("Downloaded Cellpose weights %s (sha256 %s)", weight.name, weight.sha256)
 
 
+_TORCH: Any = None
+"""The fully imported ``torch`` module, published by :func:`_import_torch`; ``None`` before."""
+
+
 def _import_torch() -> Any:
+    global _TORCH
+    if _TORCH is not None:
+        return _TORCH
     try:
         import torch
     except ImportError as exc:
@@ -465,6 +475,7 @@ def _import_torch() -> Any:
     # Cellpose builds sparse COO tensors from valid indices; opting out explicitly keeps the
     # PyTorch default (no invariant checks) and silences the "implicitly disabled" notice.
     torch.sparse.check_sparse_tensor_invariants.disable()
+    _TORCH = torch
     return torch
 
 
