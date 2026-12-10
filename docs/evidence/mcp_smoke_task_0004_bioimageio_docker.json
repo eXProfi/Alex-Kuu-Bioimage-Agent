@@ -1,0 +1,1122 @@
+{
+  "schema": "bia.mcp_smoke/1",
+  "passed": true,
+  "started_at": "2026-12-10T02:01:52.680130+00:00",
+  "finished_at": "2026-12-10T02:02:18.343412+00:00",
+  "duration_s": 25.66,
+  "target": {
+    "transport": "stdio",
+    "command": [
+      "docker",
+      "run",
+      "-i",
+      "--rm",
+      "--network",
+      "none",
+      "-e",
+      "BIA_OFFLINE=true",
+      "-v",
+      "bia-t4-runs:/runs",
+      "-v",
+      "bia-t4-data:/data",
+      "bioimage-agent:cpu",
+      "mcp",
+      "--transport",
+      "stdio"
+    ]
+  },
+  "client": {
+    "name": "bia-mcp-smoke",
+    "version": "0.1.0",
+    "mode": "legacy (initialize handshake)"
+  },
+  "server": {
+    "name": "bioimage-agent",
+    "title": "Bioimage Agent Studio",
+    "version": "0.1.0",
+    "protocol_version": "2025-11-25",
+    "instructions_bytes": 378
+  },
+  "options": {
+    "offline": true,
+    "demo_data_command": [
+      "docker",
+      "run",
+      "-i",
+      "--rm",
+      "--network",
+      "none",
+      "-e",
+      "BIA_OFFLINE=true",
+      "-v",
+      "bia-t4-runs:/runs",
+      "-v",
+      "bia-t4-data:/data",
+      "bioimage-agent:cpu",
+      "demo-data",
+      "--json"
+    ],
+    "ref": "file:demo/f2_synthetic.ome.tif",
+    "channel": null,
+    "engine": "bioimageio",
+    "level": null,
+    "timeout_s": 600.0,
+    "filter": "area_um2 > 30"
+  },
+  "budgets_bytes": {
+    "initialize": 2048,
+    "tools/list": 8192,
+    "overview": 4096,
+    "other results": 16384,
+    "overlay png": 524288
+  },
+  "totals": {
+    "requests": 17,
+    "request_bytes": 2347,
+    "response_bytes": 129568,
+    "max_response_bytes": {
+      "initialize": 650,
+      "tools/list": 5340,
+      "tools/call overview": 2049,
+      "tools/call find_images": 283,
+      "tools/call inspect_image": 592,
+      "tools/call segment": 269,
+      "tools/call job": 763,
+      "tools/call measurements": 8651,
+      "resources/read": 90865
+    }
+  },
+  "steps": [
+    {
+      "step": "demo_data",
+      "passed": true,
+      "budget_bytes": null,
+      "duration_ms": 5088.67,
+      "exchanges": [],
+      "summary": {
+        "command": [
+          "docker",
+          "run",
+          "-i",
+          "--rm",
+          "--network",
+          "none",
+          "-e",
+          "BIA_OFFLINE=true",
+          "-v",
+          "bia-t4-runs:/runs",
+          "-v",
+          "bia-t4-data:/data",
+          "bioimage-agent:cpu",
+          "demo-data",
+          "--json"
+        ],
+        "exit_code": 0,
+        "refs": [
+          "file:demo/f2_synthetic.ome.tif"
+        ]
+      },
+      "checks": [
+        {
+          "name": "exit code 0",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "a list of local image references",
+          "passed": true,
+          "detail": [
+            "file:demo/f2_synthetic.ome.tif"
+          ]
+        }
+      ]
+    },
+    {
+      "step": "initialize",
+      "passed": true,
+      "budget_bytes": 2048,
+      "duration_ms": 4719.53,
+      "exchanges": [
+        {
+          "method": "initialize",
+          "target": null,
+          "request_bytes": 162,
+          "response_bytes": 650,
+          "latency_ms": 4616.8,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "name": "bioimage-agent",
+        "title": "Bioimage Agent Studio",
+        "version": "0.1.0",
+        "protocol_version": "2025-11-25",
+        "instructions_bytes": 378
+      },
+      "checks": [
+        {
+          "name": "server name bioimage-agent",
+          "passed": true,
+          "detail": "bioimage-agent"
+        },
+        {
+          "name": "instructions name overview",
+          "passed": true,
+          "detail": "Bioimage Agent Studio segments and measures cell nuclei in microscopy images. Call overview first: it lists engines, accepted image references, recent runs and the next call. Typical flow: inspect_image, segment, job with action=wait until succeeded, then measurements with a filter such as area_um2 > 30. Failed calls return JSON {code,message,field,recovery}; follow recovery."
+        },
+        {
+          "name": "tools capability",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "resources capability",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "initialize response <= 2048 B",
+          "passed": true,
+          "detail": 650
+        }
+      ]
+    },
+    {
+      "step": "tools_list",
+      "passed": true,
+      "budget_bytes": 8192,
+      "duration_ms": 8.82,
+      "exchanges": [
+        {
+          "method": "tools/list",
+          "target": null,
+          "request_bytes": 46,
+          "response_bytes": 5340,
+          "latency_ms": 7.16,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "tools": [
+          "overview",
+          "find_images",
+          "inspect_image",
+          "segment",
+          "job",
+          "measurements"
+        ]
+      },
+      "checks": [
+        {
+          "name": "exactly the six product tools",
+          "passed": true,
+          "detail": [
+            "overview",
+            "find_images",
+            "inspect_image",
+            "segment",
+            "job",
+            "measurements"
+          ]
+        },
+        {
+          "name": "object input schemas",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/list response <= 8192 B",
+          "passed": true,
+          "detail": 5340
+        }
+      ]
+    },
+    {
+      "step": "overview",
+      "passed": true,
+      "budget_bytes": 4096,
+      "duration_ms": 12.56,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "overview",
+          "request_bytes": 90,
+          "response_bytes": 2049,
+          "latency_ms": 10.74,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "version": "0.1.0",
+        "engines": {
+          "cellpose": true,
+          "bioimageio": true,
+          "baseline": true
+        },
+        "recent_runs": 2,
+        "queue": {
+          "running": 0,
+          "queued": 0,
+          "capacity": 8
+        },
+        "next": "measurements {\"run_id\":\"run_20261210T020103Z_cfd15012\",\"limit\":10}"
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "next call suggested",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "engine bioimageio available",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call overview response <= 4096 B",
+          "passed": true,
+          "detail": 2049
+        }
+      ]
+    },
+    {
+      "step": "find_demo_image",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 7.52,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 123,
+          "response_bytes": 283,
+          "latency_ms": 6.78,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "query": "f2_synthetic.ome.tif",
+        "refs": [
+          "file:demo/f2_synthetic.ome.tif"
+        ],
+        "total": 1
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "server lists the demo image",
+          "passed": true,
+          "detail": [
+            "file:demo/f2_synthetic.ome.tif"
+          ]
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 283
+        }
+      ]
+    },
+    {
+      "step": "inspect_image",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 496.33,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "inspect_image",
+          "request_bytes": 133,
+          "response_bytes": 592,
+          "latency_ms": 495.38,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "ref": "file:demo/f2_synthetic.ome.tif",
+        "name": "F2 synthetic nuclei (seed 7)",
+        "format": "ome-tiff",
+        "shape_tczyx": [
+          1,
+          1,
+          1,
+          256,
+          256
+        ],
+        "dtype": "uint16",
+        "levels": 1,
+        "channels": [
+          "nuclei"
+        ],
+        "pixel_size": {
+          "x": 0.5,
+          "y": 0.5,
+          "unit": "µm"
+        },
+        "channel_choice": {
+          "index": 0,
+          "reason": "nuclear stain by name (nuclei)"
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "channel in range",
+          "passed": true,
+          "detail": 0
+        },
+        {
+          "name": "tools/call inspect_image response <= 16384 B",
+          "passed": true,
+          "detail": 592
+        }
+      ]
+    },
+    {
+      "step": "segment",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 14.52,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 220,
+          "response_bytes": 209,
+          "latency_ms": 13.66,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "arguments": {
+          "ref": "file:demo/f2_synthetic.ome.tif",
+          "channel": 0,
+          "engine": "bioimageio",
+          "idempotency_key": "smoke-ca20977493b348dea7ba86199789b9e0"
+        },
+        "result": {
+          "job_id": "job_3d534f0d3b9e",
+          "run_id": "run_20261210T020203Z_513d8226",
+          "state": "queued",
+          "queue_position": 1
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "result is {job_id,run_id,state,queue_position}",
+          "passed": true,
+          "detail": [
+            "job_id",
+            "queue_position",
+            "run_id",
+            "state"
+          ]
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 209
+        }
+      ]
+    },
+    {
+      "step": "job_wait",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 13388.99,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 145,
+          "response_bytes": 643,
+          "latency_ms": 13388.21,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "wait_calls": 1,
+        "state": "succeeded",
+        "object_count": 36,
+        "error": null,
+        "seconds": 13.39
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state succeeded",
+          "passed": true,
+          "detail": "succeeded"
+        },
+        {
+          "name": "objects found",
+          "passed": true,
+          "detail": 36
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 643
+        }
+      ]
+    },
+    {
+      "step": "measurements",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 38.48,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "measurements",
+          "request_bytes": 159,
+          "response_bytes": 8651,
+          "latency_ms": 37.05,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "total": 36,
+        "matched": 24,
+        "rows": 20,
+        "next_cursor": true,
+        "units_available": true,
+        "filter": "area_um2 > 30",
+        "summary": [
+          {
+            "column": "area_um2",
+            "min": 31.0,
+            "max": 87.75,
+            "mean": 50.385416666666664,
+            "median": 46.5
+          },
+          {
+            "column": "area_px",
+            "min": 124.0,
+            "max": 351.0,
+            "mean": 201.54166666666666,
+            "median": 186.0
+          },
+          {
+            "column": "circularity",
+            "min": 0.9265993792626206,
+            "max": 1.063245763680395,
+            "mean": 0.9968923986646913,
+            "median": 0.9999026803636328
+          },
+          {
+            "column": "mean_intensity",
+            "min": 938.5065789473684,
+            "max": 1744.1654135338347,
+            "mean": 1359.1436716559663,
+            "median": 1367.5803985171456
+          }
+        ]
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "0 <= matched <= total",
+          "passed": true,
+          "detail": [
+            24,
+            36
+          ]
+        },
+        {
+          "name": "rows <= matched",
+          "passed": true,
+          "detail": 20
+        },
+        {
+          "name": "rows match columns",
+          "passed": true,
+          "detail": 28
+        },
+        {
+          "name": "next_cursor iff rows remain",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call measurements response <= 16384 B",
+          "passed": true,
+          "detail": 8651
+        }
+      ]
+    },
+    {
+      "step": "manifest_resource",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 10.3,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://runs/run_20261210T020203Z_513d8226/manifest.json",
+          "request_bytes": 124,
+          "response_bytes": 4336,
+          "latency_ms": 8.17,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "schema": "bia.run/1",
+        "status": "succeeded",
+        "object_count": 36,
+        "artifacts": [
+          "labels.ome.tif",
+          "measurements.csv",
+          "overlay.png",
+          "run.log.jsonl"
+        ],
+        "engine": {
+          "name": "bioimageio",
+          "version": "bioimageio.core 0.12.0, torch 2.15.0+cpu",
+          "model_id": "affable-shark",
+          "model_sha256": "8410950508655a300793b389c815dc30b1334062fc1dadb1e15e55a93cbb99a0",
+          "model": {
+            "rdf_id": "affable-shark",
+            "version": "1.2",
+            "weights_format": "torchscript",
+            "sha256": "8410950508655a300793b389c815dc30b1334062fc1dadb1e15e55a93cbb99a0"
+          },
+          "device": "cpu"
+        }
+      },
+      "checks": [
+        {
+          "name": "application/json",
+          "passed": true,
+          "detail": "application/json"
+        },
+        {
+          "name": "bia.run/1",
+          "passed": true,
+          "detail": "bia.run/1"
+        },
+        {
+          "name": "run succeeded",
+          "passed": true,
+          "detail": "succeeded"
+        },
+        {
+          "name": "engine as requested",
+          "passed": true,
+          "detail": "bioimageio"
+        },
+        {
+          "name": "engine.model has rdf_id, version, weights_format and sha256",
+          "passed": true,
+          "detail": {
+            "rdf_id": "affable-shark",
+            "version": "1.2",
+            "weights_format": "torchscript",
+            "sha256": "8410950508655a300793b389c815dc30b1334062fc1dadb1e15e55a93cbb99a0"
+          }
+        },
+        {
+          "name": "model self-test passed",
+          "passed": true,
+          "detail": "passed"
+        },
+        {
+          "name": "resources/read bia://runs/run_20261210T020203Z_513d8226/manifest.json response <= 16384 B",
+          "passed": true,
+          "detail": 4336
+        }
+      ]
+    },
+    {
+      "step": "overlay_resource",
+      "passed": true,
+      "budget_bytes": null,
+      "duration_ms": 12.18,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://runs/run_20261210T020203Z_513d8226/overlay.png",
+          "request_bytes": 123,
+          "response_bytes": 90865,
+          "latency_ms": 9.92,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "mime_type": "image/png",
+        "bytes": 68038,
+        "sha256": "6fb972605ca206d5cbdab696ddbe3a5a649ac05332ce84b4bd405176d42b8dbc",
+        "reduced_for_mcp": false,
+        "manifest_bytes": 68038,
+        "manifest_sha256": "6fb972605ca206d5cbdab696ddbe3a5a649ac05332ce84b4bd405176d42b8dbc"
+      },
+      "checks": [
+        {
+          "name": "image/png",
+          "passed": true,
+          "detail": "image/png"
+        },
+        {
+          "name": "PNG signature",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "PNG <= 524288 B",
+          "passed": true,
+          "detail": 68038
+        },
+        {
+          "name": "SHA-256 matches the manifest artifact",
+          "passed": true,
+          "detail": "6fb972605ca206d5cbdab696ddbe3a5a649ac05332ce84b4bd405176d42b8dbc"
+        }
+      ]
+    },
+    {
+      "step": "measurements_csv",
+      "passed": true,
+      "budget_bytes": null,
+      "duration_ms": 8.26,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://runs/run_20261210T020203Z_513d8226/measurements.csv",
+          "request_bytes": 128,
+          "response_bytes": 13511,
+          "latency_ms": 7.06,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "bytes": 13325,
+        "rows": 36,
+        "columns": 28
+      },
+      "checks": [
+        {
+          "name": "text/csv",
+          "passed": true,
+          "detail": "text/csv"
+        },
+        {
+          "name": "CSV rows == measurements total",
+          "passed": true,
+          "detail": 36
+        }
+      ]
+    },
+    {
+      "step": "invalid_argument",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 6.87,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 135,
+          "response_bytes": 269,
+          "latency_ms": 6.16,
+          "ok": false,
+          "error_code": "INVALID_ARGUMENT"
+        }
+      ],
+      "summary": {
+        "arguments": {
+          "ref": "file:demo/f2_synthetic.ome.tif",
+          "z": -1
+        },
+        "error": {
+          "code": "INVALID_ARGUMENT",
+          "message": "Invalid z: Input should be greater than or equal to 0.",
+          "field": "z",
+          "recovery": "Correct the named field and repeat the call."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code INVALID_ARGUMENT",
+          "passed": true,
+          "detail": "INVALID_ARGUMENT"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "field z",
+          "passed": true,
+          "detail": "z"
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 269
+        }
+      ]
+    },
+    {
+      "step": "forbidden_remote_host",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 7.2,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "inspect_image",
+          "request_bytes": 135,
+          "response_bytes": 304,
+          "latency_ms": 6.49,
+          "ok": false,
+          "error_code": "SOURCE_FORBIDDEN"
+        }
+      ],
+      "summary": {
+        "ref": "zarr:https://example.com/x.zarr",
+        "error": {
+          "code": "SOURCE_FORBIDDEN",
+          "message": "The remote source host is not allowed.",
+          "field": "ref",
+          "recovery": "Use idr:<image id>, a zarr: URL on an allow-listed host, or file:<path> inside the data root."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code SOURCE_FORBIDDEN",
+          "passed": true,
+          "detail": "SOURCE_FORBIDDEN"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call inspect_image response <= 16384 B",
+          "passed": true,
+          "detail": 304
+        }
+      ]
+    },
+    {
+      "step": "forbidden_path_escape",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 7.06,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "inspect_image",
+          "request_bytes": 126,
+          "response_bytes": 296,
+          "latency_ms": 6.25,
+          "ok": false,
+          "error_code": "SOURCE_FORBIDDEN"
+        }
+      ],
+      "summary": {
+        "ref": "file:../../outside.tif",
+        "error": {
+          "code": "SOURCE_FORBIDDEN",
+          "message": "Path is outside the data root.",
+          "field": "ref",
+          "recovery": "Use idr:<image id>, a zarr: URL on an allow-listed host, or file:<path> inside the data root."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code SOURCE_FORBIDDEN",
+          "passed": true,
+          "detail": "SOURCE_FORBIDDEN"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call inspect_image response <= 16384 B",
+          "passed": true,
+          "detail": 296
+        }
+      ]
+    },
+    {
+      "step": "cancel_second_job",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 31.7,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 221,
+          "response_bytes": 210,
+          "latency_ms": 10.27,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 131,
+          "response_bytes": 597,
+          "latency_ms": 9.34,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 146,
+          "response_bytes": 763,
+          "latency_ms": 9.68,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "job_id": "job_af9c2c479484",
+        "state_after_cancel": "running",
+        "wait_calls": 1,
+        "final_state": "cancelled"
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state cancelled",
+          "passed": true,
+          "detail": "cancelled"
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 210
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 597
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 763
+        }
+      ]
+    }
+  ],
+  "failures": []
+}

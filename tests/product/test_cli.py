@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 import socket
 import sys
 import threading
@@ -54,7 +55,7 @@ NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
 RUN_ID = "run_20261209T120000Z_0123abcd"
 NEW_RUN = "run_20261209T120100Z_89abcdef"
 JOB_ID = "job_0123456789ab"
-REF = "file:demo/f2_synthetic.tif"
+REF = "file:demo/f2_synthetic.ome.tif"
 
 runner = CliRunner()
 
@@ -115,7 +116,7 @@ class FakeApp:
         self._enter("inspect_image", ref)
         return ImageMetadata(
             ref=ref,
-            name="f2_synthetic.tif",
+            name="f2_synthetic.ome.tif",
             source="file",
             format="ome-tiff",
             original_axes="yx",
@@ -157,7 +158,7 @@ class FakeApp:
             finished_at=NOW,
             input=InputRecord(
                 ref=REF,
-                name="f2_synthetic.tif",
+                name="f2_synthetic.ome.tif",
                 format="ome-tiff",
                 plane=PlaneSelection(),
                 z_resolved=0,
@@ -553,3 +554,41 @@ def test_json_log_lines_carry_extra_fields_and_redact_tokens() -> None:
     assert third["level"] == "ERROR" and "ValueError: bad" in third["exc"] and "abc.def" not in third["message"]
     assert redact("Authorization: Bearer xyz") == "Authorization: Bearer ***"
     assert isinstance(JsonFormatter().format(logging.makeLogRecord({"msg": "µm"})), str)
+
+
+# ---------------------------------------------------------------------------- models (real App, no network)
+
+
+def test_models_list_and_pull_offline_with_the_real_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in [k for k in os.environ if k.startswith("BIA_")]:
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("BIA_HOME", str(tmp_path))
+    monkeypatch.setenv("BIA_OFFLINE", "true")
+
+    listed = runner.invoke(cli, ["models", "list", "--json"])
+    assert listed.exit_code == 0, listed.output
+    (model,) = json.loads(listed.stdout)
+    assert model["engine"] == "bioimageio" and model["licence"] == "CC-BY-4.0" and model["cached"] is False
+    assert model["identity"] == {
+        "rdf_id": "affable-shark",
+        "version": "1.2",
+        "weights_format": "torchscript",
+        "sha256": "8410950508655a300793b389c815dc30b1334062fc1dadb1e15e55a93cbb99a0",
+    }
+    cache_dir = Path(model["cache_dir"])
+    assert cache_dir == (tmp_path / "cache" / "models" / "bioimageio" / "affable-shark" / "1.2").resolve()
+
+    missing = runner.invoke(cli, ["models", "pull", "--json"])
+    assert missing.exit_code == EXIT_CODE[ErrorCode.MODEL_UNAVAILABLE]
+    assert json.loads(missing.stdout)["code"] == "MODEL_UNAVAILABLE"
+
+    cache_dir.mkdir(parents=True)
+    for file in model["files"]:
+        (cache_dir / file["name"]).write_bytes(b"tampered")
+    tampered = runner.invoke(cli, ["models", "pull", "affable-shark", "--json"])
+    assert tampered.exit_code == EXIT_CODE[ErrorCode.MODEL_INVALID] == 4
+    assert json.loads(tampered.stdout)["code"] == "MODEL_INVALID"
+
+    unknown = runner.invoke(cli, ["models", "pull", "not-pinned", "--json"])
+    assert unknown.exit_code == EXIT_CODE[ErrorCode.INVALID_ARGUMENT]
+    assert json.loads(unknown.stdout)["field"] == "model"

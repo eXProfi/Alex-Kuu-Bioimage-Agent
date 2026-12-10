@@ -11,7 +11,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toErrorPayload } from '../../api/client';
 import { useJobs, useStartSegmentation, useStatus } from '../../api/queries';
-import type { ErrorPayload, Histogram, ImageMetadata } from '../../api/types';
+import { ENGINE_NAMES, type EngineDescriptor, type EngineName, type ErrorPayload, type Histogram, type ImageMetadata } from '../../api/types';
 import { formatEditableNumber, formatMeasure, parseEditableNumber, shortJobId } from '../../lib/format';
 import { clampIndex, levelFits, type PlaneState, stepIndex } from '../../lib/plane';
 import { useStudio } from '../../state/studio';
@@ -286,12 +286,29 @@ function HistogramBlock({ meta, channel, workspace }: { meta: ImageMetadata; cha
 
 // ----------------------------------------------------------------------------- analysis
 
+/** Model sent when the server has not described the engine yet; each engine maps 'nuclei' to its pinned nuclei model. */
+const FALLBACK_MODEL: Record<EngineName, string> = { cellpose: 'nuclei', bioimageio: 'nuclei', baseline: 'otsu-watershed' };
+
+type EngineOption = Pick<EngineDescriptor, 'name' | 'models' | 'available'>;
+
+/** Engines in the server's order with their availability; the known names until the status arrives. */
+function engineOptions(engines: EngineDescriptor[] | undefined): EngineOption[] {
+  if (engines?.length) return engines;
+  return ENGINE_NAMES.map((name) => ({ name, models: [], available: true }));
+}
+
+function isEngineName(value: string): value is EngineName {
+  return (ENGINE_NAMES as readonly string[]).includes(value);
+}
+
 export function useRunSegmentation(workspace: Workspace) {
   const { t } = useTranslation();
   const analysis = useStudio((s) => s.analysis);
   const status = useStatus();
   const start = useStartSegmentation();
-  const diameterText = analysis.diameter.trim();
+  // The bioimage.io model runs at the plane's native scale; the diameter applies to Cellpose and the baseline only.
+  const usesDiameter = analysis.engine !== 'bioimageio';
+  const diameterText = usesDiameter ? analysis.diameter.trim() : '';
   const diameter = diameterText === '' ? null : Number(diameterText.replace(',', '.'));
   const diameterInvalid = diameter !== null && !(Number.isFinite(diameter) && diameter >= 3 && diameter <= 300);
   const engine = status.data?.engines.find((e) => e.name === analysis.engine);
@@ -312,7 +329,7 @@ export function useRunSegmentation(workspace: Workspace) {
         plane: { t: p.t, c: p.c, z: p.z, level: p.level },
         params: {
           engine: analysis.engine,
-          model: analysis.engine === 'cellpose' ? 'nuclei' : 'otsu-watershed',
+          model: engine?.models[0] ?? FALLBACK_MODEL[analysis.engine],
           diameter_px: diameter,
         },
         idempotency_key: crypto.randomUUID(),
@@ -322,14 +339,16 @@ export function useRunSegmentation(workspace: Workspace) {
       return { error: toErrorPayload(error), jobId: null };
     }
   };
-  return { reason, run, diameterInvalid };
+  return { reason, run, diameterInvalid, usesDiameter };
 }
 
 function AnalysisControls({ workspace }: { workspace: Workspace }) {
   const { t } = useTranslation();
   const analysis = useStudio((s) => s.analysis);
   const setAnalysis = useStudio((s) => s.setAnalysis);
-  const { reason, run, diameterInvalid } = useRunSegmentation(workspace);
+  const { reason, run, diameterInvalid, usesDiameter } = useRunSegmentation(workspace);
+  const status = useStatus();
+  const options = engineOptions(status.data?.engines);
   const jobs = useJobs();
   const [error, setError] = useState<ErrorPayload | null>(null);
   const [submitted, setSubmitted] = useState<{ jobId: string; plane: string } | null>(null);
@@ -371,17 +390,32 @@ function AnalysisControls({ workspace }: { workspace: Workspace }) {
       <span className="field-label">{t('analysis.title')}</span>
       <div className="form-grid">
         <label htmlFor={engineId}>{t('analysis.engine')}</label>
-        <select id={engineId} className="select" value={analysis.engine} onChange={(e) => setAnalysis({ engine: e.target.value === 'baseline' ? 'baseline' : 'cellpose' })}>
-          <option value="cellpose">{t('analysis.cellpose')}</option>
-          <option value="baseline">{t('analysis.baseline')}</option>
+        <select
+          id={engineId}
+          className="select"
+          value={analysis.engine}
+          onChange={(e) => {
+            if (isEngineName(e.target.value)) setAnalysis({ engine: e.target.value });
+          }}
+        >
+          {options.map((option) => {
+            const label = t(`analysis.${option.name}`, { model: option.models[0] ?? '' }).trim();
+            return (
+              <option key={option.name} value={option.name}>
+                {option.available ? label : t('analysis.engineOptionUnavailable', { engine: label })}
+              </option>
+            );
+          })}
         </select>
         <label htmlFor={diameterId}>{t('analysis.diameter')}</label>
         <input
           id={diameterId}
           className="input num-input mono"
           inputMode="decimal"
-          placeholder={t('analysis.diameterPlaceholder')}
-          value={analysis.diameter}
+          placeholder={t(usesDiameter ? 'analysis.diameterPlaceholder' : 'analysis.diameterNotUsed')}
+          disabled={!usesDiameter}
+          title={usesDiameter ? undefined : t('analysis.diameterNotUsedHint')}
+          value={usesDiameter ? analysis.diameter : ''}
           aria-invalid={diameterInvalid || undefined}
           aria-describedby={diameterInvalid ? diameterHelp : undefined}
           onChange={(e) => setAnalysis({ diameter: e.target.value })}

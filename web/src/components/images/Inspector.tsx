@@ -113,14 +113,17 @@ function RunSummary({ run, workspace, latestFailed }: { run: RunManifest; worksp
   const nav = useNavigation();
   const qc = useQc(run.status === 'succeeded' ? run.run_id : null);
   const engineName = run.engine ? engineDescription(t(`engines.${run.engine.name}`), run.engine.name, run.engine.version) : t(`engines.${run.params.engine}`);
+  // A pinned published model shows its RDF ID, version, weights format and SHA-256 prefix (manifest engine.model).
+  const pinned = run.engine?.model;
+  const modelText = pinned ? `${pinned.rdf_id} ${pinned.version} (${pinned.weights_format}, sha256 ${pinned.sha256.slice(0, 12)})` : (run.engine?.model_id ?? run.params.model);
   const p = run.params;
   const lang = i18n.language;
-  const params = [
-    `diameter=${p.diameter_px ?? t('inspector.auto')}`,
-    `flow=${p.flow_threshold}`,
-    `cellprob=${p.cellprob_threshold}`,
-    `min_size=${p.min_size_px}`,
-  ].join(', ');
+  // The bioimage.io engine runs at native scale with its own post-processing; Cellpose's diameter and thresholds do not apply.
+  const params = (
+    p.engine === 'bioimageio'
+      ? [`min_size=${p.min_size_px}`]
+      : [`diameter=${p.diameter_px ?? t('inspector.auto')}`, `flow=${p.flow_threshold}`, `cellprob=${p.cellprob_threshold}`, `min_size=${p.min_size_px}`]
+  ).join(', ');
   const duration = (Date.parse(run.finished_at) - Date.parse(run.created_at)) / 1000;
   const flagCounts = new Map<string, number>();
   for (const f of qc.data ?? []) flagCounts.set(f.flag, (flagCounts.get(f.flag) ?? 0) + f.labels.length);
@@ -146,7 +149,9 @@ function RunSummary({ run, workspace, latestFailed }: { run: RunManifest; worksp
         </div>
         <div className="prop-row">
           <dt>{t('inspector.model')}</dt>
-          <dd className="mono">{run.engine?.model_id ?? p.model}</dd>
+          <dd className="mono" title={pinned?.sha256}>
+            {modelText}
+          </dd>
         </div>
         <div className="prop-row">
           <dt>{t('inspector.params')}</dt>

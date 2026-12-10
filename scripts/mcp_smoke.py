@@ -14,7 +14,8 @@ demo image with the product's ``bia demo-data --json`` command (by default the
 ``--stdio-cmd`` with its ``mcp`` subcommand replaced, so it runs with the same
 image, mounts and environment as the server), checks through ``find_images``
 that the server sees that image, and segments it with the ``baseline`` engine
-unless ``--engine`` says otherwise.
+unless ``--engine`` says otherwise (``cellpose``, or ``bioimageio``, whose run
+manifest must then carry the pinned model identity and a passed self-test).
 
 Examples::
 
@@ -638,15 +639,27 @@ async def _run_outputs(client: Client, smoke: Smoke, args: argparse.Namespace, r
         manifest = json.loads(text.text)
         artifacts = {a["name"]: a for a in manifest.get("artifacts", [])}
         state["overlay"] = artifacts.get("overlay.png", {})
+        engine = manifest.get("engine") or {}
         step.summary = {
             "schema": manifest.get("schema"),
             "status": manifest.get("status"),
             "object_count": manifest.get("object_count"),
             "artifacts": sorted(artifacts),
+            "engine": {k: engine.get(k) for k in ("name", "version", "model_id", "model_sha256", "model", "device")},
         }
         step.check("application/json", text.mime_type == "application/json", text.mime_type)
         step.check("bia.run/1", manifest.get("schema") == "bia.run/1", manifest.get("schema"))
         step.check("run succeeded", manifest.get("status") == "succeeded", manifest.get("status"))
+        step.check("engine as requested", engine.get("name") == args.engine, engine.get("name"))
+        if args.engine == "bioimageio":
+            model = engine.get("model") or {}
+            step.check(
+                "engine.model has rdf_id, version, weights_format and sha256",
+                all(model.get(k) for k in ("rdf_id", "version", "weights_format", "sha256")),
+                model,
+            )
+            self_test = (engine.get("effective_params") or {}).get("self_test") or {}
+            step.check("model self-test passed", self_test.get("status") == "passed", self_test.get("status"))
 
     async with smoke.step("overlay_resource", None) as step:
         read = await client.read_resource(f"bia://runs/{run_id}/overlay.png")
@@ -755,7 +768,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--ref", help=f"Image to segment (default {ONLINE_REF}; with --offline the demo image)")
     parser.add_argument("--channel", type=int, help="Channel index (default: nuclear stain by name, else 0)")
     parser.add_argument(
-        "--engine", choices=["cellpose", "baseline"], help="Segmentation engine (default cellpose; baseline offline)"
+        "--engine",
+        choices=["cellpose", "bioimageio", "baseline"],
+        help="Segmentation engine (default cellpose; baseline offline)",
     )
     parser.add_argument("--level", type=int, help="Pyramid level (default: the server's)")
     parser.add_argument("--timeout", type=float, default=600.0, help="Seconds the whole transcript may take")

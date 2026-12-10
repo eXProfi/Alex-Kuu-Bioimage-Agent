@@ -11,8 +11,9 @@
 #   docker run --rm -i -v bia-runs:/runs bioimage-agent:cpu mcp --transport stdio
 #
 # Stages: `web` builds web/dist with the pinned pnpm; `python` installs the locked
-# runtime environment and bakes the Cellpose nuclei weights; `runtime` copies only
-# those outputs onto a clean slim Python base (no compilers, Node.js or uv).
+# runtime environment and bakes the Cellpose nuclei weights and the pinned
+# bioimage.io model; `runtime` copies only those outputs onto a clean slim Python
+# base (no compilers, Node.js or uv).
 
 ARG NODE_IMAGE=node:24-bookworm-slim
 ARG PYTHON_IMAGE=python:3.12-slim-bookworm
@@ -64,7 +65,7 @@ COPY README.md ./
 COPY src/ ./src/
 RUN --mount=type=cache,id=bia-uv-cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable \
-    && /app/.venv/bin/python -c "import bioimage_agent, cellpose, torch, zarr, tifffile; print('runtime imports ok')"
+    && /app/.venv/bin/python -c "import bioimage_agent, bioimageio.core, cellpose, torch, zarr, tifffile; print('runtime imports ok')"
 
 # Bake the Cellpose `nuclei` weights (network model and size model) so that the image
 # segments offline. The engine's own downloader fetches them from
@@ -73,6 +74,16 @@ RUN --mount=type=cache,id=bia-uv-cache,target=/root/.cache/uv \
 ENV CELLPOSE_LOCAL_MODELS_PATH=/opt/cellpose-models
 RUN /app/.venv/bin/python -c "from pathlib import Path; from bioimage_agent.settings import Settings; from bioimage_agent.engines.cellpose import CellposeEngine; paths = CellposeEngine(Settings(), model_dir=Path('/opt/cellpose-models')).ensure_weights(); print('weights ok:', sorted(paths))" \
     && chmod -R a+rX,go-w /opt/cellpose-models
+
+# Bake the pinned bioimage.io model (engine `bioimageio`). `bia models pull` is the
+# product command: it downloads exactly the files pinned in
+# bioimage_agent/engines/bioimageio.py (the single pin source), fails unless each
+# has its pinned size and SHA-256, and fails unless the model reproduces its own
+# packaged test output within the RDF tolerance on the CPU. The throwaway BIA_HOME
+# keeps build-time state out of the image.
+RUN BIA_HOME=/tmp/bia-build BIA_MODELS_DIR=/opt/bia-models /app/.venv/bin/bia models pull \
+    && rm -rf /tmp/bia-build \
+    && chmod -R a+rX,go-w /opt/bia-models
 
 # ---------------------------------------------------------------------------
 # Stage 3: runtime
@@ -85,7 +96,7 @@ ARG VERSION=0.1.0
 ARG IMAGE_SOURCE=""
 ARG REVISION=""
 LABEL org.opencontainers.image.title="Bioimage Agent Studio" \
-      org.opencontainers.image.description="Reproducible nuclei segmentation and measurement on open microscopy images (IDR, OME-Zarr, local TIFF) from a browser workstation, a CLI and a product MCP server. CPU build with Cellpose nuclei weights." \
+      org.opencontainers.image.description="Reproducible nuclei segmentation and measurement on open microscopy images (IDR, OME-Zarr, local TIFF) from a browser workstation, a CLI and a product MCP server. CPU build with Cellpose nuclei weights and the pinned bioimage.io model affable-shark." \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.source="${IMAGE_SOURCE}" \
@@ -98,6 +109,7 @@ RUN groupadd --system --gid 10001 bia \
 
 COPY --from=python /app/.venv /app/.venv
 COPY --from=python /opt/cellpose-models /opt/cellpose-models
+COPY --from=python /opt/bia-models /opt/bia-models
 COPY --from=web /build/web/dist /app/web/dist
 COPY THIRD_PARTY.md LICENSE* /app/
 
@@ -112,7 +124,8 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     BIA_HOST=0.0.0.0 \
     BIA_PORT=8765 \
     BIA_WEB_DIR=/app/web/dist \
-    CELLPOSE_LOCAL_MODELS_PATH=/opt/cellpose-models
+    CELLPOSE_LOCAL_MODELS_PATH=/opt/cellpose-models \
+    BIA_MODELS_DIR=/opt/bia-models
 
 USER bia
 WORKDIR /home/bia

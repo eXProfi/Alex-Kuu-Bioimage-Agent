@@ -12,7 +12,14 @@ from typing import Literal, Protocol, runtime_checkable
 import numpy as np
 
 from .errors import BiaError, ErrorCode
-from .types import EngineDescriptor, ImageMetadata, SegmentationOutput, SegmentationParams
+from .types import (
+    EngineDescriptor,
+    ImageMetadata,
+    ModelPullReport,
+    PinnedModelInfo,
+    SegmentationOutput,
+    SegmentationParams,
+)
 
 ProgressFn = Callable[[float], None]
 """Reports progress of the current stage as a fraction in [0, 1]."""
@@ -83,3 +90,18 @@ class SegmentationEngine(Protocol):
         cancel: CancelToken,
         progress: ProgressFn,
     ) -> SegmentationOutput: ...
+
+
+@runtime_checkable
+class PinnedModelProvider(Protocol):
+    """An engine whose published models are pinned in code (ID, version, file SHA-256).
+
+    ``pull_model`` downloads missing files (unless offline), verifies every file
+    against its pin and runs the model's packaged self-test; a file or a test
+    that does not match raises ``MODEL_INVALID``, a missing file that cannot be
+    fetched ``MODEL_UNAVAILABLE``.
+    """
+
+    def pinned_models(self) -> list[PinnedModelInfo]: ...
+
+    def pull_model(self, rdf_id: str, cancel: CancelToken, progress: ProgressFn) -> ModelPullReport: ...

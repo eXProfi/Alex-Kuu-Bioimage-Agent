@@ -20,7 +20,7 @@ F3, F4 and F5 are chosen when task_0005, task_0015 and task_0014 are activated.
 - File form: `bioimage_agent.fixtures.write_synthetic(path, seed=7)` writes an
   OME-TIFF with `PhysicalSizeX` = `PhysicalSizeY` = 0.5 µm.
 - In the product: `bia demo-data` (or `App.ensure_demo_data`) writes it under the
-  data root; the canonical reference is `file:demo/f2_synthetic.tif`.
+  data root; the canonical reference is `file:demo/f2_synthetic.ome.tif`.
 - Determinism: the same seed and size give byte-identical arrays on every
   platform; label identity is `bioimage_agent.labels_io.labels_sha256` of the
   labels array.

@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     cache_dir: Path | None = Field(
         default=None, description="Remote metadata/chunk and model cache; default <home>/cache"
     )
+    models_dir: Path | None = Field(
+        default=None, description="Pinned bioimage.io model files; default <cache_dir>/models"
+    )
 
     host: str = "127.0.0.1"
     port: int = Field(default=8765, ge=1, le=65535)
@@ -106,6 +109,10 @@ class Settings(BaseSettings):
     @property
     def resolved_cache_dir(self) -> Path:
         return (self.cache_dir or self.home / "cache").resolve()
+
+    @property
+    def resolved_models_dir(self) -> Path:
+        return (self.models_dir or self.resolved_cache_dir / "models").resolve()
 
     def ensure_dirs(self) -> None:
         for d in (self.resolved_runs_dir, self.resolved_data_root, self.resolved_cache_dir):

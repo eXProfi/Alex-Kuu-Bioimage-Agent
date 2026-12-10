@@ -565,6 +565,7 @@ class Pipeline:
             version=output.engine_version,
             model_id=output.model_id,
             model_sha256=output.model_sha256,
+            model=output.model,
             device=output.device,
             effective_params=effective,
         )

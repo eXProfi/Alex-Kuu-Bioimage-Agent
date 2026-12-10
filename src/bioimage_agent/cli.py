@@ -40,7 +40,9 @@ from bioimage_agent.domain.types import (
     ImagePage,
     JobInfo,
     MeasurementsPage,
+    ModelPullReport,
     Overview,
+    PinnedModelInfo,
     ReproduceReport,
     RunManifest,
     RunPage,
@@ -93,6 +95,7 @@ class Transport(StrEnum):
 
 class EngineChoice(StrEnum):
     cellpose = "cellpose"
+    bioimageio = "bioimageio"
     baseline = "baseline"
 
 
@@ -456,9 +459,17 @@ def segment(
     t: Annotated[int, typer.Option(min=0)] = 0,
     level: Annotated[int, typer.Option(min=0, help="Pyramid level to analyse.")] = 0,
     engine: Annotated[EngineChoice | None, typer.Option(help="Segmentation engine (default cellpose).")] = None,
-    diameter: Annotated[float | None, typer.Option(help="Expected object diameter in analysis pixels.")] = None,
-    flow_threshold: Annotated[float | None, typer.Option()] = None,
-    cellprob_threshold: Annotated[float | None, typer.Option()] = None,
+    diameter: Annotated[
+        float | None,
+        typer.Option(
+            help="Expected object diameter in analysis pixels (cellpose and baseline; "
+            "ignored by bioimageio, which runs at native scale)."
+        ),
+    ] = None,
+    flow_threshold: Annotated[float | None, typer.Option(help="Cellpose flow threshold (cellpose only).")] = None,
+    cellprob_threshold: Annotated[
+        float | None, typer.Option(help="Cellpose cell-probability threshold (cellpose only).")
+    ] = None,
     min_size: Annotated[int | None, typer.Option(help="Remove objects smaller than this many pixels.")] = None,
     parent_run: Annotated[str | None, typer.Option(help="Record the run as a revision of this run.")] = None,
     idempotency_key: Annotated[str | None, typer.Option(help="Repeat-safe key for this request.")] = None,
@@ -571,6 +582,72 @@ def demo_data(json_out: JsonFlag = False) -> None:
     with _embedded_app(json_out) as bia:
         refs = bia.ensure_demo_data()
         _output(refs, json_out, lambda items: [typer.echo(ref) for ref in items])
+
+
+models_cli = typer.Typer(
+    help="Published models pinned in this release: list them, pull and self-test them.",
+    no_args_is_help=True,
+)
+cli.add_typer(models_cli, name="models")
+
+
+def _print_models(items: list[PinnedModelInfo]) -> None:
+    rows = [
+        (
+            m.identity.rdf_id,
+            m.identity.version,
+            m.engine,
+            m.licence,
+            m.identity.weights_format,
+            m.identity.sha256[:12],
+            "yes" if m.cached else "no",
+        )
+        for m in items
+    ]
+    typer.echo(_table(("model", "version", "engine", "licence", "weights", "sha256", "cached"), rows))
+    for m in items:
+        typer.echo(f"{m.identity.rdf_id}: {m.name}; source {m.source}; cache {m.cache_dir}")
+
+
+def _print_pull(reports: list[ModelPullReport]) -> None:
+    for report in reports:
+        model, test = report.model, report.self_test
+        typer.echo(
+            f"{model.identity.rdf_id} {model.identity.version} ({model.identity.weights_format}, {model.licence}): "
+            f"{len(model.files)} files verified against their SHA-256 pins in {model.cache_dir}"
+        )
+        typer.echo(f"  downloaded: {', '.join(report.downloaded) or 'nothing (all cached)'}")
+        typer.echo(
+            f"  self-test {test.status} on {test.device}: {test.mismatched_elements} of {test.elements} elements of "
+            f"{test.output} outside rtol {test.relative_tolerance:g} / atol {test.absolute_tolerance:g} "
+            f"(allowed {test.allowed_mismatched_ppm:g} ppm); max |diff| {test.max_abs_diff:.3g}; {test.seconds:.2f} s"
+        )
+
+
+@models_cli.command("list")
+def models_list(json_out: JsonFlag = False) -> None:
+    """Pinned models with ID, version, licence, weights SHA-256 and cache state."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.list_models(), json_out, _print_models)
+
+
+@models_cli.command("pull")
+def models_pull(
+    model: Annotated[str | None, typer.Argument(help="RDF ID to pull (default: every pinned model).")] = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Download missing model files, verify every SHA-256 pin and run the model's own test tensors.
+
+    A file or test output that does not match exits 4 with MODEL_INVALID.
+    """
+    with _embedded_app(json_out) as bia:
+        ids = [model] if model is not None else [m.identity.rdf_id for m in bia.list_models()]
+        reports = []
+        for rdf_id in ids:
+            if not json_out:
+                _err(f"{rdf_id}: verifying files and running the self-test")
+            reports.append(bia.pull_model(rdf_id))
+        _output(reports, json_out, _print_pull)
 
 
 @cli.command("export-schemas")

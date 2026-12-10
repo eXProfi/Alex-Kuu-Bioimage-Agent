@@ -51,6 +51,7 @@
   },
   "engines": {
     "cellpose": "Cellpose",
+    "bioimageio": "bioimage.io",
     "baseline": "Базовый метод"
   },
   "languages": {
@@ -256,9 +257,13 @@
     "title": "Анализ",
     "engine": "Движок",
     "cellpose": "Cellpose, ядра",
+    "bioimageio": "Модель bioimage.io {{model}}",
     "baseline": "Базовый метод (Оцу + водораздел)",
+    "engineOptionUnavailable": "{{engine}} (недоступен)",
     "diameter": "Диаметр (пикс.)",
     "diameterPlaceholder": "авто",
+    "diameterNotUsed": "исходный масштаб",
+    "diameterNotUsedHint": "Модель bioimage.io работает в исходном масштабе плоскости; диаметр используется только Cellpose и базовым методом.",
     "diameterInvalid": "Укажите 3–300 пикс. или оставьте поле пустым для автоматического выбора.",
     "run": "Запустить сегментацию",
     "shortcut": "Ctrl+Enter",

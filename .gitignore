@@ -20,6 +20,8 @@ build/
 .env.*
 !.env.example
 artifacts/
+# Project-local model cache: the test suite's default, or BIA_MODELS_DIR=.cache/models for the CLI and server
+.cache/
 .DS_Store
 Thumbs.db
 .claude/settings.local.json

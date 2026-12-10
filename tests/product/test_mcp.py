@@ -20,7 +20,7 @@ from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 import anyio
 import httpx
@@ -44,6 +44,7 @@ from bioimage_agent.domain.types import (
     ChannelInfo,
     ColumnSummary,
     EngineDescriptor,
+    EngineName,
     EnvironmentRecord,
     ImageListItem,
     ImageMetadata,
@@ -80,7 +81,7 @@ from bioimage_agent.settings import Settings
 
 RUN_ID = "run_20261209T101500Z_0123abcd"
 OTHER_RUN = "run_20261209T101600Z_89abcdef"
-F2_REF = "file:demo/f2_synthetic.tif"
+F2_REF = "file:demo/f2_synthetic.ome.tif"
 BASE_URL = "http://127.0.0.1:8765"
 NOW = datetime(2026, 12, 9, 10, 15, tzinfo=UTC)
 
@@ -390,7 +391,7 @@ def test_schemas_match_argument_models() -> None:
     assert TOOLS["measurements"].input_schema["properties"]["limit"]["maximum"] == 50
     assert TOOLS["job"].input_schema["properties"]["timeout_s"]["maximum"] == 30
     assert TOOLS["job"].input_schema["properties"]["action"]["enum"] == ["status", "wait", "cancel"]
-    assert TOOLS["segment"].input_schema["properties"]["engine"]["enum"] == ["cellpose", "baseline"]
+    assert TOOLS["segment"].input_schema["properties"]["engine"]["enum"] == list(get_args(EngineName))
 
 
 @pytest.mark.anyio

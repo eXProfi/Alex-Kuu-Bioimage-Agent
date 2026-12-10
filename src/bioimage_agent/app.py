@@ -34,7 +34,7 @@ import pandas as pd
 
 from . import __version__, fixtures, labels_io, qc
 from .domain.errors import BiaError, ErrorCode
-from .domain.ports import ImageSource, SegmentationEngine
+from .domain.ports import CancelToken, ImageSource, PinnedModelProvider, ProgressFn, SegmentationEngine
 from .domain.types import (
     MEASUREMENT_COLUMNS,
     ChannelRender,
@@ -49,8 +49,10 @@ from .domain.types import (
     McpCallRecord,
     McpClientInfo,
     MeasurementsPage,
+    ModelPullReport,
     ObjectDetail,
     Overview,
+    PinnedModelInfo,
     PlaneSelection,
     Point,
     QcFinding,
@@ -617,6 +619,39 @@ class App:
                     raise
                 logger.info("demo image written to %s", target)
         return [DEMO_REF]
+
+    # -- pinned models ------------------------------------------------------------------------
+
+    def list_models(self) -> list[PinnedModelInfo]:
+        """Published models pinned by the engines (ID, version, licence, file pins, cache state)."""
+        return [info for _, info in self._pinned_models()]
+
+    def pull_model(
+        self, rdf_id: str, *, cancel: CancelToken | None = None, progress: ProgressFn | None = None
+    ) -> ModelPullReport:
+        """Download a pinned model's missing files, verify every SHA-256 and run its self-test.
+
+        Runs in the calling thread; the engine serialises it with segmentations. A file
+        or self-test mismatch raises ``MODEL_INVALID``; an unknown ID ``INVALID_ARGUMENT``.
+        """
+        for engine, info in self._pinned_models():
+            if info.identity.rdf_id == rdf_id:
+                return engine.pull_model(rdf_id, cancel or CancelToken(), progress or (lambda _fraction: None))
+        known = ", ".join(info.identity.rdf_id for _, info in self._pinned_models()) or "none"
+        raise BiaError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"Model {rdf_id!r} is not pinned in this release.",
+            field="model",
+            recovery=f"Use one of: {known} (bia models list).",
+        )
+
+    def _pinned_models(self) -> list[tuple[PinnedModelProvider, PinnedModelInfo]]:
+        return [
+            (engine, info)
+            for engine in self._engines.values()
+            if isinstance(engine, PinnedModelProvider)
+            for info in engine.pinned_models()
+        ]
 
     # -- MCP traffic ------------------------------------------------------------------------
 

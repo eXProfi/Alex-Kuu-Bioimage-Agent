@@ -34,15 +34,12 @@ a machine without CUDA.
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import sys
-import tempfile
 import threading
 import warnings
 from collections.abc import Callable
-from dataclasses import dataclass
 from importlib import util
 from pathlib import Path
 from typing import Any, Literal
@@ -53,7 +50,7 @@ from ..domain.errors import BiaError, ErrorCode
 from ..domain.ports import CancelToken, ProgressFn
 from ..domain.types import EngineDescriptor, SegmentationOutput, SegmentationParams
 from ..settings import Settings
-from ._common import package_version, validate_plane
+from ._common import PinnedFile, download_pinned, file_matches, package_version, torch_threads, validate_plane
 
 logger = logging.getLogger(__name__)
 
@@ -66,24 +63,15 @@ SEED = 0
 BATCH_SIZE = 8
 TILE_SIZE = 224  # Cellpose ``bsize``; the network was trained on 224 px tiles
 MAX_SIZE_FRACTION = 0.4  # Cellpose default: masks above 40 % of the plane are discarded
-MAX_TORCH_THREADS = 8
 # The size model estimates the diameter on a central crop of at most this side. Its second
 # pass upsamples the input by up to 17 / 5 = 3.4 (the style estimate is floored at 5 px), so
 # a full 4096 px plane could need about 14k x 14k px of network input and flows.
 SIZE_ESTIMATE_MAX_SIDE = 512
 
-_CHUNK_BYTES = 1 << 20
-_CONNECT_TIMEOUT_S = 10.0
-_READ_TIMEOUT_S = 60.0  # per read; cellpose.org can be slow (about 100 KB/s observed)
-
 DeviceName = Literal["cpu", "cuda"]
 
 
-@dataclass(frozen=True)
-class WeightFile:
-    name: str
-    size: int
-    sha256: str
+WeightFile = PinnedFile
 
 
 # Pinned from https://www.cellpose.org/models on 2026-12-09 (both files unchanged since December 2020).
@@ -94,10 +82,6 @@ NUCLEI_SIZE_MODEL = WeightFile(
     "size_nucleitorch_0.npy", 3_627, "a79107c9f284b569dd65f3a7363014d613a3403241c062822f07b6f026b4d3ef"
 )
 WEIGHT_FILES: tuple[WeightFile, ...] = (NUCLEI_WEIGHTS, NUCLEI_SIZE_MODEL)
-
-
-class _DownloadFailed(Exception):
-    """A download that finished but cannot be used (status, size or hash)."""
 
 
 def default_model_dir() -> Path:
@@ -120,19 +104,6 @@ def size_estimate_region(shape: tuple[int, ...]) -> tuple[int, int, int, int]:
     h, w = min(height, SIZE_ESTIMATE_MAX_SIDE), min(width, SIZE_ESTIMATE_MAX_SIDE)
     y0, x0 = (height - h) // 2, (width - w) // 2
     return y0, x0, y0 + h, x0 + w
-
-
-def torch_threads() -> int:
-    """PyTorch intra-op threads used for every Cellpose run in this process."""
-    return max(1, min(os.cpu_count() or 1, MAX_TORCH_THREADS))
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(_CHUNK_BYTES), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 class CellposeEngine:
@@ -397,7 +368,7 @@ class CellposeEngine:
             key = (stat.st_size, stat.st_mtime_ns)
             if self._verified.get(str(path)) == key:
                 return
-            matches = stat.st_size == weight.size and _sha256_file(path) == weight.sha256
+            matches = file_matches(path, weight)
         except OSError as exc:
             raise BiaError(ErrorCode.MODEL_UNAVAILABLE, f"Cellpose weights {path} cannot be read: {exc}") from exc
         if not matches:
@@ -411,50 +382,8 @@ class CellposeEngine:
     def _download(
         self, weight: WeightFile, destination: Path, cancel: CancelToken, report: Callable[[int], None]
     ) -> None:
-        import httpx  # loaded only when weights are missing, to keep server start fast
-
         url = f"{self._weights_url}/{weight.name}"
-        logger.info("Downloading Cellpose weights %s (%d bytes) to %s", url, weight.size, destination)
-        partial: Path | None = None
-        try:
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            handle, name = tempfile.mkstemp(prefix=f".{weight.name}.", suffix=".part", dir=destination.parent)
-            partial = Path(name)
-            digest = hashlib.sha256()
-            received = 0
-            timeout = httpx.Timeout(_READ_TIMEOUT_S, connect=_CONNECT_TIMEOUT_S)
-            with (
-                os.fdopen(handle, "wb") as out,
-                httpx.Client(timeout=timeout, follow_redirects=True) as client,
-                client.stream("GET", url) as response,
-            ):
-                if response.status_code != 200:
-                    raise _DownloadFailed(f"HTTP status {response.status_code}")
-                for chunk in response.iter_bytes(_CHUNK_BYTES):
-                    cancel.raise_if_cancelled()
-                    received += len(chunk)
-                    if received > weight.size:
-                        raise _DownloadFailed(f"the response is larger than the pinned {weight.size} bytes")
-                    digest.update(chunk)
-                    out.write(chunk)
-                    report(received)
-            if received != weight.size:
-                raise _DownloadFailed(f"received {received} of {weight.size} bytes")
-            if digest.hexdigest() != weight.sha256:
-                raise _DownloadFailed("the content does not match the pinned SHA-256")
-            os.replace(partial, destination)
-            partial = None
-        except BiaError:
-            raise
-        except (httpx.HTTPError, OSError, _DownloadFailed) as exc:
-            raise BiaError(
-                ErrorCode.MODEL_UNAVAILABLE,
-                f"Could not download Cellpose weights {weight.name} from {url}: {type(exc).__name__}: {exc}",
-            ) from exc
-        finally:
-            if partial is not None:
-                partial.unlink(missing_ok=True)
-        logger.info("Downloaded Cellpose weights %s (sha256 %s)", weight.name, weight.sha256)
+        download_pinned(url, destination, weight, label="Cellpose weights", cancel=cancel, report=report)
 
 
 _TORCH: Any = None

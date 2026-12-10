@@ -31,7 +31,7 @@ EVENTS_SCHEMA = "bia.events/1"
 
 SourceKind = Literal["idr", "zarr", "file"]
 ImageFormat = Literal["ome-zarr", "ome-tiff", "tiff", "png"]
-EngineName = Literal["cellpose", "baseline"]
+EngineName = Literal["cellpose", "bioimageio", "baseline"]
 Device = Literal["cpu", "cuda", "auto"]
 JobState = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 Stage = Literal["fetch", "normalize", "segment", "postprocess", "measure", "write"]
@@ -186,12 +186,20 @@ class Histogram(_Model):
 
 class SegmentationParams(_Model):
     engine: EngineName = "cellpose"
-    model: str = Field(default="nuclei", description="Cellpose model type, or 'otsu-watershed'")
-    diameter_px: float | None = Field(
-        default=None, ge=3, le=300, description="Expected object diameter in analysis pixels; null = engine default"
+    model: str = Field(
+        default="nuclei",
+        description="Cellpose model type, 'otsu-watershed' (baseline), or the pinned bioimage.io RDF ID "
+        "('nuclei' selects the engine's pinned nuclei model)",
     )
-    flow_threshold: float = Field(default=0.4, ge=0, le=3)
-    cellprob_threshold: float = Field(default=0.0, ge=-6, le=6)
+    diameter_px: float | None = Field(
+        default=None,
+        ge=3,
+        le=300,
+        description="Expected object diameter in analysis pixels; null = engine default. cellpose and baseline "
+        "only; bioimageio ignores it (native scale) and lists it in effective_params.ignored_params",
+    )
+    flow_threshold: float = Field(default=0.4, ge=0, le=3, description="cellpose only")
+    cellprob_threshold: float = Field(default=0.0, ge=-6, le=6, description="cellpose only")
     min_size_px: int = Field(default=15, ge=0, le=100_000)
     norm_low: float = Field(default=1.0, ge=0, lt=50, description="Lower normalisation percentile")
     norm_high: float = Field(default=99.8, gt=50, le=100, description="Upper normalisation percentile")
@@ -232,6 +240,15 @@ class EngineDescriptor(_Model):
     devices: list[Literal["cpu", "cuda"]] = Field(default_factory=lambda: ["cpu"])
 
 
+class ModelIdentity(_Model):
+    """Identity of a pinned published model: ``engine.model`` of a run manifest."""
+
+    rdf_id: str = Field(description="bioimage.io resource ID, e.g. affable-shark")
+    version: str = Field(description="Resource version from the RDF")
+    weights_format: Literal["torchscript", "pytorch_state_dict", "onnx"]
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="SHA-256 of the weights file that ran")
+
+
 class SegmentationOutput(_Model):
     """What an engine returns. ``labels`` is held outside the model as a NumPy array."""
 
@@ -241,8 +258,54 @@ class SegmentationOutput(_Model):
     engine_version: str
     model_id: str
     model_sha256: str | None = None
+    model: ModelIdentity | None = None
     device: Literal["cpu", "cuda"]
     effective_params: dict[str, Any] = Field(default_factory=dict)
+
+
+class PinnedFileInfo(_Model):
+    name: str
+    bytes: int = Field(ge=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    cached: bool = Field(description="Present in the model cache (not hashed by listing)")
+
+
+class PinnedModelInfo(_Model):
+    """A published model pinned in code (``bia models list``)."""
+
+    engine: EngineName
+    identity: ModelIdentity
+    name: str
+    licence: str
+    source: str = Field(description="Versioned download location of the model files")
+    cache_dir: str
+    files: list[PinnedFileInfo]
+    cached: bool = Field(description="Every pinned file is present in the cache")
+
+
+class ModelSelfTest(_Model):
+    """The model's own packaged test: test input through the model, compared with the test output."""
+
+    status: Literal["passed", "failed"]
+    output: str = Field(description="Output tensor compared")
+    elements: int = Field(ge=0)
+    mismatched_elements: int = Field(ge=0)
+    mismatched_ppm: float = Field(ge=0)
+    max_abs_diff: float = Field(ge=0)
+    relative_tolerance: float = Field(ge=0)
+    absolute_tolerance: float = Field(ge=0)
+    allowed_mismatched_ppm: float = Field(ge=0)
+    tolerance_source: str = Field(description="RDF config or the bioimageio.spec default")
+    device: Literal["cpu", "cuda"]
+    seconds: float = Field(ge=0)
+
+
+class ModelPullReport(_Model):
+    """Result of ``bia models pull``: files verified against their pins and the self-test passed."""
+
+    model: PinnedModelInfo
+    downloaded: list[str] = Field(description="Files fetched by this call; the rest were already cached")
+    self_test: ModelSelfTest
 
 
 # --------------------------------------------------------------------------- jobs
@@ -308,6 +371,7 @@ class EngineRecord(_Model):
     version: str
     model_id: str
     model_sha256: str | None = None
+    model: ModelIdentity | None = Field(default=None, description="Pinned published model (bioimageio engine)")
     device: Literal["cpu", "cuda"]
     effective_params: dict[str, Any] = Field(default_factory=dict)
 

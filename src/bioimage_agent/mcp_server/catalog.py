@@ -87,7 +87,7 @@ class SegmentArgs(_Args):
     z: Annotated[int, Field(ge=0)] | Literal["max"] | None = None
     t: int = Field(default=0, ge=0)
     level: int = Field(default=0, ge=0)
-    engine: Literal["cellpose", "baseline"] = "cellpose"
+    engine: Literal["cellpose", "bioimageio", "baseline"] = "cellpose"
     diameter_px: float | None = Field(default=None, ge=3, le=300)
     flow_threshold: float = Field(default=0.4, ge=0, le=3)
     cellprob_threshold: float = Field(default=0.0, ge=-6, le=6)
@@ -163,18 +163,32 @@ _SEGMENT_SCHEMA = _object(
         },
         "engine": {
             "type": "string",
-            "enum": ["cellpose", "baseline"],
+            "enum": ["cellpose", "bioimageio", "baseline"],
             "default": "cellpose",
-            "description": "cellpose nuclei model, or baseline (Otsu + watershed, no model weights)",
+            "description": "cellpose nuclei; bioimageio: pinned bioimage.io U-Net (affable-shark) after "
+            "its self-test; baseline: Otsu + watershed, no weights",
         },
         "diameter_px": {
             "type": "number",
             "minimum": 3,
             "maximum": 300,
-            "description": "Expected nucleus diameter in analysis pixels; default engine estimate",
+            "description": "Expected nucleus diameter in analysis pixels; default engine estimate. "
+            "cellpose and baseline only; bioimageio ignores it (native scale)",
         },
-        "flow_threshold": {"type": "number", "minimum": 0, "maximum": 3, "default": 0.4},
-        "cellprob_threshold": {"type": "number", "minimum": -6, "maximum": 6, "default": 0.0},
+        "flow_threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3,
+            "default": 0.4,
+            "description": "cellpose only",
+        },
+        "cellprob_threshold": {
+            "type": "number",
+            "minimum": -6,
+            "maximum": 6,
+            "default": 0.0,
+            "description": "cellpose only",
+        },
         "min_size_px": {
             "type": "integer",
             "minimum": 0,

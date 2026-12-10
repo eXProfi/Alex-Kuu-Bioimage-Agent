@@ -12,7 +12,9 @@ contains only the runtime web packages listed here.
 | Package | Version | Licence | Role |
 |---|---|---|---|
 | Cellpose | 3.1.1.3 | BSD-3-Clause | Default segmentation engine (`nuclei` model) |
-| PyTorch (CPU build) | 2.15.0+cpu | BSD-3-Clause (BSD-style; bundled components: Apache-2.0, BSD-2-Clause, BSL-1.0, ISC, MIT, Zlib) | Cellpose inference |
+| PyTorch (CPU build) | 2.15.0+cpu | BSD-3-Clause (BSD-style; bundled components: Apache-2.0, BSD-2-Clause, BSL-1.0, ISC, MIT, Zlib) | Cellpose and bioimage.io model inference |
+| bioimageio.core, bioimageio.spec | 0.12.0, 0.5.15.0 | MIT | `bioimageio` engine: RDF loading and validation, preprocessing, TorchScript adapter, tiling |
+| xarray, dask | 2026.9.0, 2026.11.0 | Apache-2.0; BSD-3-Clause | Tensor and blocking layer under bioimageio.core |
 | FastAPI | 0.166.0 | MIT | REST API |
 | Starlette | 1.10.0 | BSD-3-Clause | ASGI toolkit under FastAPI |
 | Uvicorn | 0.56.0 | BSD-3-Clause | ASGI server |
@@ -27,7 +29,7 @@ contains only the runtime web packages listed here.
 | SciPy | 1.18.1 | BSD-3-Clause | Image processing (distance transform, labelling) |
 | pandas | 3.1.2 | BSD-3-Clause | Measurement tables |
 | Pillow | 13.0.0 | MIT-CMU | PNG reading, tiles and overlays |
-| httpx | 0.29.0 | BSD-3-Clause | HTTP client (IDR API, stdio bridge) |
+| httpx | 0.29.0 | BSD-3-Clause | HTTP client (IDR API, stdio bridge, model downloads) |
 | Typer | 0.29.3 | MIT | `bia` command line |
 | platformdirs | 4.14.10 | MIT | Default per-user data directory |
 | opencv-python-headless | 5.1.0.95 | Apache-2.0 | Cellpose dependency |
@@ -41,7 +43,8 @@ The LGPL-3.0 packages (`fastremap`, `fill-voids`) and the MPL-2.0 packages
 packages that can be replaced in the environment; their source code is
 published on PyPI and their licence texts ship with them. The remaining
 transitive Python dependencies are under permissive licences (MIT, BSD,
-Apache-2.0, ISC, PSF); `uv export --frozen --no-dev` lists them.
+Apache-2.0, ISC, PSF; `email-validator`, pulled in by bioimageio.spec, is
+under the Unlicense); `uv export --frozen --no-dev` lists them.
 
 ## Web client (bundled into `web/dist`)
 
@@ -79,10 +82,19 @@ Apache-2.0).
 |---|---|---|---|
 | Cellpose `nuclei` network `nucleitorch_0` | https://www.cellpose.org/models/nucleitorch_0 (downloaded by Cellpose 3.1) | BSD-3-Clause, distributed with Cellpose | SHA-256 `89ca45e4a45048d5010d29621466b1274b91b3dcb9714dce9f9e90a9a8671303`, 26 563 614 bytes |
 | Cellpose `nuclei` size model `size_nucleitorch_0.npy` | https://www.cellpose.org/models/size_nucleitorch_0.npy | BSD-3-Clause, distributed with Cellpose | SHA-256 `a79107c9f284b569dd65f3a7363014d613a3403241c062822f07b6f026b4d3ef`, 3 627 bytes |
+| bioimage.io model `affable-shark` ("NucleiSegmentationBoundaryModel", RDF version 1.2), files `rdf.yaml`, `weights-torchscript.pt`, `test_input_0.npy`, `test_output_0.npy` | https://hypha.aicell.io/bioimage-io/artifacts/affable-shark (artifact version `v0`); baked into the CPU image | CC-BY-4.0 | Weights SHA-256 `8410950508655a300793b389c815dc30b1334062fc1dadb1e15e55a93cbb99a0`, 115 899 173 bytes; all four pins in [docs/VERSIONS.md](docs/VERSIONS.md) |
 
 Cellpose: Stringer, C., Wang, T., Michaelos, M. and Pachitariu, M. (2021),
 "Cellpose: a generalist algorithm for cellular segmentation", Nature Methods
 18, 100–106.
+
+`affable-shark`: Constantin Pape (EMBL Heidelberg), BioImage Model Zoo, CC-BY-4.0,
+concept DOI 10.5281/zenodo.5764892. Trained with torch-em (doi:10.5281/zenodo.5108853)
+on the Data Science Bowl 2018 nuclei (Caicedo, J. C. et al. (2019), "Nucleus
+segmentation across imaging experiments: the 2018 Data Science Bowl", Nature
+Methods 16, 1247–1253); U-Net architecture: Ronneberger, O., Fischer, P. and
+Brox, T. (2015), MICCAI, doi:10.1007/978-3-319-24574-4_28. The model is used
+unmodified; this project adds its own seeded-watershed post-processing.
 
 ## Data
 

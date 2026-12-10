@@ -394,7 +394,7 @@ def test_image_reads_status_demo_data_and_mcp_registry(make_app, bia_settings: S
 
     status = app.status()
     assert status.device == "cpu" and status.queue.capacity == bia_settings.queue_capacity
-    assert {e.name for e in status.engines} == {"baseline", "cellpose"} and status.offline
+    assert [e.name for e in status.engines] == ["cellpose", "bioimageio", "baseline"] and status.offline
     assert status.mcp_stdio_command == [
         sys.executable,
         "-m",

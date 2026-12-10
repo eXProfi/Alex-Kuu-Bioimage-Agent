@@ -8,7 +8,7 @@
 
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import type { EngineName } from '../api/types';
+import { ENGINE_NAMES, type EngineName } from '../api/types';
 import { isLocale, type Locale } from '../lib/locale';
 import type { PlaneState } from '../lib/plane';
 import { isTabId, type TabId } from './tabs';
@@ -202,7 +202,7 @@ export function sanitizePersisted(raw: unknown): PersistedStudio {
         ? { ref: display.ref, channels: display.channels as Record<string, ChannelDisplay> }
         : null,
     analysis: {
-      engine: analysis.engine === 'baseline' ? 'baseline' : 'cellpose',
+      engine: ENGINE_NAMES.includes(analysis.engine as EngineName) ? (analysis.engine as EngineName) : 'cellpose',
       diameter: typeof analysis.diameter === 'string' ? analysis.diameter : '',
     },
     jobFilter: ['all', 'active', 'failed', 'finished'].includes(s.jobFilter as string) ? (s.jobFilter as JobFilter) : 'all',

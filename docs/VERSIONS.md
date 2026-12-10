@@ -51,6 +51,49 @@ matter for behaviour, provenance and licences ([THIRD_PARTY](../THIRD_PARTY.md))
 | Vite, TypeScript, Vitest | 8.4.2, 7.0.2, 5.1.2 | Web build and unit tests. |
 | Playwright, `@axe-core/playwright` | 1.65.2, 4.14.1 | Screenshots and accessibility scan. |
 
+## Pinned bioimage.io model (engine `bioimageio`, task_0004)
+
+The pins live in `src/bioimage_agent/engines/bioimageio.py` (`AFFABLE_SHARK`),
+the single pin source. `bia models pull`, the Docker image build and the CI test
+job all verify against it; this table repeats it for review. Read on 2026-12-10.
+
+| Field | Value |
+|---|---|
+| RDF ID | `affable-shark` (BioImage Model Zoo; name "NucleiSegmentationBoundaryModel") |
+| RDF version | `1.2` (format_version 0.5.7; zoo artifact version `v0`) |
+| Licence | CC-BY-4.0 (model by Constantin Pape, EMBL Heidelberg; trained with torch-em on Data Science Bowl 2018 fluorescence nuclei) |
+| Weights format | `torchscript` (the RDF also offers `pytorch_state_dict`, which would import the package's `unet.py`; not used) |
+| Source | `https://hypha.aicell.io/bioimage-io/artifacts/affable-shark/files/<name>?version=v0` |
+| `rdf.yaml` | 4,656 bytes, SHA-256 `d918f2015f272d3a146ac7dfc4c25486377f6d6703bc1b3421f531c7b3a2ba15` (equals the zoo collection's `file_sha256`) |
+| `weights-torchscript.pt` | 115,899,173 bytes, SHA-256 `8410950508655a300793b389c815dc30b1334062fc1dadb1e15e55a93cbb99a0` (equals the RDF's declared `sha256`; recorded as `engine.model.sha256`) |
+| `test_input_0.npy` | 262,272 bytes, SHA-256 `c29bd6e16e3f7856217b407ba948222b1c2a0da41922a0f79297e25588614fe2` |
+| `test_output_0.npy` | 524,416 bytes, SHA-256 `510181f38930e59e4fd8ecc03d6ea7c980eb6609759655f2d4a41fe36108d5f5` |
+| Self-test tolerance | RDF declares none; `bioimageio.spec` defaults: rtol 1e-3, atol 1e-3, at most 100 mismatched elements per million |
+| Post-processing | Seeded watershed of torch-em `watershed_from_components`: seeds `foreground - boundary > 0.5` (8-connected), mask `foreground > 0.5`, then `min_size_px`; recorded in `engine.effective_params.postprocessing` |
+
+Choice. Of the zoo's 2-D nuclei models with TorchScript or state-dict weights,
+`affable-shark` is the most used one under a permissive licence whose output
+becomes instances without outside code (StarDist-style models need polygon NMS
+outside the RDF; `naked-rabbit` carries the SAM licence, `happy-elephant` a
+non-commercial one, `sneaky-panda` is 3-D, `merry-gorilla` needs the Cellpose
+architecture code, `romantic-shark` duplicates `affable-shark`).
+
+Runtime decision: `bioimageio.core` 0.12.0 with `bioimageio.spec` 0.5.15.0
+(`bioimageio.core>=0.12,<0.13` in `pyproject.toml`). It pays off: the spec loads
+and validates the RDF, and the core applies the declared preprocessing
+(`zero_mean_unit_variance`), runs the TorchScript adapter, and tiles with the
+declared halo, so none of that is reimplemented. The package-level
+`bioimageio.core.test_model` is not used because it insists on file-IO checks
+of every package file (covers, documentation, the state-dict weights and
+`unet.py`, about 232 MB); the engine instead runs the same reproduction steps
+(preprocess, whole-tensor forward, postprocess, `np.isclose` with the RDF
+tolerance) on the four pinned files. Cost, read from `uv lock`: 18 packages
+added, none changed or removed: bioimageio-core 0.12.0, bioimageio-spec
+0.5.15.0, cloudpickle 3.1.3, dask 2026.11.0, distro 1.9.0, dnspython 2.9.2,
+email-validator 2.4.0, exceptiongroup 1.3.2, genericache 0.5.2, locket 1.0.0,
+loguru 0.8.0, markdown 3.11.4, partd 1.4.2, ruyaml 0.91.0, toolz 1.2.0,
+win32-setctime 1.2.1 (Windows only), xarray 2026.9.0, zipp 4.1.2.
+
 The Docker Hub tags `python:3.12-slim-bookworm` and `node:24-bookworm-slim`
 could not be checked against Docker Hub from the development machine on
 2026-12-09 (its TLS certificate failed verification there); the first image

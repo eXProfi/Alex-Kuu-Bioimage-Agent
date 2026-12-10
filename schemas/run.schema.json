@@ -48,6 +48,18 @@
           "title": "Effective Params",
           "type": "object"
         },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pinned published model (bioimageio engine)"
+        },
         "model_id": {
           "title": "Model Id",
           "type": "string"
@@ -67,6 +79,7 @@
         "name": {
           "enum": [
             "cellpose",
+            "bioimageio",
             "baseline"
           ],
           "title": "Name",
@@ -318,6 +331,45 @@
       "title": "InputRecord",
       "type": "object"
     },
+    "ModelIdentity": {
+      "additionalProperties": false,
+      "description": "Identity of a pinned published model: ``engine.model`` of a run manifest.",
+      "properties": {
+        "rdf_id": {
+          "description": "bioimage.io resource ID, e.g. affable-shark",
+          "title": "Rdf Id",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256 of the weights file that ran",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "version": {
+          "description": "Resource version from the RDF",
+          "title": "Version",
+          "type": "string"
+        },
+        "weights_format": {
+          "enum": [
+            "torchscript",
+            "pytorch_state_dict",
+            "onnx"
+          ],
+          "title": "Weights Format",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rdf_id",
+        "version",
+        "weights_format",
+        "sha256"
+      ],
+      "title": "ModelIdentity",
+      "type": "object"
+    },
     "PixelSize": {
       "additionalProperties": false,
       "description": "Physical size of one level-0 pixel, always normalised to micrometres.",
@@ -409,6 +461,7 @@
       "properties": {
         "cellprob_threshold": {
           "default": 0.0,
+          "description": "cellpose only",
           "maximum": 6,
           "minimum": -6,
           "title": "Cellprob Threshold",
@@ -436,13 +489,14 @@
             }
           ],
           "default": null,
-          "description": "Expected object diameter in analysis pixels; null = engine default",
+          "description": "Expected object diameter in analysis pixels; null = engine default. cellpose and baseline only; bioimageio ignores it (native scale) and lists it in effective_params.ignored_params",
           "title": "Diameter Px"
         },
         "engine": {
           "default": "cellpose",
           "enum": [
             "cellpose",
+            "bioimageio",
             "baseline"
           ],
           "title": "Engine",
@@ -450,6 +504,7 @@
         },
         "flow_threshold": {
           "default": 0.4,
+          "description": "cellpose only",
           "maximum": 3,
           "minimum": 0,
           "title": "Flow Threshold",
@@ -464,7 +519,7 @@
         },
         "model": {
           "default": "nuclei",
-          "description": "Cellpose model type, or 'otsu-watershed'",
+          "description": "Cellpose model type, 'otsu-watershed' (baseline), or the pinned bioimage.io RDF ID ('nuclei' selects the engine's pinned nuclei model)",
           "title": "Model",
           "type": "string"
         },

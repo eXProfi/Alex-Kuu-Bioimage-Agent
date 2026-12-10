@@ -196,6 +196,7 @@ jobs:
         run: |
           echo "BIA_HOME=$RUNNER_TEMP/bia-home" >> "$GITHUB_ENV"
           echo "CELLPOSE_LOCAL_MODELS_PATH=$RUNNER_TEMP/cellpose-models" >> "$GITHUB_ENV"
+          echo "BIA_MODELS_DIR=$RUNNER_TEMP/bia-models" >> "$GITHUB_ENV"
 
       # The pinned weight files (name, size, SHA-256) live in engines/cellpose.py, so its
       # hash keys the cache; the next step verifies every file against the pins anyway.
@@ -204,6 +205,14 @@ jobs:
         with:
           path: ${{ runner.temp }}/cellpose-models
           key: cellpose-nuclei-${{ runner.os }}-${{ hashFiles('src/bioimage_agent/engines/cellpose.py') }}
+
+      # Same for the pinned bioimage.io model: its files (name, size, SHA-256) are pinned
+      # in engines/bioimageio.py; `bia models pull` verifies them and runs the self-test.
+      - name: bioimage.io model cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bia-models
+          key: bioimageio-models-${{ runner.os }}-${{ hashFiles('src/bioimage_agent/engines/bioimageio.py') }}
 
       - name: Python environment (uv sync --frozen)
         run: uv sync --frozen
@@ -214,15 +223,18 @@ jobs:
           from bioimage_agent.settings import Settings;
           print('weights ok:', sorted(CellposeEngine(Settings()).ensure_weights()))"
 
+      - name: bioimage.io model (download on a cache miss, verify the pins, self-test)
+        run: uv run --frozen --no-sync bia models pull
+
       - name: Python tests (pytest tests/product)
         run: uv run --frozen --no-sync pytest tests/product
 
-      - name: F2 through the CLI on baseline and cellpose (offline)
+      - name: F2 through the CLI on every engine (offline)
         env:
           BIA_OFFLINE: "true"
         run: |
           uv run --frozen --no-sync bia demo-data --json
-          for engine in baseline cellpose; do
+          for engine in baseline cellpose bioimageio; do
             uv run --frozen --no-sync bia segment "$F2_REF" --engine "$engine" --json > "$RUNNER_TEMP/f2-$engine.json"
             uv run --frozen --no-sync python -c "import json, sys; job = json.load(open(sys.argv[1])); print(sys.argv[2], job['state'], job['run_id'], job.get('object_count')); sys.exit(0 if job['state'] == 'succeeded' and (job.get('object_count') or 0) > 0 else 1)" "$RUNNER_TEMP/f2-$engine.json" "$engine"
           done
@@ -275,6 +287,8 @@ jobs:
           chmod 0777 "$RUNNER_TEMP/out/bia-run-f2/runs" "$RUNNER_TEMP/out/bia-run-f2/data" \
             "$RUNNER_TEMP/out/smoke/runs" "$RUNNER_TEMP/out/smoke/data"
 
+      # Both baked models: Cellpose (segment.json) and the pinned bioimage.io model
+      # (segment-bioimageio.json, whose manifest must carry the engine.model identity).
       - name: bia demo-data and bia segment on F2 inside the container (no network)
         run: |
           run_bia() {
@@ -283,13 +297,19 @@ jobs:
           }
           run_bia demo-data --json | tee "$OUT/bia-run-f2/demo-data.json"
           run_bia segment "$F2_REF" --engine cellpose --json > "$OUT/bia-run-f2/segment.json"
+          run_bia segment "$F2_REF" --engine bioimageio --json > "$OUT/bia-run-f2/segment-bioimageio.json"
           python3 - "$OUT/bia-run-f2" <<'PY'
           import json, pathlib, sys
           root = pathlib.Path(sys.argv[1])
-          job = json.loads((root / "segment.json").read_text())
-          manifest = json.loads((root / "runs" / job["run_id"] / "manifest.json").read_text())
-          print(f"{job['run_id']}: job {job['state']}, manifest {manifest['status']}, {manifest.get('object_count')} objects")
-          ok = job["state"] == "succeeded" and manifest["status"] == "succeeded" and (manifest.get("object_count") or 0) > 0
+          ok = True
+          for name in ("segment.json", "segment-bioimageio.json"):
+              job = json.loads((root / name).read_text())
+              manifest = json.loads((root / "runs" / job["run_id"] / "manifest.json").read_text())
+              model = manifest["engine"].get("model")
+              print(f"{job['run_id']}: {manifest['engine']['name']}, job {job['state']}, manifest {manifest['status']}, {manifest.get('object_count')} objects, model {model}")
+              ok = ok and job["state"] == "succeeded" and manifest["status"] == "succeeded" and (manifest.get("object_count") or 0) > 0
+              if manifest["engine"]["name"] == "bioimageio":
+                  ok = ok and model is not None and len(model.get("sha256", "")) == 64
           sys.exit(0 if ok else 1)
           PY
 

@@ -10,10 +10,11 @@ Canonical code contracts already written (read them, do not redefine them):
 
 - `src/bioimage_agent/domain/types.py` — every public value type and JSON shape.
 - `src/bioimage_agent/domain/errors.py` — `ErrorCode`, `BiaError`, `ErrorPayload`, HTTP and exit codes.
-- `src/bioimage_agent/domain/ports.py` — `ImageSource`, `SegmentationEngine`, `CancelToken`, `ProgressFn`.
+- `src/bioimage_agent/domain/ports.py` — `ImageSource`, `SegmentationEngine`, `PinnedModelProvider`, `CancelToken`, `ProgressFn`.
 - `src/bioimage_agent/settings.py` — `Settings` (`BIA_*` environment variables).
 - `pyproject.toml`, `uv.lock` — Python 3.12 dependencies (cellpose 3.1.1.3, torch 2.15 CPU,
-  mcp 2.3.0, zarr 3.4.2, fastapi 0.166, numpy 2.0.2, pandas 3.1, scikit-image 0.26, tifffile 2026.4).
+  bioimageio.core 0.12.0, mcp 2.3.0, zarr 3.4.2, fastapi 0.166, numpy 2.0.2, pandas 3.1,
+  scikit-image 0.26, tifffile 2026.4).
 
 ## 1. Decisions recorded for this slice
 
@@ -26,6 +27,7 @@ Canonical code contracts already written (read them, do not redefine them):
 | A standalone CLI invocation embeds its own `App`; the server picks up runs written by others by watching the run store | Specification "State ownership". |
 | Job records persist as small JSON files so a restart marks unfinished jobs `cancelled` with reason "server restart" | Specification "Saving and reopening". |
 | React 19 and current major versions of web libraries | Current stable releases at implementation time. |
+| Second engine `bioimageio` (task_0004) runs one pinned BioImage Model Zoo model, `affable-shark` 1.2 TorchScript, through `bioimageio.core`; the pins (size and SHA-256 of `rdf.yaml`, weights and test tensors) live only in `engines/bioimageio.py`, and a model is used only after its packaged test reproduces within the RDF tolerance | One pin source for code, image and CI; TorchScript runs no package Python code; the self-test proves the runtime reproduces the published model. Details and alternatives in [VERSIONS](../VERSIONS.md). |
 | F1 (IDR 6001240) is unreachable from the development machine on 2026-12-09 (EBI S3 refuses TCP 443; IDR web certificate expired). The IDR source is implemented to NGFF 0.4 and stays the default example; proof uses a reachable public OME-Zarr nuclei image added to the allow-list, plus F2 offline | Task card acceptance 1 allows a substitute image with the reason recorded. |
 
 ## 2. Package layout and ownership
@@ -69,7 +71,7 @@ OME-Zarr image group; HTTPS only; host must be in `settings.allowed_hosts`,
 else `SOURCE_FORBIDDEN`); `file:<path>` relative to `settings.resolved_data_root`
 or absolute inside it (resolve symlinks; anything outside → `SOURCE_FORBIDDEN`).
 `settings.offline` → remote refs fail with `SOURCE_UNREACHABLE` "offline mode".
-Canonical ref strings: `idr:6001240`, `zarr:https://host/a/b.zarr`, `file:demo/f2_synthetic.tif` (POSIX separators, relative to data root).
+Canonical ref strings: `idr:6001240`, `zarr:https://host/a/b.zarr`, `file:demo/f2_synthetic.ome.tif` (POSIX separators, relative to data root).
 
 Readers: NGFF 0.4 multiscales (`.zattrs` `multiscales`, `omero` channels and
 windows, `coordinateTransformations` scale → µm; units `micrometer`,
@@ -125,6 +127,24 @@ def create_engines(settings: Settings) -> dict[EngineName, SegmentationEngine]  
 #     CellposeEngine(settings, *, model_dir=None, weights_url=WEIGHTS_URL); ensure_weights(cancel, progress)
 #     downloads the pinned files (size + SHA-256 checked, TLS verified) from https://www.cellpose.org/models,
 #     the one fixed download host outside the image allow-list; it also prefetches weights for images.
+# engines/bioimageio.py  class BioimageioEngine  — pinned bioimage.io model (PINNED_MODELS, default
+#     AFFABLE_SHARK) through bioimageio.core; BioimageioEngine(settings, *, models_dir=None).
+#     Files in <models_dir>/bioimageio/<rdf_id>/<version>/ (models_dir = settings.resolved_models_dir);
+#     a missing file is downloaded from the pinned zoo artifact URL (fixed host hypha.aicell.io, TLS
+#     verified against the OS trust store) unless offline → else MODEL_UNAVAILABLE; a file whose size or
+#     SHA-256 differs from its pin, an RDF that fails validation or declares other files, or a self-test
+#     outside the tolerance → MODEL_INVALID; verified files that cannot be loaded or self-tested on a
+#     device (PyTorch, driver, memory) → MODEL_UNAVAILABLE. Any CUDA failure (load, self-test, inference)
+#     unloads the CUDA pipeline and retries on CPU, recorded in effective_params["device_fallback"] as for
+#     Cellpose. The self-test (packaged test input vs. output, RDF tolerance) runs at the first load per
+#     process and device and on every pull. params.model: the RDF ID or "nuclei" (alias of the default);
+#     diameter_px, flow_threshold, cellprob_threshold and tile_overlap are accepted but not applied (native
+#     scale) and listed in effective_params["ignored_params"]. Output: seeded watershed of
+#     foreground/boundary maps; SegmentationOutput.model = ModelIdentity; effective_params records RDF
+#     version and sha256, source, preprocessing, block size and halo, postprocessing, self_test.
+# engines/_common.py  download_pinned(...) — shared by both engines; first removes partial files
+#     (.<name>.*.part) of the same pin untouched for STALE_PARTIAL_S (15 min), left by a killed process.
+#     Implements PinnedModelProvider: pinned_models() and pull_model(rdf_id, cancel, progress).
 
 # measure.py
 def measure(labels: np.ndarray, intensity: np.ndarray, pixel_size: PixelSize | None) -> pd.DataFrame
@@ -243,6 +263,10 @@ class App:
     def reproduce(self, run_id: str, client: str | None = None) -> JobInfo
     def reproduce_report(self, original_run: str, new_run: str) -> ReproduceReport
     def ensure_demo_data(self) -> list[str]             # writes F2 into <data_root>/demo; returns refs
+    # Published models pinned by engines that implement PinnedModelProvider (task_0004)
+    def list_models(self) -> list[PinnedModelInfo]
+    def pull_model(self, rdf_id: str, *, cancel: CancelToken | None = None,
+                   progress: ProgressFn | None = None) -> ModelPullReport   # unknown ID → INVALID_ARGUMENT field model
     # MCP traffic, recorded by mcp_server and published as events
     def record_mcp_call(self, record: McpCallRecord) -> None
     def mcp_client_seen(self, session_id: str, client: str | None, transport: Literal["http", "stdio"]) -> None
@@ -252,6 +276,14 @@ class App:
 ```
 
 `client` strings: `studio`, `cli`, `api`, `mcp:<clientInfo.name>`.
+
+Manifest engine record (`EngineRecord`): `name`, `version`, `model_id`,
+`model_sha256`, `device`, `effective_params` and, for engines that run a pinned
+published model, `model` = `ModelIdentity {rdf_id, version, weights_format,
+sha256}` (`sha256` of the weights file); `model` is absent for `cellpose` and
+`baseline`. Engine names (`EngineName`): `cellpose`, `bioimageio`, `baseline`;
+`StatusInfo.engines` lists every engine with `available` and `reason`, which
+the Studio engine selector shows.
 
 ## 4. REST and WebSocket API (worker api-cli)
 
@@ -313,7 +345,7 @@ Cold catalog, six tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes):
 | `overview` | — | `Overview` (≤ 4 KiB) |
 | `find_images` | `query?`, `folder?`, `limit?` (≤ 25), `cursor?` | `ImagePage` |
 | `inspect_image` | `ref` | `ImageMetadata` (≤ 8 KiB) |
-| `segment` | `ref`, `channel?`, `z?` (int or `"max"`), `t?`, `level?`, `engine?`, `diameter_px?`, `flow_threshold?`, `cellprob_threshold?`, `min_size_px?`, `parent_run?`, `idempotency_key?` | `{job_id, run_id, state, queue_position}` |
+| `segment` | `ref`, `channel?`, `z?` (int or `"max"`), `t?`, `level?`, `engine?` (`cellpose`/`bioimageio`/`baseline`), `diameter_px?`, `flow_threshold?`, `cellprob_threshold?`, `min_size_px?`, `parent_run?`, `idempotency_key?` | `{job_id, run_id, state, queue_position}` |
 | `job` | `job_id`, `action?` (`status`/`wait`/`cancel`), `timeout_s?` (≤ 30) | compact `JobInfo` |
 | `measurements` | `run_id`, `filter?`, `sort?`, `descending?`, `columns?`, `limit?` (≤ 50), `cursor?`, `include_overlay?` | `MeasurementsPage` (+ PNG image content when `include_overlay`) |
 
@@ -332,11 +364,22 @@ latency; sessions through `mcp_client_seen`/`mcp_client_gone`. Byte budgets:
 `bia serve [--host] [--port] [--open-browser/--no-browser]` ·
 `bia mcp [--transport stdio|http] [--server-url URL]` ·
 `bia overview` · `bia find [QUERY] [--folder F]` · `bia inspect REF` ·
-`bia segment REF [--channel N] [--z N|mid|max] [--t N] [--level N] [--engine cellpose|baseline]
+`bia segment REF [--channel N] [--z N|mid|max] [--t N] [--level N] [--engine cellpose|bioimageio|baseline]
 [--diameter PX] [--flow-threshold F] [--cellprob-threshold F] [--min-size PX] [--parent-run ID]` (always waits: the embedded App's worker ends with the command) ·
 `bia runs [--limit N]` · `bia show RUN_ID [--filter EXPR] [--sort COL] [--desc] [--limit N]` ·
 `bia reproduce RUN_ID` (waits, prints `ReproduceReport`, exit 0 only when identical) ·
-`bia jobs` · `bia demo-data` · `bia export-schemas [--out DIR]`.
+`bia jobs` · `bia demo-data` · `bia export-schemas [--out DIR]` ·
+`bia models list` (pinned models, file pins, cache state) ·
+`bia models pull [RDF_ID]` (default every pinned model: download missing files,
+verify every SHA-256, run the self-test; `MODEL_INVALID`/`MODEL_UNAVAILABLE`
+exit 4).
+
+Settings for models: `BIA_MODELS_DIR` (`Settings.models_dir`, default
+`<cache_dir>/models`, where `cache_dir` defaults to `<BIA_HOME>/cache`). In a
+development checkout the git-ignored `.cache/models` is the model cache of the
+test suite (`tests/product/test_engines.py`) when neither `BIA_MODELS_DIR` nor
+`BIA_CACHE_DIR` is set; set `BIA_MODELS_DIR=.cache/models` to share it with the
+CLI, server and MCP. An installed package keeps the `<BIA_HOME>` default.
 
 `serve` builds the App with `watch_store=True`, prints the launch URL, waits
 for readiness, then opens the browser unless `--no-browser`.
@@ -359,7 +402,9 @@ catalogs parse and have identical key sets. Playwright config captures
 `docker/Dockerfile.cpu`: stage 1 node builds `web/dist`; stage 2 python 3.12
 slim with uv installs from `uv.lock` (`--frozen --no-dev`), bakes Cellpose
 `nuclei` weights into `/opt/cellpose-models` (`CELLPOSE_LOCAL_MODELS_PATH`),
-records their SHA-256, runs as a non-root user with `BIA_HOME=/home/bia`,
+records their SHA-256, bakes the pinned bioimage.io model with `bia models pull` (pins,
+download and self-test from `engines/bioimageio.py`) into `/opt/bia-models`
+(`BIA_MODELS_DIR`), runs as a non-root user with `BIA_HOME=/home/bia`,
 `BIA_RUNS_DIR=/runs`, `BIA_DATA_ROOT=/data`; `ENTRYPOINT ["bia"]`, default
 command `serve --host 0.0.0.0 --no-browser`. Launchers are generated from
 `docs/project-entrypoints.json` by `scripts/project_entrypoints.py generate`.

@@ -47,7 +47,8 @@ export const EVENTS_SCHEMA = 'bia.events/1';
 
 export type SourceKind = 'idr' | 'zarr' | 'file';
 export type ImageFormat = 'ome-zarr' | 'ome-tiff' | 'tiff' | 'png';
-export type EngineName = 'cellpose' | 'baseline';
+export type EngineName = 'cellpose' | 'bioimageio' | 'baseline';
+export const ENGINE_NAMES: readonly EngineName[] = ['cellpose', 'bioimageio', 'baseline'];
 export type Device = 'cpu' | 'cuda' | 'auto';
 export type JobState = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 export type Stage = 'fetch' | 'normalize' | 'segment' | 'postprocess' | 'measure' | 'write';
@@ -274,11 +275,20 @@ export interface InputRecord {
   licence?: string | null;
 }
 
+/** Pinned published model that ran (`engine.model` of a manifest). */
+export interface ModelIdentity {
+  rdf_id: string;
+  version: string;
+  weights_format: 'torchscript' | 'pytorch_state_dict' | 'onnx';
+  sha256: string;
+}
+
 export interface EngineRecord {
   name: EngineName;
   version: string;
   model_id: string;
   model_sha256?: string | null;
+  model?: ModelIdentity | null;
   device: 'cpu' | 'cuda';
   effective_params: Record<string, unknown>;
 }
