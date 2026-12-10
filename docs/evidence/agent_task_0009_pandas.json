@@ -1,0 +1,140 @@
+[
+  {
+    "conversation": "conv_8f1415386301",
+    "question": "How many nuclei larger than 30 µm² are in file:demo/f2_synthetic.ome.tif?",
+    "run_id": "run_20261210T122633Z_8118af11",
+    "filter": "area_um2 > 30",
+    "parent_run": null,
+    "diameter_px": null,
+    "engine": "cellpose",
+    "plane": {
+      "t": 0,
+      "c": 0,
+      "z": null,
+      "level": 0
+    },
+    "channel_name": "nuclei",
+    "z_resolved": 0,
+    "tool_matched": 25,
+    "tool_total": 36,
+    "pandas_matched": 25,
+    "pandas_total": 36,
+    "answer": "There are 25 nuclei larger than 30 µm² in the specified file. The total number of segmented objects in this run was 36.\n\nSources: run_id=run_20261210T122633Z_8118af11; filter=area_um2 > 30; manifest=bia://runs/run_20261210T122633Z_8118af11/manifest.json",
+    "agree": true
+  },
+  {
+    "conversation": "conv_8f1415386301",
+    "question": "Objects look over-split, try diameter 25",
+    "run_id": "run_20261210T122757Z_040ca2eb",
+    "filter": "area_um2 > 30",
+    "parent_run": "run_20261210T122633Z_8118af11",
+    "diameter_px": 25.0,
+    "engine": "cellpose",
+    "plane": {
+      "t": 0,
+      "c": 0,
+      "z": null,
+      "level": 0
+    },
+    "channel_name": "nuclei",
+    "z_resolved": 0,
+    "tool_matched": 25,
+    "tool_total": 36,
+    "pandas_matched": 25,
+    "pandas_total": 36,
+    "answer": "There are 25 nuclei larger than 30 µm² in the revised segmentation run. The total number of segmented objects in this run was 36.\n\nSources: run_id=run_20261210T122757Z_040ca2eb; filter=area_um2 > 30; manifest=bia://runs/run_20261210T122757Z_040ca2eb/manifest.json",
+    "agree": true
+  },
+  {
+    "conversation": "conv_b55e7d14b104",
+    "question": "How many nuclei larger than 30 µm² are in zarr:https://allencell.s3.amazonaws.com/aics/nuc-morph-dataset/hipsc_fov_nuclei_timelapse_dataset/hipsc_fov_nuclei_timelapse_data_used_for_analysis/pcna_dna_dye_fov_timelapse_dataset/20230414_01/raw.ome.zarr (channel 1)?",
+    "run_id": "run_20261210T122820Z_d69f6c2b",
+    "filter": "area_um2 > 30",
+    "parent_run": null,
+    "diameter_px": null,
+    "engine": "cellpose",
+    "plane": {
+      "t": 0,
+      "c": 1,
+      "z": null,
+      "level": 0
+    },
+    "channel_name": "Spy650",
+    "z_resolved": 75,
+    "tool_matched": 158,
+    "tool_total": 160,
+    "pandas_matched": 158,
+    "pandas_total": 160,
+    "answer": "There are 158 nuclei larger than 30 µm² in the specified image plane. The total number of segmented objects in this run was 160.\n\nSources: run_id=run_20261210T122820Z_d69f6c2b; filter=area_um2 > 30; manifest=bia://runs/run_20261210T122820Z_d69f6c2b/manifest.json",
+    "agree": true
+  },
+  {
+    "conversation": "conv_b55e7d14b104",
+    "question": "Objects look over-split, try diameter 25",
+    "run_id": "run_20261210T123046Z_22cafaed",
+    "filter": "area_um2 > 30",
+    "parent_run": "run_20261210T122820Z_d69f6c2b",
+    "diameter_px": 25.0,
+    "engine": "cellpose",
+    "plane": {
+      "t": 0,
+      "c": 1,
+      "z": null,
+      "level": 0
+    },
+    "channel_name": "Spy650",
+    "z_resolved": 75,
+    "tool_matched": 3,
+    "tool_total": 10,
+    "pandas_matched": 3,
+    "pandas_total": 10,
+    "answer": "There are 3 nuclei larger than 30 µm² in the revised run. The total number of segmented objects in this run was 10.\n\nSources: run_id=run_20261210T123046Z_22cafaed; filter=area_um2 > 30; manifest=bia://runs/run_20261210T123046Z_22cafaed/manifest.json",
+    "agree": true
+  },
+  {
+    "conversation": "conv_67d6eca2d659",
+    "question": "How many nuclei larger than 30 µm² are in file:demo/f2_synthetic.ome.tif?",
+    "run_id": "run_20261210T123338Z_fe8aadc1",
+    "filter": "area_um2 > 30",
+    "parent_run": null,
+    "diameter_px": null,
+    "engine": "cellpose",
+    "plane": {
+      "t": 0,
+      "c": 0,
+      "z": null,
+      "level": 0
+    },
+    "channel_name": "nuclei",
+    "z_resolved": 0,
+    "tool_matched": 25,
+    "tool_total": 36,
+    "pandas_matched": 25,
+    "pandas_total": 36,
+    "answer": "There are 25 nuclei larger than 30 µm² in the file. Out of a total of 36 segmented objects, 25 matched the specified area filter.\n\nSources: run_id=run_20261210T123338Z_fe8aadc1; filter=area_um2 > 30; manifest=bia://runs/run_20261210T123338Z_fe8aadc1/manifest.json",
+    "agree": true
+  },
+  {
+    "conversation": "conv_67d6eca2d659",
+    "question": "Objects look over-split, try diameter 25",
+    "run_id": "run_20261210T123405Z_5b6986a1",
+    "filter": "area_um2 > 30",
+    "parent_run": "run_20261210T123338Z_fe8aadc1",
+    "diameter_px": 25.0,
+    "engine": "cellpose",
+    "plane": {
+      "t": 0,
+      "c": 0,
+      "z": null,
+      "level": 0
+    },
+    "channel_name": "nuclei",
+    "z_resolved": 0,
+    "tool_matched": 25,
+    "tool_total": 36,
+    "pandas_matched": 25,
+    "pandas_total": 36,
+    "answer": "There are 25 nuclei larger than 30 µm² in the revised segmentation run. This new run, using a diameter of 25 px, still identified 25 objects matching the area filter out of a total of 36.\n\nSources: run_id=run_20261210T123405Z_5b6986a1; filter=area_um2 > 30; manifest=bia://runs/run_20261210T123405Z_5b6986a1/manifest.json",
+    "agree": true
+  }
+]

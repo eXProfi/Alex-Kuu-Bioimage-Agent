@@ -50,13 +50,15 @@ change there, describe it in your final report.
 | `groundtruth/**`, `evaluation.py`, `tracking.py`, `tests/product/test_evaluation.py`, `web/src/components/runs/**`, `web/src/components/evaluation/**`, `web/e2e/provenance.spec.ts` (task_0005) | lead |
 | `edits.py`, `launcher.py`, `napari_viewer.py`, `tests/product/test_manual_edit.py`, `web/e2e/napari.spec.ts` (task_0006) | lead |
 | `batches.py`, `groundtruth/b20_bbbc039.json`, `tests/product/test_batches.py`, `web/src/components/batch/**`, `web/e2e/batch.spec.ts` (task_0007) | lead |
+| `agent/**`, `api/assistant.py`, `mcp_server/inprocess.py`, `tests/product/test_agent.py`, `web/src/components/assistant/**`, `web/src/components/mcp/ConsolePanels.tsx`, `web/src/state/measurementsLink.ts`, `web/e2e/assistant.spec.ts` (task_0009) | lead |
 | `docker/**`, `.dockerignore`, `docs/project-entrypoints.json`, `build.bat`, `run.bat`, `run-mcp.bat`, `build.sh`, `run.sh`, `run-mcp.sh`, `scripts/build_product.py`, `scripts/check_architecture.py`, `docs/VERSIONS.md`, `README.md`, `THIRD_PARTY.md`, `tests/fixtures/**` | worker **packaging** |
 
 Inward dependency rule (enforced by `scripts/check_architecture.py`):
 `domain` imports nothing from the package; `sources`, `engines`, `measure`,
 `qc`, `labels_io`, `render`, `fixtures`, `evaluation`, `groundtruth`, `tracking` import only `domain` and `settings`;
-`store`, `jobs`, `batches`, `events`, `pipeline`, `paging`, `filters`, `environment`, `edits`, `launcher` import
-those plus `domain`/`settings`; `app` composes everything below it; `api`,
+`store`, `jobs`, `batches`, `events`, `pipeline`, `paging`, `filters`, `environment`, `edits`, `launcher`, `agent` import
+those plus `domain`/`settings` (`agent` uses only `domain` ports and `settings`; it reaches tools through the
+`ToolCaller` port, never through `mcp_server`); `app` composes everything below it; `api`,
 `mcp_server`, `cli` import only `app`, `domain`, `settings` (and
 `logging_setup`); `napari_viewer` (interface, imported lazily by `cli view`) imports
 only `app`, `domain` and `napari`. Interfaces never import `sources`, `engines` or `store`.
@@ -314,11 +316,24 @@ class App:
     def pull_model(self, rdf_id: str, *, cancel: CancelToken | None = None,
                    progress: ProgressFn | None = None) -> ModelPullReport   # unknown ID → INVALID_ARGUMENT field model
     # MCP traffic, recorded by mcp_server and published as events
-    def record_mcp_call(self, record: McpCallRecord) -> None
-    def mcp_client_seen(self, session_id: str, client: str | None, transport: Literal["http", "stdio"]) -> None
+    def record_mcp_call(self, record: McpCallRecord, exchange: McpExchange | None = None) -> None
+        # exchange: request/response JSON text (each ≤ 64 KiB, truncation flagged); the last 200 are kept
+    def mcp_call_detail(self, call_id: str) -> McpCallDetail   # unknown/evicted call → INVALID_ARGUMENT field call_id
+    def mcp_client_seen(self, session_id: str, client: str | None, transport: McpTransport) -> None
+        # McpTransport = "http" | "stdio" | "in-process"
     def mcp_client_gone(self, session_id: str) -> None
     def mcp_calls(self, limit: int = 100) -> list[McpCallRecord]
     def mcp_clients(self) -> list[McpClientInfo]
+    # Built-in assistant (task_0009); see "Built-in assistant" below
+    async def attach_assistant_tools(self, caller: ToolCaller) -> None
+    def detach_assistant_tools(self) -> None
+    def assistant_status(self) -> AssistantStatus
+    def create_conversation(self) -> Conversation          # no provider → MODEL_UNAVAILABLE with the hint
+    def conversation(self, conversation_id: str) -> Conversation
+    def ask(self, conversation_id: str, request: AssistantMessageRequest) -> tuple[Conversation, str]  # BUSY while a turn runs
+    async def run_assistant_turn(self, conversation_id: str, turn_id: str) -> None   # never raises
+    def transcript(self, conversation_id: str) -> Transcript   # bia.transcript/1
+    def transcript_markdown(self, conversation_id: str) -> str
     # Runs & Provenance and Evaluation (task_0005)
     def run_history(self, limit: int = 200) -> list[RunHistoryItem]    # runs and cancelled jobs, newest first
     def lineage(self, run_id: str) -> Lineage                       # ancestors and all descendants
@@ -563,6 +578,62 @@ raw analysis plane is cached per plane SHA-256 (4 planes, 256 MiB).
 prefix, null for the algorithmic baseline) and `licence` (SPDX: Cellpose
 `BSD-3-Clause`, bioimage.io model licence, baseline `MIT`).
 
+### Built-in assistant (task_0009)
+
+`agent/` (service layer) holds the Studio's built-in assistant. Ports in
+`domain/ports.py`:
+
+```python
+class AgentProvider(Protocol):          # name "ollama" | "anthropic", model, endpoint, local
+    async def complete(self, system: str, messages: Sequence[AgentMessage],
+                       tools: Sequence[ToolDefinition]) -> AgentReply
+class ToolCaller(Protocol):             # client (MCP clientInfo name)
+    async def list_tools(self) -> list[ToolDefinition]
+    async def call(self, name: str, arguments: dict[str, Any]) -> ToolCallOutcome
+```
+
+* Providers (`agent/providers.py`): `OllamaProvider` (`POST <BIA_AGENT_OLLAMA_URL>/api/chat`, non-streaming,
+  `tools`, temperature 0, seed 0, `num_ctx` 32768, `num_predict` 1024) and `AnthropicProvider`
+  (`POST https://api.anthropic.com/v1/messages`, `anthropic-version: 2023-06-01`, tool_use/tool_result blocks,
+  temperature 0). Settings: `BIA_AGENT_PROVIDER` (`ollama`/`anthropic`), `BIA_AGENT_MODEL`,
+  `BIA_AGENT_OLLAMA_URL` (default `http://127.0.0.1:11434`), `ANTHROPIC_API_KEY` (also `BIA_ANTHROPIC_API_KEY`;
+  `SecretStr`, sent only in the `x-api-key` header, never stored, logged or returned). Unreachable or failing
+  providers → `MODEL_UNAVAILABLE` with a recovery. Without a complete configuration `AssistantStatus.configured`
+  is false with a `hint`; the Studio disables the input and the MCP Console panels keep working.
+* Tools: the definitions are the product server's own `tools/list`; calls go through an in-process MCP client
+  session (`mcp_server.connect_in_process`, clientInfo `studio-assistant`, transport `in-process`) opened by
+  the HTTP interface's lifespan, so every call passes the same handlers, recorder, budgets and errors as an
+  external client. Each `ToolCallCard` carries the server's `call_id`, request/response bytes and latency,
+  taken from this call's own `tools/call` record (same session and tool, not seen before the call); when the
+  recorder skipped the record the card has no `call_id` and zero bytes rather than another call's numbers.
+* Loop: one turn at a time (`BUSY` otherwise), ≤ 20 tool calls per turn, an overall turn deadline of 600 s
+  (`TURN_DEADLINE_S`; past it the turn fails with `MODEL_UNAVAILABLE` and the assistant is free again),
+  conversations in memory (≤ 20, until restart). The first turn of a conversation starts with an `overview`
+  call the loop makes itself (card 1; a tool use and its result in the model's history). The system prompt
+  requires the inspect → segment → job wait → measurements (filter) workflow, child runs through
+  `parent_run`, and a closing line
+  `Sources: run_id=<run_id>; filter=<filter|none>; manifest=bia://runs/<run_id>/manifest.json`.
+  An empty reply, or one cut off at the length limit (`stop_reason` `length`/`max_tokens`), is asked for
+  again once; a second one fails the turn with `MODEL_UNAVAILABLE` ("The model returned no answer"). Empty
+  replies never enter the provider history. `AssistantMessageRequest.text` is stripped; a blank question is
+  `422 INVALID_ARGUMENT`.
+* Checks (`agent/citations.py`): citations `run`/`filter`/`manifest` with `in_text`; a filter citation is
+  emitted for filters a `measurements` call of this turn applied to the run, and for the Sources line's
+  filter when an earlier turn measured it on that run. A number is `grounded` when a tool argument or result
+  of the conversation holds it at the answer's precision (newest calls searched first); a number only a
+  question holds is not grounded and is marked `in_question`. An answer is cited when it names a run the
+  tools returned, or has a Sources line and used no run; numbers of an uncited answer have `cited: false`. A
+  filter named in the Sources line that no `measurements` call applied to the named run is a `filter`
+  citation with `measured: false`. Such an answer, or one that states numbers without a Sources line, is sent
+  back to the model once (`AssistantTurn.checks`).
+* Transcript: `bia.transcript/1` JSON receipt (`schemas/transcript.schema.json`) and a Markdown rendering of
+  the same `Transcript` (tool table with call IDs and bytes, answers with ungrounded numbers marked `[n?]` and
+  the other numbers of an uncited answer `[n*]`, citations, totals — `ungrounded_numbers` and
+  `uncited_numbers` — provider, tokens; cost 0 for a local provider, null for a paid one).
+* Cold start receipt (`mcp_server.measure_cold_start`): a fresh in-process session (clientInfo
+  `bia-cold-start`) records `initialize`, `tools/list` and `overview` with the server-measured bytes against
+  2 KiB, 8 KiB and 4 KiB.
+
 ### napari consumer, manual edits and OME-Zarr labels (task_0006)
 
 napari is an optional extra (`uv sync --extra napari`: `napari[pyqt6]`,
@@ -700,6 +771,16 @@ required argument '<name>'.`), worded as the MCP adapter words it.
 | `GET /api/tracking?limit=` | `TrackingStatus` |
 | `GET /api/mcp/calls?limit=` | `list[McpCallRecord]` |
 | `GET /api/mcp/clients` | `list[McpClientInfo]` |
+| `GET /api/mcp/calls/{call_id}` | `McpCallDetail` (record plus request/response JSON while kept) |
+| `GET /api/mcp/limits` | `McpLimits` (allow-list, data root, runs dir, download and plane limits, queue, bind, token, offline, MCP byte budgets) |
+| `GET /api/mcp/cold-start` | last `ColdStartReceipt` of this server process, or `null` |
+| `POST /api/mcp/cold-start` | `ColdStartReceipt` measured now from a fresh in-process session |
+| `GET /api/assistant` | `AssistantStatus` |
+| `POST /api/assistant/conversations` | `201 Conversation`; no provider → `503 MODEL_UNAVAILABLE` with the hint |
+| `GET /api/assistant/conversations/{id}` | `Conversation` (poll while `state` is `running`) |
+| `POST /api/assistant/conversations/{id}/messages` (body `AssistantMessageRequest {text 1–4000 after stripping, context?: {ref?, run_id?}}`) | `202 Conversation`; the turn runs on the server's event loop; `429 BUSY` while another turn runs; blank text → `422 INVALID_ARGUMENT` |
+| `GET /api/assistant/conversations/{id}/transcript.json` | `Transcript` download `<id>_transcript.json` |
+| `GET /api/assistant/conversations/{id}/transcript.md` | `text/markdown` download `<id>_transcript.md` |
 | `WS /api/events?since=<seq>` | stream of `Event` JSON text frames; replays from `since` |
 | `/mcp` | MCP streamable HTTP endpoint (mounted from `mcp_server`) |
 | `/` and any other GET | static web client (`index.html` fallback for client routes) |
@@ -744,8 +825,13 @@ Resource templates: `bia://runs/{run_id}/measurements.csv` (`text/csv`),
 `bia://runs/{run_id}/overlay.png` (`image/png`, ≤ 512 KiB),
 `bia://runs/{run_id}/manifest.json`. Tool errors use the SDK error result
 (`isError: true`) whose text is the compact `ErrorPayload` JSON. Every request
-is recorded through `App.record_mcp_call` with request/response byte sizes and
-latency; sessions through `mcp_client_seen`/`mcp_client_gone`. Byte budgets:
+is recorded through `App.record_mcp_call` with request/response byte sizes
+(UTF-8 bytes of the compact JSON-RPC request and response), latency, `session_id`,
+`error_message` and `recovery`, plus the exchange text for the Tool call
+inspector; sessions through `mcp_client_seen`/`mcp_client_gone`.
+`McpServerHandle.serve_streams(read, write, *, transport="stdio", session_id=None)`
+also serves the in-process sessions of the built-in assistant and the cold start
+receipt (transport `in-process`). Byte budgets:
 `initialize` ≤ 2 KiB, ordinary results ≤ 16 KiB.
 
 ## 6. CLI (worker api-cli)
@@ -841,6 +927,23 @@ keys B, E, F, M, S, P, I, `[`/`]`, Ctrl+Z, Ctrl+Y, a 50-step undo history;
 Save as child run posts the draft as `.npy` with the `edits` summary; Tile
 progress and Stage timings follow `JobInfo.tiles`/`timings` from the event
 stream and equal the manifest; Log shows `run.log.jsonl` of the open run.
+
+Assistant and MCP Console (task_0009): the **Assistant** tab is the
+Conversation region of `docs/design/panel_agent_mcp_v1.png` — questions with
+the open image/run as context, tool-call cards (state, arguments, result
+summary, request/response bytes, latency, Inspect → the MCP Console inspector),
+answers with ungrounded numbers marked and citation chips (run → opens it;
+CSV filter → applies the filter to the Images-tab measurements table through
+`useApplyMeasurementsFilter`, a generic hook over the studio table state;
+manifest → download), a child-run chip, self-check notes, the session panel
+(provider, model, cost, tokens, MCP client, tools) and suggestions. Without a
+provider the input is disabled (`aria-disabled`) with the hint. The **MCP
+Console** tab shows the call log (rows select the inspector call), Tool call
+inspector (request/response JSON with line numbers and bytes against the
+16 KiB budget, CLI equivalent), Cold start receipt (measured once on open;
+Measure again), Connected clients (with access), Errors & recovery, Security
+& limits, Byte budget chart (last 40 calls, budget line) and Transcript export
+(Markdown and JSON of the current conversation).
 
 ## 8. Packaging (worker packaging)
 

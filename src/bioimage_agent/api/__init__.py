@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from typing import TYPE_CHECKING, Any, Protocol
 
+import anyio
 from fastapi import FastAPI
 from starlette.responses import Response
 from starlette.routing import Route
@@ -20,7 +21,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from bioimage_agent import __version__
 from bioimage_agent.settings import Settings
 
-from . import events_ws, routes
+from . import assistant, events_ws, routes
 from .errors import install_exception_handlers
 from .security import SecurityMiddleware
 from .static import StaticClient
@@ -87,6 +88,10 @@ def _build(app: App | None, settings: Settings, *, mount_mcp: bool) -> FastAPI:
         async with AsyncExitStack() as stack:
             if handle is not None:
                 await stack.enter_async_context(handle.lifespan())
+                if app is not None:
+                    await _attach_assistant(stack, handle, app)
+            turns = await stack.enter_async_context(anyio.create_task_group())
+            api.state.assistant_turns = turns
             api.state.store = settings.store_fingerprint  # /health/ready: which run store this server serves
             api.state.ready = True
             logger.info("api ready", extra={"mcp": handle is not None, "version": __version__})
@@ -94,6 +99,8 @@ def _build(app: App | None, settings: Settings, *, mount_mcp: bool) -> FastAPI:
                 yield
             finally:
                 api.state.ready = False
+                api.state.assistant_turns = None
+                turns.cancel_scope.cancel()  # running assistant turns end as failed (server stopped)
 
     api = FastAPI(
         title=API_TITLE,
@@ -108,9 +115,13 @@ def _build(app: App | None, settings: Settings, *, mount_mcp: bool) -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     api.state.bia_app = app
+    api.state.mcp_handle = handle
+    api.state.assistant_turns = None
+    api.state.cold_start = None
     api.state.ready = False
     install_exception_handlers(api)
     api.include_router(routes.router)
+    api.include_router(assistant.router)
     api.include_router(events_ws.router)
     if handle is not None:
         api.router.routes.append(
@@ -126,3 +137,22 @@ def _build(app: App | None, settings: Settings, *, mount_mcp: bool) -> FastAPI:
     api.add_api_route("/{path:path}", web_client, methods=["GET", "HEAD"], include_in_schema=False)
     api.add_middleware(SecurityMiddleware, settings=settings)
     return api
+
+
+async def _attach_assistant(stack: AsyncExitStack, handle: Any, app: App) -> None:
+    """Open the assistant's in-process MCP session (client ``studio-assistant``) when a provider is configured.
+
+    A failure leaves the assistant disconnected (its status says so); the server still starts.
+    """
+    status = app.assistant_status()
+    if not status.configured:
+        return
+    from bioimage_agent.mcp_server import connect_in_process
+
+    try:
+        caller = await stack.enter_async_context(connect_in_process(handle, app, status.client))
+        await app.attach_assistant_tools(caller)
+    except Exception:
+        logger.exception("the assistant's MCP session could not be opened")
+        return
+    stack.callback(app.detach_assistant_tools)

@@ -43,6 +43,22 @@ const EVENT_TYPES: readonly EventType[] = [
 const MCP_CACHE_LIMIT = 2000;
 const RECONNECT_MIN_MS = 1000;
 const RECONNECT_MAX_MS = 15_000;
+const CLIENTS_REFRESH_MS = 1000;
+
+let clientsRefresh: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Every call changes its session's `calls` and `last_seen`, which only the
+ * server counts exactly (it also counts requests that are not logged calls):
+ * refetch the connected clients at most once per second while calls arrive.
+ */
+function refreshClientsSoon(client: QueryClient): void {
+  if (clientsRefresh !== null) return;
+  clientsRefresh = setTimeout(() => {
+    clientsRefresh = null;
+    void client.invalidateQueries({ queryKey: qk.mcpClients });
+  }, CLIENTS_REFRESH_MS);
+}
 
 /** Parses and validates one event frame; returns null for anything that is not a `bia.events/1` event. */
 export function parseEvent(text: string): BiaEvent | null {
@@ -143,6 +159,7 @@ function applyEvent(event: BiaEvent, client: QueryClient): void {
         if (list.some((c) => c.call_id === call.call_id)) return list;
         return [call, ...list].slice(0, MCP_CACHE_LIMIT);
       });
+      refreshClientsSoon(client);
       break;
     }
     case 'mcp.client': {

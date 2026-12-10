@@ -13,6 +13,7 @@ import { REASON_KEY, downloadManifest, exportRows } from '../../lib/artifacts';
 import { formatBytes, formatTimeUtc, shortRunId } from '../../lib/format';
 import { claudeMcpAddCommand } from '../../lib/mcpCommand';
 import { useNavigation } from '../../state/actions';
+import { useStudio } from '../../state/studio';
 import { useSession } from '../../state/session';
 import { ActivityText } from '../ActivityText';
 import { ArtifactLabel } from '../ImageHeader';
@@ -100,7 +101,9 @@ export function AssistantMini() {
           </ol>
         </>
       )}
-      <p className="muted small">{t('assistant.builtInPlanned')}</p>
+      <button type="button" className="link-btn small" onClick={() => useStudio.getState().setTab('assistant')}>
+        {t('assistant.askBuiltIn')}
+      </button>
     </Panel>
   );
 }

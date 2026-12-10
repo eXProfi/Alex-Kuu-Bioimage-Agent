@@ -567,11 +567,16 @@ export interface ObjectDetail {
 
 // ----------------------------------------------------------------------------- MCP traffic
 
+/** How an MCP session reaches the server; `in-process` is the Studio's built-in assistant. */
+export type McpTransport = 'http' | 'stdio' | 'in-process';
+
 export interface McpCallRecord {
   call_id: string;
   ts: string;
   client?: string | null;
-  transport: 'http' | 'stdio';
+  transport: McpTransport;
+  /** MCP session that sent the request. */
+  session_id?: string | null;
   method: string;
   tool?: string | null;
   request_bytes: number;
@@ -579,14 +584,75 @@ export interface McpCallRecord {
   latency_ms: number;
   ok: boolean;
   error_code?: string | null;
+  /** ErrorPayload message and recovery of a failed call. */
+  error_message?: string | null;
+  recovery?: string | null;
   run_id?: string | null;
   job_id?: string | null;
+}
+
+/** Complete JSON-RPC request and response of one call as compact JSON text (recent calls only). */
+export interface McpExchange {
+  request: string;
+  response: string;
+  request_truncated?: boolean;
+  response_truncated?: boolean;
+}
+
+export interface McpCallDetail {
+  call: McpCallRecord;
+  /** Null when the bodies are no longer kept. */
+  exchange?: McpExchange | null;
+}
+
+export interface ColdStartStep {
+  method: string;
+  tool?: string | null;
+  request_bytes: number;
+  response_bytes: number;
+  latency_ms: number;
+  budget_bytes: number;
+  within_budget: boolean;
+}
+
+export interface ColdStartReceipt {
+  measured_at: string;
+  client: string;
+  session_id: string;
+  transport: McpTransport;
+  protocol_version?: string | null;
+  server: string;
+  steps: ColdStartStep[];
+  tools: string[];
+  resource_templates: string[];
+}
+
+export interface McpBudgets {
+  initialize: number;
+  tools_list: number;
+  overview: number;
+  inspect_image: number;
+  result: number;
+  overlay_png: number;
+}
+
+export interface McpLimits {
+  allowed_hosts: string[];
+  data_root: string;
+  runs_dir: string;
+  max_download_bytes: number;
+  max_plane_side: number;
+  queue: QueueStatus;
+  bind: string;
+  token_required: boolean;
+  offline: boolean;
+  budgets: McpBudgets;
 }
 
 export interface McpClientInfo {
   session_id: string;
   client: string | null;
-  transport: 'http' | 'stdio';
+  transport: McpTransport;
   connected_at: string;
   last_seen: string;
   calls: number;
@@ -1020,4 +1086,111 @@ export interface TrackingStatus {
   ui_url?: string | null;
   reason?: string | null;
   runs: TrackingRun[];
+}
+
+// ----------------------------------------------------------------------------- built-in assistant (task_0009)
+
+export const TRANSCRIPT_SCHEMA = 'bia.transcript/1';
+export type AgentProviderName = 'ollama' | 'anthropic';
+
+export interface TokenUsage {
+  input_tokens: number;
+  output_tokens: number;
+}
+
+export interface AssistantContext {
+  ref?: string | null;
+  run_id?: string | null;
+}
+
+export interface AssistantMessageRequest {
+  text: string;
+  context?: AssistantContext | null;
+}
+
+export type ToolCallState = 'running' | 'ok' | 'error';
+
+export interface ToolCallCard {
+  /** 1-based position within the turn. */
+  index: number;
+  tool: string;
+  arguments: Record<string, unknown>;
+  state: ToolCallState;
+  call_id?: string | null;
+  request_bytes: number;
+  response_bytes: number;
+  latency_ms: number;
+  error?: ErrorPayload | null;
+  /** Parsed JSON of the tool result text (text when not JSON). */
+  result?: unknown;
+}
+
+export type CitationKind = 'run' | 'filter' | 'manifest';
+
+export interface Citation {
+  kind: CitationKind;
+  run_id: string;
+  filter?: string | null;
+  uri: string;
+  /** The answer text names it. */
+  in_text: boolean;
+  /** kind filter: a measurements call applied this filter to this run (false: the count was not measured). */
+  measured: boolean;
+}
+
+export interface NumberCheck {
+  text: string;
+  start: number;
+  end: number;
+  /** A tool argument or tool result of the conversation holds this value. */
+  grounded: boolean;
+  /** Not grounded, but the user's question holds it (the user's number, not a measurement). */
+  in_question?: boolean;
+  /** The answer names its source (a run ID, or a Sources line when no run was used); default true. */
+  cited?: boolean;
+}
+
+export type TurnState = 'running' | 'answered' | 'failed';
+
+export interface AssistantTurn {
+  turn_id: string;
+  question: string;
+  context?: AssistantContext | null;
+  asked_at: string;
+  state: TurnState;
+  tool_calls: ToolCallCard[];
+  answer?: string | null;
+  answered_at?: string | null;
+  citations: Citation[];
+  numbers: NumberCheck[];
+  /** Self-check notes the assistant sent back to the model before it answered. */
+  checks: string[];
+  error?: ErrorPayload | null;
+  usage: TokenUsage;
+}
+
+export interface Conversation {
+  conversation_id: string;
+  created_at: string;
+  provider: AgentProviderName;
+  model: string;
+  client: string;
+  state: 'idle' | 'running';
+  turns: AssistantTurn[];
+  usage: TokenUsage;
+  /** 0 for a local provider; null when not computed. */
+  cost_usd: number | null;
+}
+
+export interface AssistantStatus {
+  configured: boolean;
+  provider?: AgentProviderName | null;
+  model?: string | null;
+  endpoint?: string | null;
+  local: boolean;
+  hint?: string | null;
+  client: string;
+  connected: boolean;
+  tools: string[];
+  busy: boolean;
 }

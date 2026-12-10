@@ -35,6 +35,12 @@ function unitSymbols(locale: string): (typeof UNIT_SYMBOLS)[keyof typeof UNIT_SY
   return locale.toLowerCase().startsWith('ru') ? UNIT_SYMBOLS.ru : UNIT_SYMBOLS.en;
 }
 
+/** The byte unit symbol of a power of 1024 (0 = bytes, 1 = KB) in the UI language. */
+export function byteUnit(locale: string, power: number): string {
+  const units = unitSymbols(locale).bytes;
+  return units[Math.min(Math.max(0, power), units.length - 1)] ?? units[0];
+}
+
 /** Binary byte sizes with decimal-looking units, as the MCP byte budgets are stated (16 KB = 16384 B). */
 export function formatBytes(bytes: number | null | undefined, locale: string): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '—';

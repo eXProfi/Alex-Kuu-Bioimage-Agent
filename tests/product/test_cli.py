@@ -29,6 +29,7 @@ from bioimage_agent import cli as cli_module
 from bioimage_agent.cli import EXIT_NOT_IDENTICAL, cli, launch_url, run_server
 from bioimage_agent.domain.errors import EXIT_CODE, BiaError, ErrorCode, ErrorPayload
 from bioimage_agent.domain.types import (
+    AssistantStatus,
     ChannelInfo,
     ColumnSummary,
     EngineDescriptor,
@@ -94,6 +95,12 @@ class FakeApp:
 
     def close(self) -> None:
         self.closed = True
+
+    def assistant_status(self) -> AssistantStatus:
+        self._enter("assistant_status")
+        return AssistantStatus(
+            configured=False, hint="Set BIA_AGENT_PROVIDER.", client="studio-assistant", connected=False
+        )
 
     def status(self) -> StatusInfo:
         self._enter("status")

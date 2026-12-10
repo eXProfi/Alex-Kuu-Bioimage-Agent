@@ -59,6 +59,8 @@ from bioimage_agent.domain.types import (
     ImagePage,
     JobInfo,
     McpCallRecord,
+    McpExchange,
+    McpTransport,
     MeasurementsPage,
     Overview,
     PlaneSelection,
@@ -115,7 +117,7 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-TransportName = Literal["http", "stdio"]
+TransportName = McpTransport
 
 TRANSPORT_HEADER: Final = "x-bia-transport"
 """HTTP header the stdio bridge sets so its requests are logged with transport ``stdio``."""
@@ -128,6 +130,8 @@ _IDLE_GRACE_S: Final = 5.0
 _BOOKKEEPING_TIMEOUT_S: Final = 10.0
 _RESOURCE_NOT_FOUND: Final = -32002  # MCP specification: resource not found
 _MAX_CSV_RESOURCE_BYTES: Final = 16 * 1024 * 1024
+EXCHANGE_TEXT_LIMIT: Final = 64 * 1024
+"""Characters of each request/response body kept for the Tool call inspector; longer bodies are cut."""
 _LISTED_RUNS: Final = 10
 _SAFE_RUN_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _RUN_URI = re.compile(r"bia://runs/(?P<run_id>[^/]+)/(?P<name>[^/]+)")
@@ -204,7 +208,9 @@ class McpApp(Protocol):
 
     def artifact_path(self, run_id: str, name: str) -> Path: ...
 
-    def record_mcp_call(self, record: McpCallRecord) -> None: ...
+    def record_mcp_call(self, record: McpCallRecord, exchange: McpExchange | None = None) -> None: ...
+
+    def mcp_calls(self, limit: int = 100) -> list[McpCallRecord]: ...
 
     def mcp_client_seen(self, session_id: str, client: str | None, transport: TransportName) -> None: ...
 
@@ -221,6 +227,8 @@ class _CallOutcome:
     tool: str | None = None
     ok: bool = True
     error_code: str | None = None
+    error_message: str | None = None
+    recovery: str | None = None
     run_id: str | None = None
     job_id: str | None = None
 
@@ -389,6 +397,7 @@ class _Recorder:
             )
             outcome.ok = False
             outcome.error_code = outcome.error_code or _error_code(error)
+            outcome.error_message = outcome.error_message or error.message
             response = error_message(ctx.request_id, error.code, error.message, error.data)
             await self._finish(ctx, transport, session_id, outcome, ts, latency_ms, response)
             raise
@@ -413,27 +422,38 @@ class _Recorder:
             # HTTP sessions are announced by notifications/initialized; a stream knows its session at initialize.
             if session_id is not None and (ctx.method != "initialize" or self._stream is not None):
                 await self._sessions.seen(session_id, client, transport)
+            request = dumps(
+                request_message(ctx.request_id, ctx.method, dict(ctx.params) if ctx.params is not None else None)
+            )
+            answer = dumps(response)
             record = McpCallRecord(
                 call_id=uuid.uuid4().hex,
                 ts=ts,
                 client=client,
                 transport=transport,
+                session_id=session_id,
                 method=ctx.method,
                 tool=outcome.tool,
-                request_bytes=size(
-                    request_message(ctx.request_id, ctx.method, dict(ctx.params) if ctx.params is not None else None)
-                ),
-                response_bytes=size(response),
+                request_bytes=len(request.encode("utf-8")),
+                response_bytes=len(answer.encode("utf-8")),
                 latency_ms=round(latency_ms, 3),
                 ok=outcome.ok,
                 error_code=outcome.error_code,
+                error_message=outcome.error_message,
+                recovery=outcome.recovery,
                 run_id=outcome.run_id,
                 job_id=outcome.job_id,
+            )
+            exchange = McpExchange(
+                request=request[:EXCHANGE_TEXT_LIMIT],
+                response=answer[:EXCHANGE_TEXT_LIMIT],
+                request_truncated=len(request) > EXCHANGE_TEXT_LIMIT,
+                response_truncated=len(answer) > EXCHANGE_TEXT_LIMIT,
             )
         except Exception:
             logger.warning("MCP call record for %s could not be built", ctx.method, exc_info=True)
             return
-        await _bookkeeping("record_mcp_call", self._app.record_mcp_call, record)
+        await _bookkeeping("record_mcp_call", self._app.record_mcp_call, record, exchange)
 
 
 # --------------------------------------------------------------------------- results and errors
@@ -613,10 +633,19 @@ class McpServerHandle:
                 await self._sessions.close_all()
 
     async def serve_streams(
-        self, read_stream: ReadStream[SessionMessage | Exception], write_stream: WriteStream[SessionMessage]
+        self,
+        read_stream: ReadStream[SessionMessage | Exception],
+        write_stream: WriteStream[SessionMessage],
+        *,
+        transport: TransportName = "stdio",
+        session_id: str | None = None,
     ) -> None:
-        """Serve one stdio-style connection (either protocol era) until ``read_stream`` ends."""
-        stream = _StreamSession(session_id=f"stdio-{uuid.uuid4().hex[:16]}", transport="stdio")
+        """Serve one stream connection (either protocol era) until ``read_stream`` ends.
+
+        ``transport`` is ``stdio`` for the embedded stdio server and ``in-process`` for the Studio's
+        assistant; ``session_id`` lets an in-process client find its own records in the traffic log.
+        """
+        stream = _StreamSession(session_id=session_id or f"{transport}-{uuid.uuid4().hex[:16]}", transport=transport)
         server = self._build_server(stream)
         try:
             await server.run(read_stream, write_stream, server.create_initialization_options())
@@ -708,6 +737,7 @@ class McpServerHandle:
                 recovery="Call tools/list; the tools are " + ", ".join(TOOLS) + ".",
             )
             outcome.ok, outcome.error_code = False, unknown.code.value
+            outcome.error_message, outcome.recovery = unknown.message, unknown.recovery
             raise MCPError(types.INVALID_PARAMS, unknown.message, data=model_dict(unknown.payload()))
         try:
             args = spec.args_model.model_validate(params.arguments or {})
@@ -725,6 +755,7 @@ class McpServerHandle:
     def _failed(outcome: _CallOutcome, error: BiaError) -> types.CallToolResult:
         outcome.ok = False
         outcome.error_code = error.code.value
+        outcome.error_message, outcome.recovery = error.message, error.recovery
         return _error_result(error)
 
     # ------------------------------------------------------------------ tools
