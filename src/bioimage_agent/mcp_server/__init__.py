@@ -1,4 +1,4 @@
-"""Product MCP server (connection packet §5): six tools and three resource templates over the shared App.
+"""Product MCP server (connection packet §5): seven tools and three resource templates over the shared App.
 
 * :func:`build_mcp_server` — the handle the API mounts at ``/mcp`` (streamable
   HTTP, stateful sessions, JSON responses) and whose ``lifespan()`` it enters.

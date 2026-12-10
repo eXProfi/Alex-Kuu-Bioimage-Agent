@@ -57,7 +57,7 @@ run-mcp.bat
 ```
 
 `build.bat` checks the English and Russian UI catalogs, then runs
-[`scripts/build_product.py`](scripts/build_product.py): `uv sync --frozen`,
+[`scripts/build_product.py`](scripts/build_product.py): `uv sync --frozen --extra tracking`,
 `pnpm install --frozen-lockfile`, catalog check, `ruff check`, `ruff format
 --check`, ESLint, `pytest`, `vitest` and the web build into `web/dist`; the first failing step stops the build with its
 exit code. `run.bat` starts `bia serve` on `http://127.0.0.1:8765` and opens the

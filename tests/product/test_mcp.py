@@ -25,6 +25,7 @@ from typing import Any, Literal, get_args
 import anyio
 import httpx
 import httpx2
+import jsonschema
 import mcp_types as types
 import pytest
 from mcp import Client
@@ -40,9 +41,12 @@ from starlette.routing import Route
 from bioimage_agent.domain.errors import BiaError, ErrorCode
 from bioimage_agent.domain.types import (
     MEASUREMENT_COLUMNS,
+    AreaComparison,
+    AreaStats,
     ArtifactInfo,
     ChannelInfo,
     ColumnSummary,
+    CompareReport,
     EngineDescriptor,
     EngineName,
     EnvironmentRecord,
@@ -52,6 +56,8 @@ from bioimage_agent.domain.types import (
     InputRecord,
     JobInfo,
     LevelInfo,
+    ManifestChange,
+    MatchStats,
     McpCallRecord,
     MeasurementsPage,
     Overview,
@@ -68,6 +74,7 @@ from bioimage_agent.mcp_server.catalog import INSTRUCTIONS, TOOL_NAMES, TOOLS
 from bioimage_agent.mcp_server.server import fit_png, transport_security
 from bioimage_agent.mcp_server.stdio import bridge, choose_stdio_mode, default_server_url
 from bioimage_agent.mcp_server.wire import (
+    COMPARE_BUDGET,
     INITIALIZE_BUDGET,
     INSPECT_BUDGET,
     OVERLAY_PNG_BUDGET,
@@ -150,6 +157,8 @@ class FakeApp:
             for label in range(1, 61)
         ]
         self.jobs: dict[str, JobInfo] = {}
+        self.compare_bins = 20
+        self.compare_changes = 4
 
     def overview(self) -> Overview:
         return Overview(
@@ -294,6 +303,39 @@ class FakeApp:
             ],
         )
 
+    def compare_runs(self, run_a: str, run_b: str) -> CompareReport:
+        if run_a == run_b:  # as App.compare_runs
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "run_b must differ from run_a.", field="run_b")
+        for field, run_id in (("run_a", run_a), ("run_b", run_b)):
+            if run_id not in (RUN_ID, OTHER_RUN):
+                raise BiaError(ErrorCode.RUN_NOT_FOUND, f"Run {run_id} does not exist.", field=field)
+        bins = self.compare_bins
+        return CompareReport(
+            run_a=run_a,
+            run_b=run_b,
+            relation="a-parent-of-b",
+            same_input=True,
+            object_count_a=150,
+            object_count_b=152,
+            object_count_delta=2,
+            labels_identical=False,
+            area=AreaComparison(
+                unit="px",
+                a=AreaStats(count=150, mean=210.5, median=200.0),
+                b=AreaStats(count=152, mean=214.25, median=204.0),
+                wasserstein=3.073333,
+                bin_edges=[float(i) * 12.345678 for i in range(bins + 1)],
+                counts_a=[i % 17 for i in range(bins)],
+                counts_b=[(i * 3) % 19 for i in range(bins)],
+            ),
+            matching=MatchStats(iou_threshold=0.5, matched=148, only_a=2, only_b=4, mean_iou=0.9848, f1=0.98),
+            manifest_diff=[
+                ManifestChange(key=f"engine.effective_params.key_{i:03d}", a=i * 1.5, b=f"value {i} " + "x" * 40)
+                for i in range(self.compare_changes)
+            ],
+            unchanged_keys=69,
+        )
+
     def artifact_path(self, run_id: str, name: str) -> Path:
         if run_id != RUN_ID:
             raise BiaError(ErrorCode.RUN_NOT_FOUND, f"Run {run_id} does not exist.", field="run_id")
@@ -358,7 +400,19 @@ def _bound(info: Any, kind: str) -> Any:
 
 
 def test_schemas_match_argument_models() -> None:
-    assert tuple(TOOLS) == TOOL_NAMES == ("overview", "find_images", "inspect_image", "segment", "job", "measurements")
+    assert (
+        tuple(TOOLS)
+        == TOOL_NAMES
+        == (
+            "overview",
+            "find_images",
+            "inspect_image",
+            "segment",
+            "job",
+            "measurements",
+            "compare_runs",
+        )
+    )
     for spec in TOOLS.values():
         schema = spec.input_schema
         assert schema["type"] == "object"
@@ -567,6 +621,43 @@ async def test_inspect_image_keeps_budget_for_many_channels(settings: Settings) 
     assert 0 < len(data["channels"]) < 200
     assert data["channels_omitted"] == 200 - len(data["channels"])
     assert app.record("tools/call", "inspect_image").response_bytes <= INSPECT_BUDGET
+
+
+@pytest.mark.anyio
+async def test_compare_runs_is_read_only_and_fits_budget(settings: Settings) -> None:
+    app = FakeApp(settings)
+    async with connected(app) as client:
+        small = await client.call_tool("compare_runs", {"run_a": RUN_ID, "run_b": OTHER_RUN})
+        assert not small.is_error
+        data = _payload(small)
+        assert data["schema"] == "bia.compare/1"
+        assert data["relation"] == "a-parent-of-b"
+        assert data["object_count_delta"] == 2
+        assert data["area"]["wasserstein"] == pytest.approx(3.073333)
+        assert len(data["area"]["counts_a"]) == 20 and data["diff_truncated"] is False
+        assert len(data["manifest_diff"]) == 4
+
+        # A large report is trimmed: histogram first, then trailing diff entries, and flagged.
+        app.compare_bins, app.compare_changes = 400, 120
+        large = await client.call_tool("compare_runs", {"run_a": RUN_ID, "run_b": OTHER_RUN})
+        trimmed = _payload(large)
+        assert "bin_edges" not in trimmed["area"] and trimmed["area"]["wasserstein"] == pytest.approx(3.073333)
+        assert 0 < len(trimmed["manifest_diff"]) < 120 and trimmed["diff_truncated"] is True
+        # The trimmed result is still a valid bia.compare/1 document.
+        schema = json.loads((Path(__file__).parents[2] / "schemas" / "compare.schema.json").read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator(schema).validate(trimmed)
+
+        same = await client.call_tool("compare_runs", {"run_a": RUN_ID, "run_b": RUN_ID})
+        assert same.is_error
+        assert _payload(same)["code"] == "INVALID_ARGUMENT" and _payload(same)["field"] == "run_b"
+
+        missing = await client.call_tool("compare_runs", {"run_a": RUN_ID, "run_b": "run_20261209T101700Z_00000000"})
+        assert missing.is_error
+        assert _payload(missing)["code"] == "RUN_NOT_FOUND" and _payload(missing)["field"] == "run_b"
+
+    records = [r for r in app.calls if r.tool == "compare_runs"]
+    assert len(records) == 4 and not app.started
+    assert all(0 < r.response_bytes <= COMPARE_BUDGET for r in records)
 
 
 @pytest.mark.anyio

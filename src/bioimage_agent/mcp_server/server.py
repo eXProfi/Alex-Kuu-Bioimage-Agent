@@ -1,4 +1,4 @@
-"""Product MCP server: six typed tools and three resource templates over the shared App.
+"""Product MCP server: seven typed tools and three resource templates over the shared App.
 
 One :class:`McpServerHandle` serves the same handlers on two transports:
 
@@ -52,6 +52,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from bioimage_agent import __version__
 from bioimage_agent.domain.errors import BiaError, ErrorCode
 from bioimage_agent.domain.types import (
+    CompareReport,
     ImageMetadata,
     ImagePage,
     JobInfo,
@@ -72,6 +73,7 @@ from .catalog import (
     SERVER_NAME,
     SERVER_TITLE,
     TOOLS,
+    CompareRunsArgs,
     FindImagesArgs,
     InspectImageArgs,
     JobArgs,
@@ -79,6 +81,7 @@ from .catalog import (
     SegmentArgs,
 )
 from .wire import (
+    COMPARE_BUDGET,
     ENVELOPE_RESERVE,
     INSPECT_BUDGET,
     OVERLAY_PNG_BUDGET,
@@ -169,6 +172,8 @@ class McpApp(Protocol):
     ) -> MeasurementsPage: ...
 
     def overlay_png(self, run_id: str) -> bytes: ...
+
+    def compare_runs(self, run_a: str, run_b: str) -> CompareReport: ...
 
     def get_run(self, run_id: str) -> RunManifest: ...
 
@@ -553,6 +558,7 @@ class McpServerHandle:
             "segment": self._segment,
             "job": self._job,
             "measurements": self._measurements,
+            "compare_runs": self._compare_runs,
         }
         self._http_server = self._build_server(None)
         self._manager: StreamableHTTPSessionManager | None = None
@@ -802,6 +808,23 @@ class McpServerHandle:
             png = await self._call(partial(self._app.overlay_png, args.run_id))
             png, _ = await anyio.to_thread.run_sync(fit_png, png, OVERLAY_PNG_BUDGET)
             result.content.append(types.ImageContent(data=base64.b64encode(png).decode("ascii"), mime_type="image/png"))
+        return result
+
+    async def _compare_runs(
+        self, ctx: ServerRequestContext[Any, Any], args: CompareRunsArgs, outcome: _CallOutcome
+    ) -> types.CallToolResult:
+        outcome.run_id = args.run_b
+        report = await self._call(partial(self._app.compare_runs, args.run_a, args.run_b))
+        data = model_dict(report)
+        result = _text_result(dumps(data))
+        # Keep the 8 KiB budget: drop the area histogram first, then trailing diff entries.
+        if _budget_size(result) > COMPARE_BUDGET and "area" in data:
+            data["area"] = {k: v for k, v in data["area"].items() if k not in ("bin_edges", "counts_a", "counts_b")}
+            result = _text_result(dumps(data))
+        while _budget_size(result) > COMPARE_BUDGET and data.get("manifest_diff"):
+            data["manifest_diff"] = data["manifest_diff"][:-1]
+            data["diff_truncated"] = True
+            result = _text_result(dumps(data))
         return result
 
     async def _fit_page(

@@ -2,6 +2,8 @@
 
 * ``run.schema.json`` — JSON Schema of ``manifest.json`` (``bia.run/1``).
 * ``events.schema.json`` — JSON Schema of one WebSocket frame (``bia.events/1``).
+* ``eval.schema.json`` — JSON Schema of an evaluation report (``bia.eval/1``).
+* ``compare.schema.json`` — JSON Schema of a run comparison (``bia.compare/1``).
 * ``openapi.json`` — the REST API document.
 
 Output is deterministic (sorted keys, two-space indent, LF, trailing newline) so
@@ -20,13 +22,25 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from bioimage_agent.domain.types import EVENTS_SCHEMA, MEASUREMENT_COLUMNS, RUN_SCHEMA, Event, RunManifest
+from bioimage_agent.domain.types import (
+    COMPARE_SCHEMA,
+    EVAL_SCHEMA,
+    EVENTS_SCHEMA,
+    MEASUREMENT_COLUMNS,
+    RUN_SCHEMA,
+    CompareReport,
+    EvalReport,
+    Event,
+    RunManifest,
+)
 
 __all__ = [
     "EVENTS_SCHEMA_ID",
     "MEASUREMENTS_DOC",
     "RUN_SCHEMA_ID",
     "ExportResult",
+    "compare_schema",
+    "eval_schema",
     "events_schema",
     "export_schemas",
     "generate",
@@ -57,6 +71,14 @@ def events_schema() -> dict[str, Any]:
     return _model_schema(Event, EVENTS_SCHEMA_ID, EVENTS_SCHEMA)
 
 
+def eval_schema() -> dict[str, Any]:
+    return _model_schema(EvalReport, f"urn:bioimage-agent:schema:{EVAL_SCHEMA}", EVAL_SCHEMA)
+
+
+def compare_schema() -> dict[str, Any]:
+    return _model_schema(CompareReport, f"urn:bioimage-agent:schema:{COMPARE_SCHEMA}", COMPARE_SCHEMA)
+
+
 def render(document: dict[str, Any]) -> str:
     return json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
@@ -68,6 +90,8 @@ def generate() -> dict[str, str]:
     return {
         "run.schema.json": render(run_schema()),
         "events.schema.json": render(events_schema()),
+        "eval.schema.json": render(eval_schema()),
+        "compare.schema.json": render(compare_schema()),
         "openapi.json": render(openapi_document()),
     }
 

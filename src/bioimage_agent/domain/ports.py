@@ -1,5 +1,5 @@
 """Ports: the narrow interfaces the App composes. Implementations live in
-``sources``, ``engines`` and ``store``; interfaces (api, mcp_server, cli) never
+``sources``, ``engines``, ``store`` and ``tracking``; interfaces (api, mcp_server, cli) never
 import those implementations directly, only the App.
 """
 
@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from pathlib import Path
 from typing import Literal, Protocol, runtime_checkable
 
 import numpy as np
@@ -14,11 +15,15 @@ import numpy as np
 from .errors import BiaError, ErrorCode
 from .types import (
     EngineDescriptor,
+    EvalReport,
     ImageMetadata,
     ModelPullReport,
     PinnedModelInfo,
+    RunManifest,
     SegmentationOutput,
     SegmentationParams,
+    TrackingRecord,
+    TrackingStatus,
 )
 
 ProgressFn = Callable[[float], None]
@@ -105,3 +110,25 @@ class PinnedModelProvider(Protocol):
     def pinned_models(self) -> list[PinnedModelInfo]: ...
 
     def pull_model(self, rdf_id: str, cancel: CancelToken, progress: ProgressFn) -> ModelPullReport: ...
+
+
+@runtime_checkable
+class Tracker(Protocol):
+    """Experiment tracking (MLflow) of finished runs and evaluations.
+
+    Logging never fails a run: implementations log their own errors and return.
+    ``log_run`` may return before the record is written and is idempotent per run;
+    ``close`` flushes. ``sync`` logs stored runs a short-lived process finished
+    without flushing (for example a killed stdio MCP server); ``load`` runs on the
+    tracker's own thread.
+    """
+
+    def status(self, limit: int) -> TrackingStatus: ...
+
+    def log_run(self, manifest: RunManifest, run_dir: Path) -> None: ...
+
+    def sync(self, load: Callable[[], list[tuple[RunManifest, Path]]]) -> None: ...
+
+    def log_evaluation(self, report: EvalReport, eval_dir: Path) -> TrackingRecord: ...
+
+    def close(self) -> None: ...

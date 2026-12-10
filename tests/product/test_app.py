@@ -242,6 +242,12 @@ def test_cancel_running_job_commits_nothing(make_app, bia_settings: Settings) ->
     assert error_of(app.get_run, job.run_id).code is ErrorCode.RUN_NOT_FOUND
     assert "run.created" not in [e.type for e in app.events.replay(0)]
 
+    # History lists the cancelled job under the display name a stored run of the image recorded.
+    stored = segment(app)
+    rows = {row.run_id: row for row in app.run_history()}
+    assert rows[job.run_id].status == "cancelled" and rows[job.run_id].error_code == "CANCELLED"
+    assert rows[job.run_id].image_name == rows[stored.run_id].image_name == stored.input.name
+
 
 def test_failure_after_fetch_commits_a_failed_run(make_app, bia_settings: Settings) -> None:
     gate = GateEngine(fail_with=BiaError(ErrorCode.MODEL_UNAVAILABLE, "weights missing"))

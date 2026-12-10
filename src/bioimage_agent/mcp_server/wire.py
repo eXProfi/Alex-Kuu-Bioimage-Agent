@@ -16,6 +16,7 @@ from typing import Any, Final
 from pydantic import BaseModel
 
 __all__ = [
+    "COMPARE_BUDGET",
     "ENVELOPE_RESERVE",
     "INITIALIZE_BUDGET",
     "INSPECT_BUDGET",
@@ -39,6 +40,7 @@ INITIALIZE_BUDGET: Final = 2048
 TOOLS_LIST_BUDGET: Final = 8192
 OVERVIEW_BUDGET: Final = 4096
 INSPECT_BUDGET: Final = 8192
+COMPARE_BUDGET: Final = 8192
 RESULT_BUDGET: Final = 16384
 OVERLAY_PNG_BUDGET: Final = 512 * 1024
 

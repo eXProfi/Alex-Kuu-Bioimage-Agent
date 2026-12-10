@@ -1,0 +1,346 @@
+{
+  "$defs": {
+    "AreaComparison": {
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/AreaStats"
+        },
+        "b": {
+          "$ref": "#/$defs/AreaStats"
+        },
+        "bin_edges": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shared histogram bin edges (len(counts) + 1); absent when an MCP result drops the histogram to fit its budget",
+          "title": "Bin Edges"
+        },
+        "counts_a": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Counts A"
+        },
+        "counts_b": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Counts B"
+        },
+        "unit": {
+          "enum": [
+            "µm²",
+            "px"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "wasserstein": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "1-D Wasserstein distance between the two area distributions",
+          "title": "Wasserstein"
+        }
+      },
+      "required": [
+        "unit",
+        "a",
+        "b",
+        "wasserstein"
+      ],
+      "title": "AreaComparison",
+      "type": "object"
+    },
+    "AreaStats": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean"
+        },
+        "median": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Median"
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "title": "AreaStats",
+      "type": "object"
+    },
+    "ManifestChange": {
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "default": null,
+          "title": "A"
+        },
+        "b": {
+          "default": null,
+          "title": "B"
+        },
+        "key": {
+          "description": "Dotted manifest path, e.g. params.diameter_px",
+          "title": "Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "title": "ManifestChange",
+      "type": "object"
+    },
+    "MatchStats": {
+      "additionalProperties": false,
+      "description": "One-to-one object matching between two label images of the same plane.",
+      "properties": {
+        "f1": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "F1 of B against A as reference",
+          "title": "F1"
+        },
+        "iou_threshold": {
+          "title": "Iou Threshold",
+          "type": "number"
+        },
+        "matched": {
+          "minimum": 0,
+          "title": "Matched",
+          "type": "integer"
+        },
+        "mean_iou": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean Iou"
+        },
+        "only_a": {
+          "description": "Objects of run A without a partner (removed or merged in B)",
+          "minimum": 0,
+          "title": "Only A",
+          "type": "integer"
+        },
+        "only_b": {
+          "description": "Objects of run B without a partner (added or split in B)",
+          "minimum": 0,
+          "title": "Only B",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "iou_threshold",
+        "matched",
+        "only_a",
+        "only_b"
+      ],
+      "title": "MatchStats",
+      "type": "object"
+    }
+  },
+  "$id": "urn:bioimage-agent:schema:bia.compare/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``compare_runs`` result (``bia.compare/1``); compact JSON ≤ 8 KiB.",
+  "properties": {
+    "area": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AreaComparison"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "diff_truncated": {
+      "default": false,
+      "title": "Diff Truncated",
+      "type": "boolean"
+    },
+    "labels_identical": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Labels Identical"
+    },
+    "manifest_diff": {
+      "description": "Changed manifest keys (identity and timing excluded)",
+      "items": {
+        "$ref": "#/$defs/ManifestChange"
+      },
+      "title": "Manifest Diff",
+      "type": "array"
+    },
+    "matching": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MatchStats"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Present when both runs analysed the same plane"
+    },
+    "object_count_a": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Object Count A"
+    },
+    "object_count_b": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Object Count B"
+    },
+    "object_count_delta": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "object_count_b - object_count_a",
+      "title": "Object Count Delta"
+    },
+    "relation": {
+      "enum": [
+        "a-parent-of-b",
+        "b-parent-of-a",
+        "same-family",
+        "unrelated"
+      ],
+      "title": "Relation",
+      "type": "string"
+    },
+    "run_a": {
+      "title": "Run A",
+      "type": "string"
+    },
+    "run_b": {
+      "title": "Run B",
+      "type": "string"
+    },
+    "same_input": {
+      "description": "Both runs analysed the same plane (equal input SHA-256)",
+      "title": "Same Input",
+      "type": "boolean"
+    },
+    "schema": {
+      "const": "bia.compare/1",
+      "default": "bia.compare/1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "unchanged_keys": {
+      "minimum": 0,
+      "title": "Unchanged Keys",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "run_a",
+    "run_b",
+    "relation",
+    "same_input",
+    "manifest_diff",
+    "unchanged_keys"
+  ],
+  "title": "bia.compare/1",
+  "type": "object"
+}

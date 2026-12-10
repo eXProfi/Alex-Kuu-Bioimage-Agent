@@ -1,4 +1,4 @@
-"""The cold MCP catalog: six typed tools, their argument models, resource templates and instructions.
+"""The cold MCP catalog: seven typed tools, their argument models, resource templates and instructions.
 
 The JSON Schemas are written by hand so the complete ``tools/list`` stays well
 inside its 8 KiB budget (generated pydantic schemas carry titles and ``$defs``
@@ -24,6 +24,7 @@ __all__ = [
     "SERVER_TITLE",
     "TOOLS",
     "TOOL_NAMES",
+    "CompareRunsArgs",
     "FindImagesArgs",
     "InspectImageArgs",
     "JobArgs",
@@ -40,7 +41,7 @@ INSTRUCTIONS: Final = (
     "Bioimage Agent Studio segments and measures cell nuclei in microscopy images. "
     "Call overview first: it lists engines, accepted image references, recent runs and the next call. "
     "Typical flow: inspect_image, segment, job with action=wait until succeeded, then measurements "
-    "with a filter such as area_um2 > 30. "
+    "with a filter such as area_um2 > 30; compare_runs compares a parent and a child run. "
     "Failed calls return JSON {code,message,field,recovery}; follow recovery."
 )
 
@@ -111,6 +112,11 @@ class MeasurementsArgs(_Args):
     limit: int = Field(default=MEASUREMENTS_DEFAULT_LIMIT, ge=1, le=MEASUREMENTS_MAX_LIMIT)
     cursor: str | None = None
     include_overlay: bool = False
+
+
+class CompareRunsArgs(_Args):
+    run_a: str = Field(min_length=1)
+    run_b: str = Field(min_length=1)
 
 
 # --------------------------------------------------------------------------- hand-written schemas
@@ -245,6 +251,14 @@ _MEASUREMENTS_SCHEMA = _object(
     ("run_id",),
 )
 
+_COMPARE_RUNS_SCHEMA = _object(
+    {
+        "run_a": {"type": "string", "minLength": 1, "description": "Reference run, e.g. the parent"},
+        "run_b": {"type": "string", "minLength": 1, "description": "Compared run, e.g. the child"},
+    },
+    ("run_a", "run_b"),
+)
+
 
 # --------------------------------------------------------------------------- tools
 
@@ -323,6 +337,15 @@ TOOLS: Final[dict[str, ToolSpec]] = {
             + ".",
             _MEASUREMENTS_SCHEMA,
             MeasurementsArgs,
+            _READ_ONLY,
+        ),
+        ToolSpec(
+            "compare_runs",
+            "Compare two runs (bia.compare/1): relation, object_count_delta (b-a), area distributions with "
+            "Wasserstein distance, objects matched at IoU 0.5 when both analysed the same plane, and the "
+            "changed manifest keys (params, engine, model, environment).",
+            _COMPARE_RUNS_SCHEMA,
+            CompareRunsArgs,
             _READ_ONLY,
         ),
     )

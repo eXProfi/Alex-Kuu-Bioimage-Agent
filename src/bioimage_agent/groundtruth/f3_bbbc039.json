@@ -1,0 +1,107 @@
+{
+  "schema": "bia.groundtruth/1",
+  "id": "f3",
+  "name": "BBBC039 v1 nuclei, test subset (10 images)",
+  "description": "U2OS nuclei, Hoechst, fluorescence, 520 x 696 px 16-bit TIFF with manually annotated instance masks (sample of the BBBC022 chemical screen)",
+  "licence": "CC0 1.0 (BBBC039 page: 'Copyright: CC0')",
+  "citation": "We used image set BBBC039v1 Caicedo et al. 2018, available from the Broad Bioimage Benchmark Collection [Ljosa et al., Nature Methods, 2012].",
+  "page": "https://bbbc.broadinstitute.org/BBBC039",
+  "image_archive": "https://data.broadinstitute.org/bbbc/BBBC039/images.zip",
+  "mask_archive": "https://data.broadinstitute.org/bbbc/BBBC039/masks.zip",
+  "directory": "f3",
+  "selection": "The first 10 file names of metadata/test.txt in https://data.broadinstitute.org/bbbc/BBBC039/metadata.zip (held-out test split)",
+  "mask_encoding": "PNG; red channel holds small non-zero values so that touching nuclei differ; instances are the 8-connected components of equal non-zero value",
+  "pixel_size_um": null,
+  "items": [
+    {
+      "name": "IXMtest_A09_s1_w1CE70AD49-290D-4312-82E6-CDC717F32637",
+      "image_member": "images/IXMtest_A09_s1_w1CE70AD49-290D-4312-82E6-CDC717F32637.tif",
+      "image_bytes": 726354,
+      "image_sha256": "51787b533f38efc0d934a9cc0f760e704ef5fca97d561aa868f2099f2e6bb1ce",
+      "mask_member": "masks/IXMtest_A09_s1_w1CE70AD49-290D-4312-82E6-CDC717F32637.png",
+      "mask_bytes": 17598,
+      "mask_sha256": "bf9897059aa3c4de8ce94b583eee7285dc9f9f90fc7848cf9a4b5f74ba4e2471"
+    },
+    {
+      "name": "IXMtest_A12_s7_w1EAEEA614-51ED-43B3-A4FF-088730911E4C",
+      "image_member": "images/IXMtest_A12_s7_w1EAEEA614-51ED-43B3-A4FF-088730911E4C.tif",
+      "image_bytes": 726350,
+      "image_sha256": "d49d90f12cde7176191b0acbf2ed783c39fe8bdf0caf968ca5f8a1627429b8f1",
+      "mask_member": "masks/IXMtest_A12_s7_w1EAEEA614-51ED-43B3-A4FF-088730911E4C.png",
+      "mask_bytes": 6067,
+      "mask_sha256": "471aa3c33f45be0ca829d7de49acebcc0fa4bcbf2d4dbadc2d6de0665d45c9c9"
+    },
+    {
+      "name": "IXMtest_A16_s2_w15AF20A10-82AE-48FA-AC50-7AE8AC3AA544",
+      "image_member": "images/IXMtest_A16_s2_w15AF20A10-82AE-48FA-AC50-7AE8AC3AA544.tif",
+      "image_bytes": 726354,
+      "image_sha256": "69329412d32aff2e6ce272576062f54d43453d4126313bae405389091c79843a",
+      "mask_member": "masks/IXMtest_A16_s2_w15AF20A10-82AE-48FA-AC50-7AE8AC3AA544.png",
+      "mask_bytes": 12447,
+      "mask_sha256": "d5075a936788df5ebc48880685681949e74c33a26c3bdf6023e682a102830ad3"
+    },
+    {
+      "name": "IXMtest_A22_s8_w1E2AFE190-831D-4D9C-961E-3AA2ECB3599D",
+      "image_member": "images/IXMtest_A22_s8_w1E2AFE190-831D-4D9C-961E-3AA2ECB3599D.tif",
+      "image_bytes": 726350,
+      "image_sha256": "fbc992000fe626926d56ece5f1731af9284add61d1b8096b3d99e943a47435e5",
+      "mask_member": "masks/IXMtest_A22_s8_w1E2AFE190-831D-4D9C-961E-3AA2ECB3599D.png",
+      "mask_bytes": 10900,
+      "mask_sha256": "a4ae99ca8c53fbe14bcd8ed769a5216317f69cbf8eff570062b9022cf3ce08e0"
+    },
+    {
+      "name": "IXMtest_B02_s9_w124B5080D-EBE1-47D2-B147-C0F342039EDF",
+      "image_member": "images/IXMtest_B02_s9_w124B5080D-EBE1-47D2-B147-C0F342039EDF.tif",
+      "image_bytes": 726354,
+      "image_sha256": "f6c668b78aa2f19af2ed936b758e024d00ffc1a2db091ee04d8f6c6ced342003",
+      "mask_member": "masks/IXMtest_B02_s9_w124B5080D-EBE1-47D2-B147-C0F342039EDF.png",
+      "mask_bytes": 9443,
+      "mask_sha256": "371e8efd02fa55ebee8d0fe34433bd36a402d52c496f5f230aebc39445b86db5"
+    },
+    {
+      "name": "IXMtest_B04_s2_w17C6C7F8D-98F7-422B-92CD-EA61EE813325",
+      "image_member": "images/IXMtest_B04_s2_w17C6C7F8D-98F7-422B-92CD-EA61EE813325.tif",
+      "image_bytes": 726350,
+      "image_sha256": "a28f5fe95e775e88271527f6fe1c5562f9e94db2da93ac4cf0dc7a09c086fbd2",
+      "mask_member": "masks/IXMtest_B04_s2_w17C6C7F8D-98F7-422B-92CD-EA61EE813325.png",
+      "mask_bytes": 14117,
+      "mask_sha256": "1babc76856de7ae38481982c4ba1b85c98ac4f91c5ed06152b0fe6d5a233f6a2"
+    },
+    {
+      "name": "IXMtest_B05_s5_w10296BEF4-0F48-4EC8-BC24-6C604871398B",
+      "image_member": "images/IXMtest_B05_s5_w10296BEF4-0F48-4EC8-BC24-6C604871398B.tif",
+      "image_bytes": 726350,
+      "image_sha256": "9789dd00d103bbfc9356d1f6503a9c1210b12abaefa6d6050fb3fd74f6338cd6",
+      "mask_member": "masks/IXMtest_B05_s5_w10296BEF4-0F48-4EC8-BC24-6C604871398B.png",
+      "mask_bytes": 13484,
+      "mask_sha256": "eb777726e6b482b72e5b55d3d39d7ab3495bd1e3e23b4ca577ebccc2ef90eb5e"
+    },
+    {
+      "name": "IXMtest_C07_s5_w12C9F2926-A017-4962-8660-72C9C20C86E4",
+      "image_member": "images/IXMtest_C07_s5_w12C9F2926-A017-4962-8660-72C9C20C86E4.tif",
+      "image_bytes": 726354,
+      "image_sha256": "3ebabf72d4a0d737cdf345f291cb67c5ce8fcdb7ccaaa52c874d8abdc1413143",
+      "mask_member": "masks/IXMtest_C07_s5_w12C9F2926-A017-4962-8660-72C9C20C86E4.png",
+      "mask_bytes": 17183,
+      "mask_sha256": "572ce9c3a7a1b2102cc808e3f03aae2598448be94adef34bb34d85315900f2e3"
+    },
+    {
+      "name": "IXMtest_C14_s8_w1612E3D43-FA7E-4FFB-BE53-F34A3A0CAFCD",
+      "image_member": "images/IXMtest_C14_s8_w1612E3D43-FA7E-4FFB-BE53-F34A3A0CAFCD.tif",
+      "image_bytes": 726350,
+      "image_sha256": "09363558d0fd0aa848e28f79dfc2b130f2bcc67208acab9741193afe76811b83",
+      "mask_member": "masks/IXMtest_C14_s8_w1612E3D43-FA7E-4FFB-BE53-F34A3A0CAFCD.png",
+      "mask_bytes": 15261,
+      "mask_sha256": "db86dea80951f5d9c2c014408dfcb8fd98e3bebdf5420d258aa013ebe3568e6e"
+    },
+    {
+      "name": "IXMtest_C23_s2_w10533E965-3DC3-4556-9C26-EA8DD4F8DE61",
+      "image_member": "images/IXMtest_C23_s2_w10533E965-3DC3-4556-9C26-EA8DD4F8DE61.tif",
+      "image_bytes": 726354,
+      "image_sha256": "033b59cb26728242bfec49319c15a3784a825b4d5c5d5b5ecf60b760ecad9924",
+      "mask_member": "masks/IXMtest_C23_s2_w10533E965-3DC3-4556-9C26-EA8DD4F8DE61.png",
+      "mask_bytes": 13486,
+      "mask_sha256": "a7b0aa3d0aa53f2e7b2e7b8613a50024392479b9f838b1e3ddf3bbd6ca966839"
+    }
+  ]
+}

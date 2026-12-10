@@ -8,6 +8,12 @@ export function formatNumber(value: number | null | undefined, locale: string, m
   return new Intl.NumberFormat(locale, { maximumFractionDigits: maxFractionDigits }).format(value);
 }
 
+/** Fixed-decimal formatting for scores in [0, 1] (F1, AP, IoU) so table columns align. */
+export function formatScore(value: number | null | undefined, locale: string, fractionDigits = 3): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  return new Intl.NumberFormat(locale, { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }).format(value);
+}
+
 /** Significant-digit formatting for measured values of unknown magnitude. */
 export function formatMeasure(value: number | null | undefined, locale: string): string {
   if (value == null || !Number.isFinite(value)) return '—';

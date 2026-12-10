@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     device: Literal["cpu", "cuda", "auto"] = "cpu"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
+    mlflow_uri: str | None = Field(
+        default=None,
+        description="MLflow tracking URI (e.g. sqlite:///C:/bia/mlflow.db or http://127.0.0.1:5000); unset = off",
+    )
+    mlflow_ui_url: str | None = Field(default=None, description="MLflow UI base URL for links from the Studio")
+
     @field_validator("allowed_hosts", mode="before")
     @classmethod
     def _split_hosts(cls, v: object) -> object:

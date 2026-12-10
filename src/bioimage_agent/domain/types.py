@@ -28,6 +28,12 @@ from .errors import ErrorPayload
 RUN_SCHEMA = "bia.run/1"
 MEASUREMENTS_SCHEMA = "bia.measurements/1"
 EVENTS_SCHEMA = "bia.events/1"
+EVAL_SCHEMA = "bia.eval/1"
+COMPARE_SCHEMA = "bia.compare/1"
+
+# IoU thresholds of every evaluation: 0.50, 0.55, …, 0.95.
+IOU_THRESHOLDS: tuple[float, ...] = tuple(round(0.5 + 0.05 * i, 2) for i in range(10))
+MLFLOW_EXPERIMENT = "bioimage-agent"
 
 SourceKind = Literal["idr", "zarr", "file"]
 ImageFormat = Literal["ome-zarr", "ome-tiff", "tiff", "png"]
@@ -452,12 +458,259 @@ class RunPage(_Model):
     total: int
 
 
+class RunHistoryItem(_Model):
+    """One row of the Runs & Provenance history: a stored run or a cancelled job (which stores no run)."""
+
+    run_id: str
+    status: Literal["succeeded", "failed", "cancelled"]
+    created_at: datetime
+    ref: str
+    image_name: str
+    engine: EngineName
+    model_id: str | None = None
+    params: SegmentationParams | None = Field(default=None, description="Absent for cancelled jobs")
+    device: Literal["cpu", "cuda"] | None = None
+    object_count: int | None = None
+    duration_s: float = Field(ge=0)
+    parent_run: str | None = None
+    edit_source: EditSource | None = None
+    client: str | None = None
+    error_code: str | None = None
+
+
 class ReproduceReport(_Model):
     original_run: str
     new_run: str
     original_labels_sha256: str
     new_labels_sha256: str
     identical: bool
+
+
+class LineageEdge(_Model):
+    parent: str
+    child: str
+    edit_source: EditSource | None = None
+    change: str = Field(description="Short description of what the child changed, e.g. 'diameter_px 17→25'")
+
+
+class Lineage(_Model):
+    """Every run connected to ``run_id`` through ``parent_run`` links (its whole family tree)."""
+
+    run_id: str
+    roots: list[str] = Field(description="Runs of the family without a stored parent")
+    nodes: list[RunSummary]
+    edges: list[LineageEdge]
+
+
+# --------------------------------------------------------------------------- comparison and evaluation
+
+
+class ManifestChange(_Model):
+    key: str = Field(description="Dotted manifest path, e.g. params.diameter_px")
+    a: Any = None
+    b: Any = None
+
+
+class AreaStats(_Model):
+    count: int = Field(ge=0)
+    mean: float | None = None
+    median: float | None = None
+
+
+class AreaComparison(_Model):
+    unit: Literal["µm²", "px"]
+    a: AreaStats
+    b: AreaStats
+    wasserstein: float | None = Field(description="1-D Wasserstein distance between the two area distributions")
+    bin_edges: list[float] | None = Field(
+        default=None,
+        description="Shared histogram bin edges (len(counts) + 1); absent when an MCP result drops the histogram "
+        "to fit its budget",
+    )
+    counts_a: list[int] | None = None
+    counts_b: list[int] | None = None
+
+
+class MatchStats(_Model):
+    """One-to-one object matching between two label images of the same plane."""
+
+    iou_threshold: float
+    matched: int = Field(ge=0)
+    only_a: int = Field(ge=0, description="Objects of run A without a partner (removed or merged in B)")
+    only_b: int = Field(ge=0, description="Objects of run B without a partner (added or split in B)")
+    mean_iou: float | None = None
+    f1: float | None = Field(default=None, description="F1 of B against A as reference")
+
+
+class CompareReport(_Model):
+    """``compare_runs`` result (``bia.compare/1``); compact JSON ≤ 8 KiB."""
+
+    schema_: Literal["bia.compare/1"] = Field(default=COMPARE_SCHEMA, alias="schema")
+    run_a: str
+    run_b: str
+    relation: Literal["a-parent-of-b", "b-parent-of-a", "same-family", "unrelated"]
+    same_input: bool = Field(description="Both runs analysed the same plane (equal input SHA-256)")
+    object_count_a: int | None = None
+    object_count_b: int | None = None
+    object_count_delta: int | None = Field(default=None, description="object_count_b - object_count_a")
+    labels_identical: bool | None = None
+    area: AreaComparison | None = None
+    matching: MatchStats | None = Field(default=None, description="Present when both runs analysed the same plane")
+    manifest_diff: list[ManifestChange] = Field(description="Changed manifest keys (identity and timing excluded)")
+    unchanged_keys: int = Field(ge=0)
+    diff_truncated: bool = False
+
+
+class GroundTruthInfo(_Model):
+    """An annotated set for evaluation and whether its pinned files are present under the data root."""
+
+    id: str
+    name: str
+    description: str
+    licence: str
+    citation: str
+    source: str
+    images: int = Field(ge=0)
+    present: int = Field(ge=0, description="Images whose image and mask files are present")
+    ready: bool
+    directory: str
+    refs: list[str] = Field(description="Image references to segment")
+    fetch_command: str
+
+
+class ThresholdMetrics(_Model):
+    iou: float
+    tp: int = Field(ge=0)
+    fp: int = Field(ge=0)
+    fn: int = Field(ge=0)
+    precision: float | None = None
+    recall: float | None = None
+    f1: float | None = None
+    ap: float | None = Field(default=None, description="TP / (TP + FP + FN)")
+
+
+class EngineEvaluation(_Model):
+    engine: EngineName
+    model_id: str | None = None
+    params: SegmentationParams | None = Field(
+        default=None, description="Segmentation parameters shared by the engine's runs (the device may differ)"
+    )
+    images: int = Field(ge=0)
+    runs: list[str]
+    gt_objects: int = Field(ge=0)
+    pred_objects: int = Field(ge=0)
+    thresholds: list[ThresholdMetrics]
+    f1_at_50: float | None = None
+    ap_at_50: float | None = None
+    ap_at_75: float | None = None
+    precision_at_50: float | None = None
+    recall_at_50: float | None = None
+    mean_matched_iou: float | None = Field(default=None, description="Mean IoU of the pairs matched at IoU 0.5")
+
+
+class ImageEvaluation(_Model):
+    image: str
+    ref: str
+    engine: EngineName
+    run_id: str
+    gt_objects: int = Field(ge=0)
+    pred_objects: int = Field(ge=0)
+    tp: int = Field(ge=0, description="At IoU 0.5")
+    fp: int = Field(ge=0)
+    fn: int = Field(ge=0)
+    f1_at_50: float | None = None
+    ap_at_50: float | None = None
+    mean_matched_iou: float | None = None
+    overlay: str = Field(description="Error overlay artifact: TP green, FP magenta, FN amber")
+
+
+class EvalMissing(_Model):
+    image: str
+    engine: EngineName
+    reason: str
+
+
+class FrozenGate(_Model):
+    """The quality gate frozen before the first run on the set."""
+
+    rule: str
+    floor_engine: EngineName
+    candidate_engine: EngineName
+    floor_f1: float | None = None
+    candidate_f1: float | None = None
+    passed: bool | None = Field(default=None, description="None when an engine has no complete result")
+
+
+class TrackingRecord(_Model):
+    logged: bool
+    uri: str | None = None
+    experiment: str = MLFLOW_EXPERIMENT
+    mlflow_run_id: str | None = None
+    error: str | None = None
+
+
+class EvalReport(_Model):
+    """Evaluation of runs against a ground-truth set (``bia.eval/1``)."""
+
+    schema_: Literal["bia.eval/1"] = Field(default=EVAL_SCHEMA, alias="schema")
+    eval_id: str = Field(pattern=r"^eval_\d{8}T\d{6}Z_[0-9a-f]{8}$")
+    created_at: datetime
+    client: str | None = None
+    ground_truth: str = Field(description="Ground-truth set ID, e.g. f3")
+    ground_truth_name: str
+    licence: str
+    matching: str = Field(description="Matching and counting rules")
+    thresholds: list[float]
+    engines: list[EngineEvaluation]
+    images: list[ImageEvaluation]
+    missing: list[EvalMissing] = Field(default_factory=list)
+    gate: FrozenGate
+    artifacts: list[ArtifactInfo] = Field(default_factory=list)
+    tracking: TrackingRecord | None = None
+
+
+class EvalSummary(_Model):
+    eval_id: str
+    created_at: datetime
+    ground_truth: str
+    engines: dict[str, float | None] = Field(description="Engine → F1 at IoU 0.5")
+    images: int = Field(ge=0)
+    gate_passed: bool | None = None
+
+
+class EvaluateRequest(_Model):
+    ground_truth: str = "f3"
+    runs: list[str] | None = Field(
+        default=None,
+        description="Runs to evaluate, one parameter set per engine; default: per image and engine the newest "
+        "level-0 run without a parent made with the engine's default parameters",
+    )
+    engines: list[EngineName] | None = Field(default=None, description="Restrict the automatic selection")
+
+
+# --------------------------------------------------------------------------- experiment tracking
+
+
+class TrackingRun(_Model):
+    mlflow_run_id: str
+    name: str | None = None
+    kind: Literal["run", "evaluation"]
+    run_id: str | None = Field(default=None, description="bia run ID (kind run)")
+    engine: str | None = None
+    start_time: datetime | None = None
+    params: dict[str, str] = Field(default_factory=dict)
+    metrics: dict[str, float] = Field(default_factory=dict)
+
+
+class TrackingStatus(_Model):
+    enabled: bool = Field(description="BIA_MLFLOW_URI is set")
+    available: bool = Field(description="MLflow is installed and the store answers")
+    uri: str | None = None
+    experiment: str = MLFLOW_EXPERIMENT
+    experiment_id: str | None = None
+    ui_url: str | None = None
+    reason: str | None = None
+    runs: list[TrackingRun] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- measurements and QC

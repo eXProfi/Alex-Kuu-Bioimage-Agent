@@ -13,7 +13,9 @@ tests and embedders can pass doubles without touching the modules below.
 
 from __future__ import annotations
 
+import csv
 import errno
+import io
 import json
 import logging
 import math
@@ -21,31 +23,44 @@ import secrets
 import sys
 import threading
 from collections import OrderedDict, deque
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from types import TracebackType
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 import numpy as np
 import pandas as pd
 
-from . import __version__, fixtures, labels_io, qc
+from . import __version__, evaluation, fixtures, groundtruth, labels_io, qc
 from .domain.errors import BiaError, ErrorCode
-from .domain.ports import CancelToken, ImageSource, PinnedModelProvider, ProgressFn, SegmentationEngine
+from .domain.ports import CancelToken, ImageSource, PinnedModelProvider, ProgressFn, SegmentationEngine, Tracker
 from .domain.types import (
+    IOU_THRESHOLDS,
     MEASUREMENT_COLUMNS,
     ChannelRender,
     ColumnSummary,
+    CompareReport,
     EngineDescriptor,
+    EngineEvaluation,
+    EvalMissing,
+    EvalReport,
+    EvalSummary,
+    EvaluateRequest,
+    FrozenGate,
+    GroundTruthInfo,
     Histogram,
+    ImageEvaluation,
     ImageListItem,
     ImageMetadata,
     ImagePage,
     JobInfo,
     LabelTileMode,
+    Lineage,
+    LineageEdge,
+    ManifestChange,
     McpCallRecord,
     McpClientInfo,
     MeasurementsPage,
@@ -57,11 +72,15 @@ from .domain.types import (
     Point,
     QcFinding,
     ReproduceReport,
+    RunHistoryItem,
     RunManifest,
     RunPage,
     RunSummary,
+    SegmentationParams,
     SegmentRequest,
     StatusInfo,
+    ThresholdMetrics,
+    TrackingStatus,
 )
 from .environment import environment_record
 from .events import EventBus
@@ -70,7 +89,7 @@ from .jobs import MAX_WAIT_S, JobContext, JobManager, JobOutcome
 from .paging import check_digest, decode_cursor, next_cursor, query_digest, read_cursor
 from .pipeline import OverlayRenderer, Pipeline, check_plane_size, plane_sha256, resolve_plane
 from .settings import Settings
-from .store import OVERLAY_NAME, FsRunStore, LruCache, replace_with_retry
+from .store import OVERLAY_NAME, EvalDraft, FsEvalStore, FsRunStore, LruCache, new_eval_id, replace_with_retry
 
 logger = logging.getLogger(__name__)
 
@@ -241,6 +260,7 @@ class App:
         image_finder: ImageFinder,
         engines: Mapping[str, SegmentationEngine],
         renderer: Renderer,
+        tracker: Tracker,
         start_worker: bool = True,
         watch_store: bool = False,
     ) -> None:
@@ -258,7 +278,10 @@ class App:
         self._mcp_calls: deque[McpCallRecord] = deque(maxlen=MCP_CALLS_KEPT)
         self._mcp_sessions: OrderedDict[str, McpClientInfo] = OrderedDict()
         self._demo_lock = threading.Lock()
+        self._ground_truth_lock = threading.Lock()
+        self._tracker = tracker
         self._store = FsRunStore(settings.resolved_runs_dir, on_created=self._on_run_created)
+        self._evals = FsEvalStore(settings.resolved_runs_dir)
         try:
             self._pipeline = Pipeline(
                 settings,
@@ -283,6 +306,8 @@ class App:
             raise
         if watch_store:
             self._store.start_watcher()
+            if settings.mlflow_uri:
+                self._tracker.sync(self._tracking_backlog)  # runs finished by processes that did not flush
         logger.info(
             "app ready: runs %s, data %s, engines %s, worker %s",
             self._store.root,
@@ -301,6 +326,7 @@ class App:
             self._closed = True
         self._store.stop_watcher()
         self._jobs.close()
+        self._tracker.close()  # flushes queued MLflow records of runs this process finished
         self._sources.close_all()
         self.events.close()
         self._store.close()
@@ -620,6 +646,383 @@ class App:
                 logger.info("demo image written to %s", target)
         return [DEMO_REF]
 
+    # -- provenance and comparison ------------------------------------------------------------
+
+    def run_history(self, limit: int = 200) -> list[RunHistoryItem]:
+        """Stored runs and cancelled jobs (which store no run), newest first."""
+        _check_limit(limit, MAX_RUNS_LIMIT)
+        rows: list[RunHistoryItem] = []
+        names: dict[str, str] = {}  # ref -> display name recorded by a stored run of that image
+        for summary in self._store.list():
+            names.setdefault(summary.ref, summary.image_name)
+            manifest = self._store.get(summary.run_id)
+            rows.append(
+                RunHistoryItem(
+                    run_id=summary.run_id,
+                    status=summary.status,
+                    created_at=summary.created_at,
+                    ref=summary.ref,
+                    image_name=summary.image_name,
+                    engine=summary.engine,
+                    model_id=summary.model_id,
+                    params=manifest.params.model_copy(),
+                    device=manifest.engine.device if manifest.engine else None,
+                    object_count=summary.object_count,
+                    duration_s=summary.duration_s,
+                    parent_run=summary.parent_run,
+                    edit_source=summary.edit_source,
+                    client=summary.client,
+                    error_code=summary.error_code,
+                )
+            )
+        for job in self._jobs.list():
+            if job.state != "cancelled" or self._store.exists(job.run_id):
+                continue
+            end = job.finished_at or job.created_at
+            rows.append(
+                RunHistoryItem(
+                    run_id=job.run_id,
+                    status="cancelled",
+                    created_at=job.created_at,
+                    ref=job.ref,
+                    image_name=names.get(job.ref) or job.ref.rsplit("/", 1)[-1].split(":", 1)[-1],
+                    engine=job.engine,
+                    duration_s=max(0.0, (end - (job.started_at or job.created_at)).total_seconds()),
+                    parent_run=job.parent_run,
+                    client=job.client,
+                    error_code=ErrorCode.CANCELLED.value,
+                )
+            )
+        rows.sort(key=lambda r: (r.created_at, r.run_id), reverse=True)
+        return rows[:limit]
+
+    def lineage(self, run_id: str) -> Lineage:
+        """The family of ``run_id``: its ancestors up to runs without a stored parent and all their descendants."""
+        self._run_or_error(run_id, field="run_id")
+        by_id = {s.run_id: s for s in self._store.list()}
+        children: dict[str, list[str]] = {}
+        for summary in by_id.values():
+            if summary.parent_run:
+                children.setdefault(summary.parent_run, []).append(summary.run_id)
+        root, seen = run_id, {run_id}
+        while (parent := by_id[root].parent_run) in by_id and parent not in seen:
+            seen.add(parent)
+            root = parent
+        family: list[str] = []
+        queue = [root]
+        while queue and len(family) < MAX_LINEAGE_NODES:
+            current = queue.pop(0)
+            if current in family:
+                continue
+            family.append(current)
+            queue.extend(sorted(children.get(current, []), key=lambda r: (by_id[r].created_at, r)))
+        if run_id not in family:
+            family.append(run_id)
+        members = set(family)
+        edges = [
+            LineageEdge(
+                parent=by_id[child].parent_run or "",
+                child=child,
+                edit_source=by_id[child].edit_source,
+                change=self._change_label(by_id[child].parent_run or "", child),
+            )
+            for child in family
+            if by_id[child].parent_run in members
+        ]
+        roots = [r for r in family if by_id[r].parent_run not in members]
+        return Lineage(run_id=run_id, roots=roots, nodes=[by_id[r] for r in family], edges=edges)
+
+    def compare_runs(self, run_a: str, run_b: str) -> CompareReport:
+        """Object counts, area distributions (Wasserstein distance), matched objects and the manifest diff."""
+        if run_a == run_b:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                "run_b must differ from run_a.",
+                field="run_b",
+                recovery="Pass the parent or another run to compare with.",
+            )
+        a = self._run_or_error(run_a, field="run_a")
+        b = self._run_or_error(run_b, field="run_b")
+        if a.parent_run == run_b:
+            relation = "b-parent-of-a"
+        elif b.parent_run == run_a:
+            relation = "a-parent-of-b"
+        else:
+            family = {n.run_id for n in self.lineage(run_a).nodes}
+            relation = "same-family" if run_b in family else "unrelated"
+        same_input = a.input.array_sha256 == b.input.array_sha256 and a.input.shape == b.input.shape
+        diff, unchanged = _manifest_diff(a, b)
+        report = CompareReport(
+            run_a=run_a,
+            run_b=run_b,
+            relation=relation,
+            same_input=same_input,
+            object_count_a=a.object_count,
+            object_count_b=b.object_count,
+            object_count_delta=(
+                b.object_count - a.object_count if a.object_count is not None and b.object_count is not None else None
+            ),
+            manifest_diff=diff[:MAX_DIFF_ENTRIES],
+            unchanged_keys=unchanged,
+            diff_truncated=len(diff) > MAX_DIFF_ENTRIES,
+        )
+        if a.status != "succeeded" or b.status != "succeeded":
+            return report
+        units = a.input.pixel_size is not None and b.input.pixel_size is not None
+        column = "area_um2" if units else "area_px"
+        report.area = evaluation.area_comparison(
+            self._table(run_a)[column].to_numpy(), self._table(run_b)[column].to_numpy(), "µm²" if units else "px"
+        )
+        labels_a, labels_b = self._store.labels(run_a), self._store.labels(run_b)
+        report.labels_identical = labels_io.labels_sha256(labels_a) == labels_io.labels_sha256(labels_b)
+        if same_input:
+            report.matching = evaluation.match_stats(labels_a, labels_b)
+        return report
+
+    # -- evaluation against ground truth --------------------------------------------------------
+
+    def ground_truth_sets(self) -> list[GroundTruthInfo]:
+        return [groundtruth.info(groundtruth.load_set(i), self.settings) for i in groundtruth.GROUND_TRUTH_SETS]
+
+    def fetch_ground_truth(self, set_id: str, progress: Callable[[str], None] | None = None) -> GroundTruthInfo:
+        """Download the pinned images and masks of a set into the data root and verify every SHA-256."""
+        with self._ground_truth_lock:
+            return groundtruth.fetch(groundtruth.load_set(set_id), self.settings, progress)
+
+    def evaluate(self, request: EvaluateRequest, client: str | None = None) -> EvalReport:
+        """Score runs against a ground-truth set and store the ``bia.eval/1`` report, CSV and error overlays.
+
+        Without ``request.runs`` the newest succeeded level-0 run without a parent and with the
+        engine's default parameters (the device aside) is taken per image and engine, so one
+        engine is never scored with a mix of settings. Explicit runs must share their
+        parameters per engine. With ``BIA_MLFLOW_URI`` set the result is logged to MLflow.
+        """
+        gt = groundtruth.load_set(request.ground_truth)
+        state = groundtruth.info(gt, self.settings)
+        if not state.ready:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Ground truth {gt.id} is not attached: {state.present} of {state.images} images present.",
+                field="ground_truth",
+                recovery=f"Run {state.fetch_command}.",
+            )
+        selected = self._select_eval_runs(gt, request)
+        engines = [e for e in ENGINE_ORDER if any(engine == e for engine, _ in selected)]
+        eval_id = new_eval_id()
+        draft = self._evals.begin(eval_id)
+        try:
+            report = self._score(gt, selected, engines, eval_id, draft, client)
+            if self.settings.mlflow_uri:
+                report.tracking = self._tracker.log_evaluation(report, draft.directory)
+            return self._evals.commit(draft, report)
+        except BaseException:
+            self._evals.discard(draft)
+            raise
+
+    def list_evaluations(self) -> list[EvalSummary]:
+        return [
+            EvalSummary(
+                eval_id=r.eval_id,
+                created_at=r.created_at,
+                ground_truth=r.ground_truth,
+                engines={e.engine: e.f1_at_50 for e in r.engines},
+                images=len({i.image for i in r.images}),
+                gate_passed=r.gate.passed,
+            )
+            for r in self._evals.list()
+        ]
+
+    def get_evaluation(self, eval_id: str) -> EvalReport:
+        return self._evals.get(eval_id).model_copy(deep=True)
+
+    def evaluation_artifact_path(self, eval_id: str, name: str) -> Path:
+        return self._evals.artifact_path(eval_id, name)
+
+    def tracking_status(self, limit: int = 20) -> TrackingStatus:
+        """MLflow configuration and the most recent tracked runs (reads the tracking store)."""
+        _check_limit(limit, MAX_TRACKING_RUNS)
+        return self._tracker.status(limit)
+
+    def missing_segmentations(self, request: EvaluateRequest) -> list[SegmentRequest]:
+        """Segment requests for the set's images that lack an automatically selectable run per engine.
+
+        Engines default to every available engine of this App, in the order baseline, cellpose, bioimageio.
+        """
+        gt = groundtruth.load_set(request.ground_truth)
+        available = [d.name for d in self._engine_descriptors() if d.available]
+        engines = [e for e in ENGINE_ORDER if e in (request.engines or available)]
+        selected = self._select_eval_runs(gt, request.model_copy(update={"runs": None}), require=False)
+        return [
+            SegmentRequest(ref=gt.ref(item), params=SegmentationParams(engine=engine))  # type: ignore[arg-type]
+            for engine in engines
+            for item in gt.items
+            if (engine, item.name) not in selected
+        ]
+
+    def _select_eval_runs(
+        self, gt: groundtruth.GroundTruthSet, request: EvaluateRequest, *, require: bool = True
+    ) -> dict[tuple[str, str], RunManifest]:
+        by_ref = {gt.ref(item): item for item in gt.items}
+        selected: dict[tuple[str, str], RunManifest] = {}
+        if request.runs:
+            for run_id in request.runs:
+                manifest = self._succeeded(run_id, field="runs")
+                item = by_ref.get(manifest.input.ref)
+                if item is None or manifest.input.downsample != 1:
+                    raise BiaError(
+                        ErrorCode.INVALID_ARGUMENT,
+                        f"Run {run_id} did not analyse a level-0 image of {gt.id} ({manifest.input.ref}).",
+                        field="runs",
+                        recovery=f"Segment one of the {gt.id} images at level 0: " + gt.ref(gt.items[0]) + ".",
+                    )
+                key = (manifest.params.engine, item.name)
+                if key in selected:
+                    raise BiaError(
+                        ErrorCode.INVALID_ARGUMENT,
+                        f"Runs {selected[key].run_id} and {run_id} both segment {item.name} with {key[0]}.",
+                        field="runs",
+                        recovery="Pass one run per image and engine.",
+                    )
+                selected[key] = manifest
+            _check_same_params(selected.values())
+            return selected
+        wanted = set(request.engines or ENGINE_ORDER)
+        defaults = {e: _result_params(SegmentationParams(engine=e)) for e in wanted}  # type: ignore[arg-type]
+        for summary in self._store.list():  # newest first: the first hit per image and engine wins
+            item = by_ref.get(summary.ref)
+            if item is None or summary.status != "succeeded" or summary.parent_run or summary.engine not in wanted:
+                continue
+            key = (summary.engine, item.name)
+            if key in selected:
+                continue
+            manifest = self._store.get(summary.run_id)
+            if manifest.input.downsample == 1 and _result_params(manifest.params) == defaults[summary.engine]:
+                selected[key] = manifest
+        if not selected and require:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"No succeeded level-0 runs with default parameters of {gt.id} images"
+                + (f" with {', '.join(sorted(wanted))}." if request.engines else "."),
+                field="runs",
+                recovery=f"Segment the images first: bia eval --gt {gt.id} --segment-missing --engine baseline.",
+            )
+        return selected
+
+    def _score(
+        self,
+        gt: groundtruth.GroundTruthSet,
+        selected: dict[tuple[str, str], RunManifest],
+        engines: list[str],
+        eval_id: str,
+        draft: EvalDraft,
+        client: str | None,
+    ) -> EvalReport:
+        images: list[ImageEvaluation] = []
+        per_image: list[tuple[ImageEvaluation, Sequence[evaluation.Counts]]] = []
+        missing: list[EvalMissing] = []
+        totals: dict[str, list[evaluation.Counts]] = {}
+        objects: dict[str, tuple[int, int]] = {}
+        for item in gt.items:
+            _, mask_path = groundtruth.verify_item(gt, item, self.settings)
+            truth = groundtruth.read_mask(mask_path)
+            for engine in engines:
+                manifest = selected.get((engine, item.name))
+                if manifest is None:
+                    missing.append(EvalMissing(image=item.name, engine=engine, reason="no succeeded level-0 run"))
+                    continue
+                labels = self._store.labels(manifest.run_id)
+                if labels.shape != truth.shape:
+                    missing.append(
+                        EvalMissing(
+                            image=item.name,
+                            engine=engine,
+                            reason=f"labels {labels.shape} differ from the mask {truth.shape}",
+                        )
+                    )
+                    continue
+                score = evaluation.score_image(truth, labels)
+                overlay = f"overlay_{manifest.run_id}.png"
+                draft.write(
+                    overlay,
+                    evaluation.error_overlay(
+                        self._analysis_plane(manifest), truth, labels, score.matched_gt, score.matched_pred
+                    ),
+                )
+                first = score.counts[0]
+                point = evaluation.metrics(IOU_THRESHOLDS[0], first)
+                result = ImageEvaluation(
+                    image=item.name,
+                    ref=gt.ref(item),
+                    engine=engine,
+                    run_id=manifest.run_id,
+                    gt_objects=score.gt_objects,
+                    pred_objects=score.pred_objects,
+                    tp=first.tp,
+                    fp=first.fp,
+                    fn=first.fn,
+                    f1_at_50=point.f1,
+                    ap_at_50=point.ap,
+                    mean_matched_iou=evaluation.mean_iou(first),
+                    overlay=overlay,
+                )
+                images.append(result)
+                per_image.append((result, score.counts))
+                previous = totals.get(engine)
+                totals[engine] = (
+                    list(score.counts)
+                    if previous is None
+                    else [p + c for p, c in zip(previous, score.counts, strict=True)]
+                )
+                gt_n, pred_n = objects.get(engine, (0, 0))
+                objects[engine] = (gt_n + score.gt_objects, pred_n + score.pred_objects)
+        results = [
+            _engine_result(engine, totals[engine], objects[engine], [i for i in images if i.engine == engine], selected)
+            for engine in engines
+            if engine in totals
+        ]
+        gate = _frozen_gate(results, len(gt.items))
+        report = EvalReport(
+            eval_id=eval_id,
+            created_at=datetime.now(UTC),
+            client=client,
+            ground_truth=gt.id,
+            ground_truth_name=gt.name,
+            licence=gt.licence,
+            matching=evaluation.MATCHING_RULES,
+            thresholds=list(IOU_THRESHOLDS),
+            engines=results,
+            images=images,
+            missing=missing,
+            gate=gate,
+        )
+        draft.write("report.csv", _eval_csv(report, per_image).encode("utf-8"))
+        report.artifacts = draft.artifacts
+        return report
+
+    def _change_label(self, parent: str, child: str) -> str:
+        try:
+            a, b = self._store.get(parent), self._store.get(child)
+        except BiaError:
+            return ""
+        if b.edit_source == "manual-edit":
+            return "manual-edit"
+
+        def shown(manifest: RunManifest, key: str, value: Any) -> Any:
+            # An automatic parameter (null) is shown with the value the engine used, e.g. diameter 17→25.
+            if value is None and key.startswith("params.") and manifest.engine is not None:
+                return manifest.engine.effective_params.get(key.removeprefix("params."), value)
+            return value
+
+        changes = [
+            f"{key.removeprefix('params.').removeprefix('engine.')} "
+            f"{_short(shown(a, key, old))}→{_short(shown(b, key, new))}"
+            for key, old, new in ((c.key, c.a, c.b) for c in _manifest_diff(a, b)[0])
+            if key.startswith("params.") or key == "engine.model_id"
+        ]
+        if not changes:
+            return b.edit_source or ""
+        return ", ".join(changes[:2]) + (" …" if len(changes) > 2 else "")
+
     # -- pinned models ------------------------------------------------------------------------
 
     def list_models(self) -> list[PinnedModelInfo]:
@@ -710,8 +1113,20 @@ class App:
 
     # -- internals ----------------------------------------------------------------------------
 
+    def _tracking_backlog(self) -> list[tuple[RunManifest, Path]]:
+        """The newest stored runs with their folders, for MLflow reconciliation (runs on the tracker thread)."""
+        backlog: list[tuple[RunManifest, Path]] = []
+        for summary in self._store.list()[:MAX_TRACKING_SYNC]:
+            try:
+                backlog.append((self._store.get(summary.run_id), self._store.run_dir(summary.run_id)))
+            except BiaError:
+                continue  # removed meanwhile
+        return backlog
+
     def _run_job(self, context: JobContext) -> JobOutcome:
         manifest = self._pipeline.run(context)
+        if self.settings.mlflow_uri:
+            self._tracker.log_run(manifest, self._store.run_dir(manifest.run_id))  # queued; never fails the run
         if manifest.status == "succeeded":
             return JobOutcome(succeeded=True, object_count=manifest.object_count)
         return JobOutcome(succeeded=False, error=manifest.error)
@@ -851,6 +1266,7 @@ def build_app(
     image_finder: ImageFinder | None = None,
     engines: Mapping[str, SegmentationEngine] | None = None,
     renderer: Renderer | None = None,
+    tracker: Tracker | None = None,
 ) -> App:
     """Build the process's App. Collaborators default to the production modules."""
     settings = settings or Settings()
@@ -863,15 +1279,195 @@ def build_app(
         from .engines import create_engines
 
         engines = create_engines(settings)
+    if tracker is None:
+        from .tracking import create_tracker  # outer module: MLflow is an optional extra
+
+        tracker = create_tracker(settings)
     return App(
         settings,
         source_resolver=source_resolver,
         image_finder=image_finder,
         engines=engines,
         renderer=renderer or default_renderer(),
+        tracker=tracker,
         start_worker=start_worker,
         watch_store=watch_store,
     )
+
+
+ENGINE_ORDER: tuple[str, ...] = ("baseline", "cellpose", "bioimageio")
+GATE_RULE = (
+    "Frozen before the first F3 run: cellpose F1 at IoU 0.5 must exceed the baseline F1 at IoU 0.5 "
+    "on the same images (floor = baseline)."
+)
+MAX_LINEAGE_NODES = 200
+MAX_DIFF_ENTRIES = 40
+MAX_TRACKING_RUNS = 200
+MAX_TRACKING_SYNC = 1000  # newest stored runs reconciled with MLflow at server start
+_DIFF_EXCLUDED = ("schema", "run_id", "client", "created_at", "finished_at", "timings", "artifacts")
+_DIFF_VALUE_CHARS = 120
+
+
+def _result_params(params: SegmentationParams) -> dict[str, Any]:
+    """The parameters that define a segmentation result (the compute device does not)."""
+    return params.model_dump(mode="json", exclude={"device"})
+
+
+def _check_same_params(manifests: Iterable[RunManifest]) -> None:
+    """One evaluation scores each engine with one parameter set."""
+    first: dict[str, RunManifest] = {}
+    for manifest in manifests:
+        other = first.setdefault(manifest.params.engine, manifest)
+        a, b = _result_params(other.params), _result_params(manifest.params)
+        if a != b:
+            changed = ", ".join(k for k in a if a[k] != b[k])
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Runs {other.run_id} and {manifest.run_id} segment with different {manifest.params.engine} "
+                f"parameters ({changed}).",
+                field="runs",
+                recovery="Pass runs made with the same parameters per engine (bia compare shows the difference).",
+            )
+
+
+def _flatten(value: object, prefix: str, out: dict[str, object]) -> None:
+    if isinstance(value, dict) and value:
+        for key, item in value.items():
+            _flatten(item, f"{prefix}.{key}" if prefix else str(key), out)
+    else:
+        out[prefix] = value
+
+
+def _manifest_diff(a: RunManifest, b: RunManifest) -> tuple[list[ManifestChange], int]:
+    """Changed dotted keys between two manifests (identity and caller, timing and artifact hashes excluded)."""
+    flat_a: dict[str, object] = {}
+    flat_b: dict[str, object] = {}
+    _flatten(a.model_dump(mode="json", by_alias=True, exclude=set(_DIFF_EXCLUDED)), "", flat_a)
+    _flatten(b.model_dump(mode="json", by_alias=True, exclude=set(_DIFF_EXCLUDED)), "", flat_b)
+    keys = sorted(set(flat_a) | set(flat_b), key=_diff_order)
+    changes = [
+        ManifestChange(key=k, a=_clip(flat_a.get(k)), b=_clip(flat_b.get(k)))
+        for k in keys
+        if flat_a.get(k) != flat_b.get(k)
+    ]
+    return changes, len(keys) - len(changes)
+
+
+def _diff_order(key: str) -> tuple[int, str]:
+    for rank, prefix in enumerate(("params.", "engine.", "input.", "parent_run", "edit_source", "object_count")):
+        if key.startswith(prefix):
+            return rank, key
+    return 9, key
+
+
+def _clip(value: object) -> object:
+    if isinstance(value, str) and len(value) > _DIFF_VALUE_CHARS:
+        return value[: _DIFF_VALUE_CHARS - 1] + "…"
+    if isinstance(value, list | dict):
+        text = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+        return value if len(text) <= _DIFF_VALUE_CHARS else text[: _DIFF_VALUE_CHARS - 1] + "…"
+    return value
+
+
+def _short(value: object) -> str:
+    if isinstance(value, float):
+        return f"{value:g}"
+    return "—" if value is None else str(value)
+
+
+def _engine_result(
+    engine: str,
+    counts: list[evaluation.Counts],
+    objects: tuple[int, int],
+    images: list[ImageEvaluation],
+    selected: Mapping[tuple[str, str], RunManifest],
+) -> EngineEvaluation:
+    points = [evaluation.metrics(t, c) for t, c in zip(IOU_THRESHOLDS, counts, strict=True)]
+    first = next(m for (e, _), m in selected.items() if e == engine)
+    at_75 = points[IOU_THRESHOLDS.index(0.75)]
+    return EngineEvaluation(
+        engine=engine,  # type: ignore[arg-type]  # from ENGINE_ORDER
+        model_id=first.engine.model_id if first.engine else first.params.model,
+        params=first.params.model_copy(),
+        images=len(images),
+        runs=[i.run_id for i in images],
+        gt_objects=objects[0],
+        pred_objects=objects[1],
+        thresholds=points,
+        f1_at_50=points[0].f1,
+        ap_at_50=points[0].ap,
+        ap_at_75=at_75.ap,
+        precision_at_50=points[0].precision,
+        recall_at_50=points[0].recall,
+        mean_matched_iou=evaluation.mean_iou(counts[0]),
+    )
+
+
+def _frozen_gate(results: Sequence[EngineEvaluation], image_count: int) -> FrozenGate:
+    by_engine = {r.engine: r for r in results}
+    floor, candidate = by_engine.get("baseline"), by_engine.get("cellpose")
+    complete = floor is not None and candidate is not None and floor.images == candidate.images == image_count
+    passed = None
+    if complete and floor.f1_at_50 is not None and candidate.f1_at_50 is not None:  # type: ignore[union-attr]
+        passed = candidate.f1_at_50 > floor.f1_at_50  # type: ignore[union-attr]
+    return FrozenGate(
+        rule=GATE_RULE,
+        floor_engine="baseline",
+        candidate_engine="cellpose",
+        floor_f1=floor.f1_at_50 if floor else None,
+        candidate_f1=candidate.f1_at_50 if candidate else None,
+        passed=passed,
+    )
+
+
+def _eval_csv(report: EvalReport, per_image: Sequence[tuple[ImageEvaluation, Sequence[evaluation.Counts]]]) -> str:
+    """Tidy long table: one row per engine or image result and IoU threshold."""
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(_CSV_COLUMNS)
+    models = {e.engine: e.model_id for e in report.engines}
+    for result in report.engines:
+        for point in result.thresholds:
+            writer.writerow(_csv_row("engine", result.engine, result.model_id, "", "", point))
+    for image, counts in per_image:
+        for threshold, count in zip(report.thresholds, counts, strict=True):
+            point = evaluation.metrics(threshold, count)
+            writer.writerow(_csv_row("image", image.engine, models.get(image.engine), image.image, image.run_id, point))
+    return buffer.getvalue()
+
+
+_CSV_COLUMNS = (
+    "scope",
+    "engine",
+    "model_id",
+    "image",
+    "run_id",
+    "iou_threshold",
+    "tp",
+    "fp",
+    "fn",
+    "precision",
+    "recall",
+    "f1",
+    "ap",
+)
+
+
+def _csv_row(
+    scope: str, engine: str, model_id: str | None, image: str, run_id: str, point: ThresholdMetrics
+) -> list[object]:
+    return [
+        scope,
+        engine,
+        model_id or "",
+        image,
+        run_id,
+        f"{point.iou:.2f}",
+        point.tp,
+        point.fp,
+        point.fn,
+        *("" if v is None else f"{v:.6f}" for v in (point.precision, point.recall, point.f1, point.ap)),
+    ]
 
 
 # --------------------------------------------------------------------------- helpers

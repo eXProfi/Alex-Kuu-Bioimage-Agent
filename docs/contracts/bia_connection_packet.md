@@ -29,6 +29,9 @@ Canonical code contracts already written (read them, do not redefine them):
 | React 19 and current major versions of web libraries | Current stable releases at implementation time. |
 | Second engine `bioimageio` (task_0004) runs one pinned BioImage Model Zoo model, `affable-shark` 1.2 TorchScript, through `bioimageio.core`; the pins (size and SHA-256 of `rdf.yaml`, weights and test tensors) live only in `engines/bioimageio.py`, and a model is used only after its packaged test reproduces within the RDF tolerance | One pin source for code, image and CI; TorchScript runs no package Python code; the self-test proves the runtime reproduces the published model. Details and alternatives in [VERSIONS](../VERSIONS.md). |
 | F1 (IDR 6001240) is unreachable from the development machine on 2026-12-09 (EBI S3 refuses TCP 443; IDR web certificate expired). The IDR source is implemented to NGFF 0.4 and stays the default example; proof uses a reachable public OME-Zarr nuclei image added to the allow-list, plus F2 offline | Task card acceptance 1 allows a substitute image with the reason recorded. |
+| Evaluation fixture F3 (task_0005) is a pinned 10-image subset of BBBC039 (CC0): the first 10 names of `metadata/test.txt`, fetched by `bia fixtures fetch f3` from the fixed host `data.broadinstitute.org` into `<data_root>/f3`, every image and mask checked against the size and SHA-256 committed in `groundtruth/f3_bbbc039.json`; the files are not committed | Real expert annotation with a public-domain licence; the held-out split; one pin source for code, CLI and tests; HTTP range requests read only the 20 pinned archive members instead of the whole archives. |
+| Matching and metrics are frozen in `evaluation.py` and [the evidence](../evidence/evaluation_task_0005.md): one-to-one Hungarian matching on IoU for t = 0.50 … 0.95, every object counted, TP/FP/FN summed over images, F1 = 2TP/(2TP+FP+FN), AP = TP/(TP+FP+FN); the quality gate is F1@0.5 of `cellpose` > F1@0.5 of `baseline` | The definitions used by Cellpose and DSB 2018, so the numbers can be compared with published values; the baseline is the floor a learned engine must beat. |
+| MLflow is an optional extra (`uv sync --extra tracking`, MLflow 3.18.1), active only when `BIA_MLFLOW_URI` is set; experiment `bioimage-agent`; a local URI uses the sqlite store with artifacts in `mlartifacts/` beside the database; the tracker runs in one background thread, never fails a run, and a server reconciles stored runs that a killed process did not log (idempotent on the tag `bia.run_id`), ten runs per worker job so status reads and evaluation logging queue between batches; an evaluation MLflow did not take within 120 s is withdrawn and recorded `logged: false` | The run store stays the source of truth; MLflow 3 deprecates the file store; tracking must not slow or break segmentation; a CLI or stdio process may exit before its queued log call runs. |
 
 ## 2. Package layout and ownership
 
@@ -44,11 +47,12 @@ change there, describe it in your final report.
 | `src/bioimage_agent/api/**`, `cli.py`, `__main__.py`, `logging_setup.py`, `scripts/export_schemas.py`, `schemas/**`, `tests/product/test_api.py`, `test_cli.py` | worker **api-cli** |
 | `src/bioimage_agent/mcp_server/**`, `scripts/mcp_smoke.py`, `tests/product/test_mcp.py` | worker **mcp** |
 | `web/**` | worker **web** |
+| `groundtruth/**`, `evaluation.py`, `tracking.py`, `tests/product/test_evaluation.py`, `web/src/components/runs/**`, `web/src/components/evaluation/**`, `web/e2e/provenance.spec.ts` (task_0005) | lead |
 | `docker/**`, `.dockerignore`, `docs/project-entrypoints.json`, `build.bat`, `run.bat`, `run-mcp.bat`, `build.sh`, `run.sh`, `run-mcp.sh`, `scripts/build_product.py`, `scripts/check_architecture.py`, `docs/VERSIONS.md`, `README.md`, `THIRD_PARTY.md`, `tests/fixtures/**` | worker **packaging** |
 
 Inward dependency rule (enforced by `scripts/check_architecture.py`):
 `domain` imports nothing from the package; `sources`, `engines`, `measure`,
-`qc`, `labels_io`, `render`, `fixtures` import only `domain` and `settings`;
+`qc`, `labels_io`, `render`, `fixtures`, `evaluation`, `groundtruth`, `tracking` import only `domain` and `settings`;
 `store`, `jobs`, `events`, `pipeline`, `paging`, `filters`, `environment` import
 those plus `domain`/`settings`; `app` composes everything below it; `api`,
 `mcp_server`, `cli` import only `app`, `domain`, `settings` (and
@@ -273,6 +277,18 @@ class App:
     def mcp_client_gone(self, session_id: str) -> None
     def mcp_calls(self, limit: int = 100) -> list[McpCallRecord]
     def mcp_clients(self) -> list[McpClientInfo]
+    # Runs & Provenance and Evaluation (task_0005)
+    def run_history(self, limit: int = 200) -> list[RunHistoryItem]    # runs and cancelled jobs, newest first
+    def lineage(self, run_id: str) -> Lineage                       # ancestors and all descendants
+    def compare_runs(self, run_a: str, run_b: str) -> CompareReport  # read-only; bia.compare/1; run_a == run_b → INVALID_ARGUMENT (field run_b)
+    def ground_truth_sets(self) -> list[GroundTruthInfo]
+    def fetch_ground_truth(self, set_id: str, progress: Callable[[str], None] | None = None) -> GroundTruthInfo
+    def missing_segmentations(self, request: EvaluateRequest) -> list[SegmentRequest]   # set images without a run per engine
+    def evaluate(self, request: EvaluateRequest, client: str | None = None) -> EvalReport   # bia.eval/1; see selection rule below
+    def list_evaluations(self) -> list[EvalSummary]
+    def get_evaluation(self, eval_id: str) -> EvalReport
+    def evaluation_artifact_path(self, eval_id: str, name: str) -> Path
+    def tracking_status(self, limit: int = 20) -> TrackingStatus     # limit ≤ 200
 ```
 
 `client` strings: `studio`, `cli`, `api`, `mcp:<clientInfo.name>`.
@@ -284,6 +300,54 @@ sha256}` (`sha256` of the weights file); `model` is absent for `cellpose` and
 `baseline`. Engine names (`EngineName`): `cellpose`, `bioimageio`, `baseline`;
 `StatusInfo.engines` lists every engine with `available` and `reason`, which
 the Studio engine selector shows.
+
+### evaluation, ground truth and tracking (task_0005)
+
+`evaluation.py` is pure computation on label images: per-threshold matching and
+metrics, set totals, the TP/FP/FN error overlay, area statistics with the
+1-D Wasserstein distance and object matching between two runs. `groundtruth/`
+owns the pinned sets (`GROUND_TRUTH_SETS = {"f3": "f3_bbbc039.json"}`), their
+download, extraction and SHA-256 verification, and mask decoding (BBBC039
+masks are PNGs whose red channel holds small values that differ between touching
+nuclei; instances are the 8-connected components of equal value).
+
+Evaluation store: `<runs_dir>/evals/<eval_id>/{report.json, report.csv,
+overlay_<engine>_<image>.png}`, written under `evals/.partial/<eval_id>/` and
+committed by one rename; `eval_id` = `eval_<YYYYMMDDTHHMMSSZ>_<8 hex>`. A report
+is never modified. `EvalReport` (`bia.eval/1`) records the ground-truth set and
+its pins, the evaluated runs, per-engine and per-image `ThresholdMetrics`
+(t = 0.50 … 0.95), missing images, the frozen gate (`FrozenGate`) and the
+MLflow record (`TrackingRecord`); each `EngineEvaluation` records the `params`
+its runs share. Run selection: without `runs`, per image and engine the newest
+succeeded level-0 run without a parent whose `SegmentationParams` equal the
+engine defaults (`SegmentationParams(engine=E)`, `device` ignored) is scored, so
+tuned runs and their reproductions never mix into the default evaluation;
+`missing_segmentations` lists the images without such a run. Explicit `runs`
+must share one parameter set per engine (`device` ignored), else
+`INVALID_ARGUMENT` (field `runs`) names the differing keys.
+`CompareReport` (`bia.compare/1`) records the
+relation of two different runs (`run_a == run_b` is `INVALID_ARGUMENT`), `same_input`,
+object counts and delta, `AreaComparison`
+(µm² when both runs have a pixel size, else px; `bin_edges`, `counts_a`,
+`counts_b` are optional and absent only in a budget-trimmed MCP result),
+`MatchStats` at IoU ≥ 0.5 and the manifest diff (`ManifestChange` list,
+unchanged-key count; `schema`, `run_id`, `client`, `created_at`,
+`finished_at`, `timings` and `artifacts` are not compared).
+
+Port `Tracker` (`domain/ports.py`): `log_run(manifest, run_dir)`,
+`log_evaluation(report, eval_dir)`, `status(limit)`, `sync(load)`, `close()`.
+`tracking.create_tracker(settings)` returns the disabled tracker when
+`BIA_MLFLOW_URI` is unset and reports the reason when MLflow is not installed
+or the store is unusable. Settings: `BIA_MLFLOW_URI` (`Settings.mlflow_uri`),
+`BIA_MLFLOW_UI_URL` (`Settings.mlflow_ui_url`, link target of the Studio; the
+link opens the classic runs view `#/experiments/<id>/runs?workflowType=machine_learning`).
+Each run is one MLflow run (tags `bia.kind=run`, `bia.run_id`, parameters from
+the request and engine, metrics object count and stage timings, artifacts
+`manifest.json` and `overlay.png`); each evaluation is one MLflow run (tag
+`bia.kind=evaluation`, metrics `<engine>.f1_iouNN`, `<engine>.ap_iouNN`,
+`<engine>.mean_matched_iou`, artifacts `report.json` and `report.csv`), and every
+evaluated run's MLflow run receives its per-image metrics, the `bia.eval_id` tag
+and its overlay under `evaluation/`.
 
 ## 4. REST and WebSocket API (worker api-cli)
 
@@ -315,6 +379,16 @@ from `HTTP_STATUS`, body `ErrorPayload`. Request validation failures map to
 | `GET /api/runs/{run_id}/label-tile?scale=&x=&y=&mode=&highlight=` | `image/png` |
 | `GET /api/runs/{run_id}/artifacts/{name}` | file download with `Content-Disposition` |
 | `POST /api/runs/{run_id}/reproduce` | `202 JobInfo` |
+| `GET /api/runs/{run_id}/reproduce-report?new_run=` | `ReproduceReport` |
+| `GET /api/runs/history?limit=` | `list[RunHistoryItem]` (`limit` ≤ 500) |
+| `GET /api/runs/compare?a=&b=` | `CompareReport` |
+| `GET /api/runs/{run_id}/lineage` | `Lineage` |
+| `GET /api/ground-truth` | `list[GroundTruthInfo]` |
+| `GET /api/evaluations` | `list[EvalSummary]` |
+| `POST /api/evaluations` (body `EvaluateRequest`) | `201 EvalReport`; runs synchronously |
+| `GET /api/evaluations/{eval_id}` | `EvalReport` |
+| `GET /api/evaluations/{eval_id}/artifacts/{name}` | file download (`report.json`, `report.csv`, overlays); `Content-Disposition` file name `<eval_id>_<name>` |
+| `GET /api/tracking?limit=` | `TrackingStatus` |
 | `GET /api/mcp/calls?limit=` | `list[McpCallRecord]` |
 | `GET /api/mcp/clients` | `list[McpClientInfo]` |
 | `WS /api/events?since=<seq>` | stream of `Event` JSON text frames; replays from `since` |
@@ -338,7 +412,7 @@ sessions, JSON responses allowed); `bia mcp --transport stdio` bridges stdio to
 `http://<host>:<port>/mcp` when `/health/ready` answers (forwarding the bearer
 token), otherwise serves an embedded `App` over stdio.
 
-Cold catalog, six tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes):
+Cold catalog, seven tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes):
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -348,6 +422,7 @@ Cold catalog, six tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes):
 | `segment` | `ref`, `channel?`, `z?` (int or `"max"`), `t?`, `level?`, `engine?` (`cellpose`/`bioimageio`/`baseline`), `diameter_px?`, `flow_threshold?`, `cellprob_threshold?`, `min_size_px?`, `parent_run?`, `idempotency_key?` | `{job_id, run_id, state, queue_position}` |
 | `job` | `job_id`, `action?` (`status`/`wait`/`cancel`), `timeout_s?` (≤ 30) | compact `JobInfo` |
 | `measurements` | `run_id`, `filter?`, `sort?`, `descending?`, `columns?`, `limit?` (≤ 50), `cursor?`, `include_overlay?` | `MeasurementsPage` (+ PNG image content when `include_overlay`) |
+| `compare_runs` | `run_a`, `run_b` | `CompareReport`, read-only, inline JSON ≤ 8 KiB (`COMPARE_BUDGET`): larger results drop the area histogram (`bin_edges`, `counts_a`, `counts_b`; summaries and `wasserstein` stay) and then trim the diff (`diff_truncated`); `run_a == run_b` is `INVALID_ARGUMENT` |
 
 Resource templates: `bia://runs/{run_id}/measurements.csv` (`text/csv`),
 `bia://runs/{run_id}/overlay.png` (`image/png`, ≤ 512 KiB),
@@ -369,6 +444,9 @@ latency; sessions through `mcp_client_seen`/`mcp_client_gone`. Byte budgets:
 `bia runs [--limit N]` · `bia show RUN_ID [--filter EXPR] [--sort COL] [--desc] [--limit N]` ·
 `bia reproduce RUN_ID` (waits, prints `ReproduceReport`, exit 0 only when identical) ·
 `bia jobs` · `bia demo-data` · `bia export-schemas [--out DIR]` ·
+`bia fixtures list` · `bia fixtures fetch SET_ID` (downloads and verifies a ground-truth set, e.g. `f3`) ·
+`bia eval [RUN_ID ...] [--gt f3] [--engine E ...] [--segment-missing] [--list]` (prints the metrics table and gate;
+`--segment-missing` first segments set images without a run and exits with the job's code if one fails) · `bia compare RUN_A RUN_B` (prints `CompareReport`) ·
 `bia models list` (pinned models, file pins, cache state) ·
 `bia models pull [RDF_ID]` (default every pinned model: download missing files,
 verify every SHA-256, run the self-test; `MODEL_INVALID`/`MODEL_UNAVAILABLE`
@@ -396,6 +474,16 @@ locale, "Show engineering tabs") persists in `localStorage`. Build output
 `web/dist`, served by FastAPI. `web/scripts/check-catalogs.mjs` verifies both
 catalogs parse and have identical key sets. Playwright config captures
 1920 × 1080 screenshots; vitest for pure logic.
+
+Tabs delivered by task_0005: **Runs & Provenance** (history with filters and
+search, lineage graph, manifest diff against the parent or any run,
+Reproduce with the identical/different verdict, environment, parameter drift
+and area distribution against the compared run) and **Evaluation**
+(F1/AP-vs-IoU chart, metrics table, per-image heatmap, TP/FP/FN overlay,
+frozen gate, MLflow runs and link, JSON/CSV exports; an empty state shows
+the `bia fixtures fetch f3` and `bia eval` commands). The Images tab shows a
+compact lineage graph of the open run. `web/e2e/provenance.spec.ts` checks
+both tabs, keyboard reachability and axe.
 
 ## 8. Packaging (worker packaging)
 

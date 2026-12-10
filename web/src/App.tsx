@@ -11,14 +11,16 @@ import { useEventBridge } from './api/events';
 import { useRun, useRunsForRef, useStatus } from './api/queries';
 import { CommandPalette } from './components/CommandPalette';
 import { ImageHeader } from './components/ImageHeader';
+import { EvaluationTab } from './components/evaluation/EvaluationTab';
 import { ImagesTab } from './components/images/ImagesTab';
 import { McpConsoleTab } from './components/mcp/McpConsoleTab';
+import { RunsTab } from './components/runs/RunsTab';
 import { panelElementId, tabElementId, TabRow } from './components/TabRow';
 import { TopBar } from './components/TopBar';
 import { planeForRun } from './lib/plane';
 import { useSession } from './state/session';
 import { useStudio } from './state/studio';
-import { isDelivered } from './state/tabs';
+import { isDelivered, type TabId } from './state/tabs';
 import { useWorkspace } from './state/workspace';
 
 /** Keeps persisted presentation state consistent with server data. */
@@ -114,6 +116,21 @@ function NotDelivered() {
   return <p className="muted pad">{t('app.notDeliveredHint')}</p>;
 }
 
+function ActiveTab({ tab }: { tab: TabId }) {
+  switch (tab) {
+    case 'images':
+      return <ImagesTab />;
+    case 'runs':
+      return <RunsTab />;
+    case 'evaluation':
+      return <EvaluationTab />;
+    case 'mcp':
+      return <McpConsoleTab />;
+    default:
+      return <NotDelivered />;
+  }
+}
+
 export function App() {
   const { t } = useTranslation();
   const tab = useStudio((s) => s.tab);
@@ -140,7 +157,7 @@ export function App() {
       </header>
       <main id="workspace" className="workspace" tabIndex={-1}>
         <div role="tabpanel" id={panelElementId(activeTab)} aria-labelledby={tabElementId(activeTab)} className="tabpanel">
-          {activeTab === 'images' ? <ImagesTab /> : activeTab === 'mcp' ? <McpConsoleTab /> : <NotDelivered />}
+          <ActiveTab tab={activeTab} />
         </div>
       </main>
       <CommandPalette />

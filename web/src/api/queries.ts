@@ -12,7 +12,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { ApiError, api, type MeasurementsQuery } from './client';
-import type { JobInfo, McpCallRecord, SegmentRequest } from './types';
+import type { EvaluateRequest, JobInfo, McpCallRecord, SegmentRequest } from './types';
 
 export const qk = {
   status: ['status'] as const,
@@ -21,6 +21,14 @@ export const qk = {
   runs: ['runs'] as const,
   runsRecent: ['runs', 'recent'] as const,
   runsForRef: (ref: string) => ['runs', 'ref', ref] as const,
+  runHistory: ['runs', 'history'] as const,
+  lineage: (runId: string) => ['runs', 'lineage', runId] as const,
+  compare: (a: string, b: string) => ['runs', 'compare', a, b] as const,
+  reproduceReport: (runId: string, newRun: string) => ['runs', 'reproduce', runId, newRun] as const,
+  groundTruth: ['evaluation', 'ground-truth'] as const,
+  evaluations: ['evaluation', 'list'] as const,
+  evaluation: (evalId: string) => ['evaluation', 'report', evalId] as const,
+  tracking: ['evaluation', 'tracking'] as const,
   run: (runId: string) => ['run', runId] as const,
   measurements: (runId: string, q: MeasurementsQuery) =>
     ['measurements', runId, q.filter ?? '', q.sort ?? '', q.descending ?? false, (q.columns ?? []).join(','), q.limit ?? 0] as const,
@@ -33,6 +41,8 @@ export const qk = {
 };
 
 export const MCP_CALL_LIMIT = 500;
+export const RUN_HISTORY_LIMIT = 500;
+export const TRACKING_LIMIT = 50;
 export const MEASUREMENT_ROW_LIMIT = 5000;
 
 export function createQueryClient(): QueryClient {
@@ -200,5 +210,83 @@ export function useCancelJob() {
   return useMutation({
     mutationFn: (jobId: string) => api.cancelJob(jobId),
     onSuccess: (job) => upsertJob(client, job),
+  });
+}
+
+// ----------------------------------------------------------------------------- provenance and evaluation (task_0005)
+
+export function useRunHistory() {
+  return useQuery({ queryKey: qk.runHistory, queryFn: ({ signal }) => api.runHistory(RUN_HISTORY_LIMIT, signal) });
+}
+
+export function useLineage(runId: string | null) {
+  return useQuery({
+    queryKey: qk.lineage(runId ?? ''),
+    queryFn: ({ signal }) => api.lineage(runId as string, signal),
+    enabled: runId !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCompare(a: string | null, b: string | null) {
+  return useQuery({
+    queryKey: qk.compare(a ?? '', b ?? ''),
+    queryFn: ({ signal }) => api.compareRuns(a as string, b as string, signal),
+    enabled: a !== null && b !== null,
+    staleTime: Infinity,
+  });
+}
+
+export function useReproduceReport(runId: string | null, newRun: string | null) {
+  return useQuery({
+    queryKey: qk.reproduceReport(runId ?? '', newRun ?? ''),
+    queryFn: ({ signal }) => api.reproduceReport(runId as string, newRun as string, signal),
+    enabled: runId !== null && newRun !== null,
+    staleTime: Infinity,
+  });
+}
+
+export function useReproduce() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (runId: string) => api.reproduce(runId),
+    onSuccess: (job) => upsertJob(client, job),
+  });
+}
+
+export function useGroundTruth() {
+  return useQuery({ queryKey: qk.groundTruth, queryFn: ({ signal }) => api.groundTruth(signal) });
+}
+
+export function useEvaluations() {
+  return useQuery({ queryKey: qk.evaluations, queryFn: ({ signal }) => api.evaluations(signal) });
+}
+
+export function useEvaluation(evalId: string | null) {
+  return useQuery({
+    queryKey: qk.evaluation(evalId ?? ''),
+    queryFn: ({ signal }) => api.evaluation(evalId as string, signal),
+    enabled: evalId !== null,
+    staleTime: Infinity,
+  });
+}
+
+export function useTracking(enabled = true) {
+  return useQuery({
+    queryKey: qk.tracking,
+    queryFn: ({ signal }) => api.tracking(TRACKING_LIMIT, signal),
+    enabled,
+  });
+}
+
+export function useEvaluate() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: EvaluateRequest) => api.evaluate(request),
+    onSuccess: (report) => {
+      client.setQueryData(qk.evaluation(report.eval_id), report);
+      void client.invalidateQueries({ queryKey: qk.evaluations });
+      void client.invalidateQueries({ queryKey: qk.tracking });
+    },
   });
 }

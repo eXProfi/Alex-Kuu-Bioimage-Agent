@@ -9,10 +9,13 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, toErrorPayload } from '../../api/client';
 import { shortRunId } from '../../lib/format';
+import { useNavigation } from '../../state/actions';
 import { useSession } from '../../state/session';
 import { useStudio } from '../../state/studio';
 import { useWorkspace } from '../../state/workspace';
+import { LineageGraph, LineageLegend } from '../runs/LineageGraph';
 import { Splitter } from '../Splitter';
+import { Panel } from '../ui';
 import { EmptyState } from './EmptyState';
 import { Inspector } from './Inspector';
 import { JobsPanel } from './JobsPanel';
@@ -47,6 +50,17 @@ function useImagesShortcuts() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+}
+
+/** Overview lineage mini graph: the open run's family; a node opens that run. */
+function LineageMini({ runId }: { runId: string | null }) {
+  const { t } = useTranslation();
+  const nav = useNavigation();
+  return (
+    <Panel title={t('runs.lineageMini')} actions={<LineageLegend />} className="lineage-mini">
+      <LineageGraph runId={runId} compact onSelect={(id) => void nav.openRun(id)} />
+    </Panel>
+  );
 }
 
 function LowerRows() {
@@ -114,6 +128,7 @@ export function ImagesTab() {
       </div>
       <PlaneStrip workspace={workspace} />
       <MeasurementsBlock workspace={workspace} />
+      <LineageMini runId={workspace.runId} />
       <LowerRows />
     </div>
   );

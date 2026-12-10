@@ -7,6 +7,7 @@ import {
   formatEditableNumber,
   formatMeasure,
   formatNumber,
+  formatScore,
   formatTimeUtc,
   parseEditableNumber,
   secondsBetween,
@@ -103,5 +104,14 @@ describe('editable numbers', () => {
     expect(parseEditableNumber('')).toBeNull();
     expect(parseEditableNumber('12abc')).toBeNull();
     expect(parseEditableNumber('1,2,3')).toBeNull();
+  });
+});
+
+describe('formatScore', () => {
+  it('keeps a fixed number of decimals so score columns align', () => {
+    expect(formatScore(0.9, 'en')).toBe('0.900');
+    expect(formatScore(0.30392, 'en', 2)).toBe('0.30');
+    expect(formatScore(0.941122, 'ru')).toBe('0,941');
+    expect(formatScore(null, 'en')).toBe('—');
   });
 });

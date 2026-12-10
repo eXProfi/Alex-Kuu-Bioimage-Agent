@@ -7,23 +7,32 @@
 import { encodeChannels } from '../lib/tileGeometry';
 import type {
   ChannelRender,
+  CompareReport,
   ErrorCode,
   ErrorPayload,
+  EvalReport,
+  EvalSummary,
+  EvaluateRequest,
+  GroundTruthInfo,
   Histogram,
   ImageMetadata,
   ImagePage,
   JobInfo,
   LabelAt,
   LabelTileMode,
+  Lineage,
   McpCallRecord,
   McpClientInfo,
   MeasurementsPage,
   ObjectDetail,
   QcFinding,
+  ReproduceReport,
+  RunHistoryItem,
   RunManifest,
   RunPage,
   SegmentRequest,
   StatusInfo,
+  TrackingStatus,
 } from './types';
 import { ERROR_CODES } from './types';
 
@@ -176,6 +185,19 @@ export const api = {
   mcpCalls: (limit: number, signal?: AbortSignal) =>
     request<McpCallRecord[]>('GET', '/api/mcp/calls', { query: { limit }, signal }),
   mcpClients: (signal?: AbortSignal) => request<McpClientInfo[]>('GET', '/api/mcp/clients', { signal }),
+  runHistory: (limit: number, signal?: AbortSignal) =>
+    request<RunHistoryItem[]>('GET', '/api/runs/history', { query: { limit }, signal }),
+  compareRuns: (a: string, b: string, signal?: AbortSignal) =>
+    request<CompareReport>('GET', '/api/runs/compare', { query: { a, b }, signal }),
+  lineage: (runId: string, signal?: AbortSignal) => request<Lineage>('GET', `/api/runs/${enc(runId)}/lineage`, { signal }),
+  reproduce: (runId: string) => request<JobInfo>('POST', `/api/runs/${enc(runId)}/reproduce`),
+  reproduceReport: (runId: string, newRun: string, signal?: AbortSignal) =>
+    request<ReproduceReport>('GET', `/api/runs/${enc(runId)}/reproduce-report`, { query: { new_run: newRun }, signal }),
+  groundTruth: (signal?: AbortSignal) => request<GroundTruthInfo[]>('GET', '/api/ground-truth', { signal }),
+  evaluations: (signal?: AbortSignal) => request<EvalSummary[]>('GET', '/api/evaluations', { signal }),
+  evaluation: (evalId: string, signal?: AbortSignal) => request<EvalReport>('GET', `/api/evaluations/${enc(evalId)}`, { signal }),
+  evaluate: (body: EvaluateRequest) => request<EvalReport>('POST', '/api/evaluations', { body }),
+  tracking: (limit: number, signal?: AbortSignal) => request<TrackingStatus>('GET', '/api/tracking', { query: { limit }, signal }),
 };
 
 export const urls = {
@@ -195,6 +217,7 @@ export const urls = {
   labelTile: (runId: string, p: { scale: number; x: number; y: number; mode: LabelTileMode }): string =>
     buildUrl(`/api/runs/${enc(runId)}/label-tile`, { scale: p.scale, x: p.x, y: p.y, mode: p.mode }),
   artifact: (runId: string, name: string): string => `/api/runs/${enc(runId)}/artifacts/${enc(name)}`,
+  evalArtifact: (evalId: string, name: string): string => `/api/evaluations/${enc(evalId)}/artifacts/${enc(name)}`,
   /** Event stream URL: live events only without `since`; buffered events after `since` first otherwise. */
   events: (since: number | null): string => {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

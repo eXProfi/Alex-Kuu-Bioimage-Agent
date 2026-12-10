@@ -22,11 +22,17 @@ from bioimage_agent import __version__
 from bioimage_agent.domain.errors import BiaError, ErrorCode, ErrorPayload
 from bioimage_agent.domain.types import (
     ChannelRender,
+    CompareReport,
+    EvalReport,
+    EvalSummary,
+    EvaluateRequest,
+    GroundTruthInfo,
     Histogram,
     ImageMetadata,
     ImagePage,
     JobInfo,
     LabelTileMode,
+    Lineage,
     McpCallRecord,
     McpClientInfo,
     MeasurementsPage,
@@ -34,10 +40,13 @@ from bioimage_agent.domain.types import (
     Overview,
     PlaneSelection,
     QcFinding,
+    ReproduceReport,
+    RunHistoryItem,
     RunManifest,
     RunPage,
     SegmentRequest,
     StatusInfo,
+    TrackingStatus,
 )
 
 from .models import HealthLive, HealthReady, LabelAt
@@ -294,6 +303,20 @@ def list_runs(
     return bia.list_runs(limit=limit, cursor=cursor, ref=ref)
 
 
+@router.get("/api/runs/history", response_model=list[RunHistoryItem], tags=["runs"])
+def run_history(bia: BiaApp, limit: Annotated[int, Query(ge=1, le=500)] = 200) -> list[RunHistoryItem]:
+    return bia.run_history(limit=limit)
+
+
+@router.get("/api/runs/compare", response_model=CompareReport, tags=["runs"])
+def compare_runs(
+    bia: BiaApp,
+    a: Annotated[str, Query(min_length=1, max_length=64, description="Reference run, e.g. the parent")],
+    b: Annotated[str, Query(min_length=1, max_length=64, description="Compared run, e.g. the child")],
+) -> CompareReport:
+    return bia.compare_runs(a, b)
+
+
 @router.get("/api/runs/{run_id}", response_model=RunManifest, tags=["runs"])
 def get_run(bia: BiaApp, run_id: str) -> RunManifest:
     return bia.get_run(run_id)
@@ -371,6 +394,61 @@ def artifact(bia: BiaApp, run_id: str, name: str) -> FileResponse:
 @router.post("/api/runs/{run_id}/reproduce", status_code=202, response_model=JobInfo, tags=["runs"])
 def reproduce(bia: BiaApp, run_id: str, x_bia_client: ClientHeader = None) -> JobInfo:
     return bia.reproduce(run_id, client=client_label(x_bia_client))
+
+
+@router.get("/api/runs/{run_id}/reproduce-report", response_model=ReproduceReport, tags=["runs"])
+def reproduce_report(
+    bia: BiaApp, run_id: str, new_run: Annotated[str, Query(min_length=1, max_length=64)]
+) -> ReproduceReport:
+    return bia.reproduce_report(run_id, new_run)
+
+
+@router.get("/api/runs/{run_id}/lineage", response_model=Lineage, tags=["runs"])
+def lineage(bia: BiaApp, run_id: str) -> Lineage:
+    return bia.lineage(run_id)
+
+
+# ------------------------------------------------------------------ evaluation and tracking
+
+
+@router.get("/api/ground-truth", response_model=list[GroundTruthInfo], tags=["evaluation"])
+def ground_truth(bia: BiaApp) -> list[GroundTruthInfo]:
+    return bia.ground_truth_sets()
+
+
+@router.get("/api/evaluations", response_model=list[EvalSummary], tags=["evaluation"])
+def list_evaluations(bia: BiaApp) -> list[EvalSummary]:
+    return bia.list_evaluations()
+
+
+@router.post("/api/evaluations", status_code=201, response_model=EvalReport, tags=["evaluation"])
+def evaluate(bia: BiaApp, body: EvaluateRequest, x_bia_client: ClientHeader = None) -> EvalReport:
+    return bia.evaluate(body, client=client_label(x_bia_client))
+
+
+@router.get("/api/evaluations/{eval_id}", response_model=EvalReport, tags=["evaluation"])
+def get_evaluation(bia: BiaApp, eval_id: str) -> EvalReport:
+    return bia.get_evaluation(eval_id)
+
+
+@router.get(
+    "/api/evaluations/{eval_id}/artifacts/{name}",
+    response_class=FileResponse,
+    responses={200: {"content": {"application/octet-stream": {}}, "description": "Evaluation artifact download"}},
+    tags=["evaluation"],
+)
+def evaluation_artifact(bia: BiaApp, eval_id: str, name: str) -> FileResponse:
+    path = bia.evaluation_artifact_path(eval_id, name)
+    media = {".json": "application/json", ".csv": "text/csv", ".png": "image/png"}.get(
+        path.suffix, "application/octet-stream"
+    )
+    # The evaluation ID in the file name keeps downloads of different evaluations apart.
+    return FileResponse(path, media_type=media, filename=f"{eval_id}_{name}", headers={"Cache-Control": ARTIFACT_CACHE})
+
+
+@router.get("/api/tracking", response_model=TrackingStatus, tags=["evaluation"])
+def tracking(bia: BiaApp, limit: Annotated[int, Query(ge=1, le=200)] = 20) -> TrackingStatus:
+    return bia.tracking_status(limit=limit)
 
 
 # ------------------------------------------------------------------ MCP traffic

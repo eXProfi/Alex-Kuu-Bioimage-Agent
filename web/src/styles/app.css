@@ -2492,6 +2492,570 @@ input[type='range']:focus-visible {
   outline-offset: -2px;
 }
 
+/* ============================================================== Runs & Provenance, Evaluation (task_0005) */
+
+.runs-grid,
+.eval-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gutter);
+}
+
+.runs-row,
+.eval-row {
+  display: grid;
+  gap: var(--gutter);
+  min-width: 0;
+}
+
+.repro-row {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+
+.chart-row,
+.eval-row.bottom-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.eval-row.top-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+
+.eval-row.mid-row {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+
+.eval-row.bottom-row {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+
+.dtable td.num,
+.dtable th.num {
+  text-align: right;
+}
+
+.dtable .ellipsis,
+.ellipsis {
+  max-width: 260px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dtable tr.selected td {
+  background: var(--magenta-a10);
+  box-shadow: inset 0 1px 0 var(--magenta), inset 0 -1px 0 var(--magenta);
+}
+
+.dtable tbody th {
+  font-weight: 500;
+  text-align: left;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.small-code {
+  margin-left: 6px;
+  font-size: 10px;
+}
+
+/* ---------------------------------------------------------------- history */
+
+.history-body.scroll-body {
+  max-height: 300px;
+}
+
+.history-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-sunken);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-2);
+  cursor: pointer;
+}
+
+.filter-chip[aria-pressed='true'] {
+  border-color: var(--cyan);
+  background: var(--cyan-a12);
+  color: var(--cyan);
+}
+
+.filter-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.search-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+}
+
+.search-box .input {
+  width: 220px;
+  height: 22px;
+}
+
+.history-table td .link-btn {
+  color: var(--text);
+}
+
+.history-table td .link-btn[aria-pressed='true'] {
+  color: var(--magenta);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- lineage */
+
+.lineage {
+  overflow-x: auto;
+}
+
+.lineage-canvas {
+  position: relative;
+}
+
+.lineage-svg {
+  position: absolute;
+  inset: 0;
+}
+
+.lineage-label {
+  fill: var(--text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+}
+
+.lineage-node {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+  border: 1.5px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel-sunken);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-2);
+  cursor: pointer;
+}
+
+.lineage-node.role-current {
+  background: var(--magenta-a16);
+  box-shadow: 0 0 8px rgba(255, 62, 165, 0.45);
+}
+
+.lineage-node:hover {
+  background: var(--panel-raised);
+}
+
+.lineage-node:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.lineage-legend,
+.chart-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid;
+  border-radius: 50%;
+}
+
+.legend-swatch {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+.legend-swatch.tp {
+  border: 2px solid rgb(34, 197, 94);
+}
+
+.legend-swatch.fp {
+  border: 2px solid rgb(255, 62, 165);
+}
+
+.legend-swatch.fn {
+  border: 2px solid rgb(255, 176, 32);
+}
+
+.lineage-mini .panel-body {
+  padding: 4px 8px;
+}
+
+/* ---------------------------------------------------------------- manifest diff */
+
+.diff-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.diff-actions .select {
+  max-width: 420px;
+}
+
+.diff-panel .panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diff-summary {
+  margin: 0 0 6px;
+  color: var(--text-2);
+}
+
+.diff-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--gutter);
+}
+
+.diff-pane {
+  min-width: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 3px;
+  background: var(--panel-sunken);
+}
+
+.diff-head {
+  margin: 0;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.code-lines {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  counter-reset: line;
+  font-size: var(--fs-mono);
+}
+
+.code-line {
+  position: relative;
+  padding: 0 8px 0 52px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  counter-increment: line;
+  line-height: 17px;
+}
+
+.code-line::before {
+  position: absolute;
+  left: 0;
+  width: 28px;
+  color: var(--text-3);
+  text-align: right;
+  content: counter(line);
+}
+
+.code-sign {
+  position: absolute;
+  left: 36px;
+  font-weight: 700;
+}
+
+.code-line.changed-a {
+  background: rgba(255, 62, 165, 0.16);
+  color: #ffd2e8;
+}
+
+.code-line.changed-b {
+  background: rgba(34, 197, 94, 0.16);
+  color: #d4f7df;
+}
+
+.full-manifest {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 3px;
+  background: var(--panel-sunken);
+}
+
+.unchanged {
+  margin-top: 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: 3px;
+}
+
+.unchanged > summary {
+  padding: 3px 8px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.unchanged[open] > summary {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.unchanged > .diff-grid {
+  padding: 6px;
+}
+
+/* ---------------------------------------------------------------- reproducibility */
+
+.repro-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 8px;
+}
+
+.repro-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.repro-hashes {
+  color: var(--text-2);
+}
+
+.env-panel .scroll-body {
+  max-height: 180px;
+}
+
+.env-table th {
+  width: 120px;
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.runs-chart,
+.eval-chart {
+  flex: 1;
+  min-height: 220px;
+}
+
+.chart-panel .panel-body {
+  flex-direction: column;
+}
+
+/* ---------------------------------------------------------------- evaluation */
+
+.eval-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 2px;
+}
+
+.eval-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.attach-body {
+  display: flex;
+  gap: 14px;
+  padding: 6px;
+}
+
+.attach-body p {
+  margin: 0 0 6px;
+}
+
+.attach-steps {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attach-steps li {
+  display: grid;
+  grid-template-columns: 170px minmax(0, max-content) max-content;
+  justify-content: start;
+  align-items: center;
+  gap: 8px;
+}
+
+.metrics-table td,
+.metrics-table th {
+  height: 30px;
+}
+
+.metrics-table .f1-cell.best {
+  background: var(--violet-a12);
+  color: #e9ddff;
+  font-weight: 700;
+}
+
+.matching-note {
+  margin: 6px 0 0;
+}
+
+.heatmap .heat-cell {
+  padding: 0;
+  text-align: center;
+}
+
+.heat-btn {
+  width: 100%;
+  height: var(--row);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-mono);
+  cursor: pointer;
+}
+
+.heat-btn[aria-pressed='true'] {
+  border-color: var(--cyan);
+}
+
+.heat-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.heatmap-panel .scroll-body {
+  max-height: 260px;
+}
+
+.overlay-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  gap: 10px;
+}
+
+.overlay-figure {
+  margin: 0;
+}
+
+.overlay-figure img {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+  border: 1px solid var(--border-soft);
+  background: #000;
+}
+
+.overlay-figure figcaption {
+  margin-top: 4px;
+  color: var(--text-2);
+}
+
+.overlay-legend {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overlay-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gate-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--cyan);
+  border-radius: var(--radius);
+  background: var(--cyan-a12);
+}
+
+.gate-note.gate-failed {
+  border-color: var(--magenta);
+  background: var(--magenta-a10);
+}
+
+.mlflow-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mlflow-scroll {
+  max-height: 200px;
+  overflow: auto;
+}
+
+.mlflow-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.mlflow-table tr.evaluated td {
+  background: var(--magenta-a10);
+}
+
+.mlflow-link {
+  align-self: flex-start;
+  text-decoration: none;
+}
+
+.export-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.export-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.export-list .btn {
+  text-decoration: none;
+}
+
 /* ============================================================== motion */
 
 @media (prefers-reduced-motion: reduce) {

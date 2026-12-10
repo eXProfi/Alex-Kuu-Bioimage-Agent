@@ -8,7 +8,7 @@ Generated from single task cards; update after physical moves.
 | task_0002 | Images workspace and navigation shell: segment and measure an IDR plane through Studio, CLI, MCP and Docker | blocked | `docs/tasks/active/task_0002_first_slice.md` |
 | task_0003 | Continuous integration with in-container smoke tests | blocked | `docs/tasks/active/task_0003_ci.md` |
 | task_0004 | Run a pinned bioimage.io model as a second engine | done | `docs/tasks/done/task_0004_bioimageio_engine.md` |
-| task_0005 | Runs & Provenance and Evaluation tab with MLflow tracking | planned | `docs/tasks/planned/task_0005_evaluation_mlflow.md` |
+| task_0005 | Runs & Provenance and Evaluation tab with MLflow tracking | done | `docs/tasks/done/task_0005_evaluation_mlflow.md` |
 | task_0006 | Review and correct a run in napari | planned | `docs/tasks/planned/task_0006_napari_consumer.md` |
 | task_0007 | Batch an IDR dataset with cancel and resume | planned | `docs/tasks/planned/task_0007_batch_jobs.md` |
 | task_0008 | GPU image, Kubernetes Job and Apptainer for HPC | planned | `docs/tasks/planned/task_0008_gpu_k8s_hpc.md` |

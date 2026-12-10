@@ -36,6 +36,11 @@ from typer.exceptions import TyperException
 from bioimage_agent import __version__
 from bioimage_agent.domain.errors import EXIT_CODE, BiaError, ErrorCode, ErrorPayload
 from bioimage_agent.domain.types import (
+    CompareReport,
+    EvalReport,
+    EvalSummary,
+    EvaluateRequest,
+    GroundTruthInfo,
     ImageMetadata,
     ImagePage,
     JobInfo,
@@ -650,12 +655,163 @@ def models_pull(
         _output(reports, json_out, _print_pull)
 
 
+fixtures_cli = typer.Typer(
+    help="Annotated ground-truth sets for evaluation (F3): list them and fetch their pinned files.",
+    no_args_is_help=True,
+)
+cli.add_typer(fixtures_cli, name="fixtures")
+
+
+def _print_ground_truth(items: list[GroundTruthInfo]) -> None:
+    rows = [(g.id, g.name, f"{g.present}/{g.images}", "yes" if g.ready else "no", g.licence) for g in items]
+    typer.echo(_table(("id", "name", "present", "ready", "licence"), rows))
+    for g in items:
+        typer.echo(f"{g.id}: {g.directory}; source {g.source}")
+        if not g.ready:
+            typer.echo(f"  attach with: {g.fetch_command}")
+
+
+@fixtures_cli.command("list")
+def fixtures_list(json_out: JsonFlag = False) -> None:
+    """Ground-truth sets, their licence and whether their files are present under the data root."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.ground_truth_sets(), json_out, _print_ground_truth)
+
+
+@fixtures_cli.command("fetch")
+def fixtures_fetch(
+    set_id: Annotated[str, typer.Argument(help="Ground-truth set ID, e.g. f3.")],
+    json_out: JsonFlag = False,
+) -> None:
+    """Download the pinned images and masks of a set into the data root; every file is SHA-256 checked."""
+    with _embedded_app(json_out) as bia:
+        info = bia.fetch_ground_truth(set_id, progress=None if json_out else _err)
+        _output([info], json_out, _print_ground_truth)
+
+
+def _print_eval(report: EvalReport) -> None:
+    typer.echo(f"{report.eval_id}: {report.ground_truth_name} ({report.licence})")
+    rows = [
+        (
+            e.engine,
+            e.model_id,
+            e.images,
+            e.gt_objects,
+            e.pred_objects,
+            e.f1_at_50,
+            e.ap_at_50,
+            e.ap_at_75,
+            e.precision_at_50,
+            e.recall_at_50,
+            e.mean_matched_iou,
+        )
+        for e in report.engines
+    ]
+    headers = ("engine", "model", "images", "gt", "pred", "F1@0.5", "AP@0.5", "AP@0.75", "P@0.5", "R@0.5", "mIoU")
+    typer.echo(_table(headers, rows))
+    gate = report.gate
+    verdict = {True: "PASSED", False: "FAILED", None: "not decided"}[gate.passed]
+    typer.echo(
+        f"gate: {verdict}  ({gate.candidate_engine} {gate.candidate_f1} vs floor {gate.floor_engine} {gate.floor_f1})"
+    )
+    for item in report.missing:
+        typer.echo(f"missing: {item.engine} on {item.image}: {item.reason}")
+    if report.tracking is not None:
+        tracked = f"MLflow run {report.tracking.mlflow_run_id}" if report.tracking.logged else report.tracking.error
+        typer.echo(f"tracking: {tracked}")
+    typer.echo(
+        "artifacts: "
+        + ", ".join(["report.json", *(a.name for a in report.artifacts if not a.name.startswith("overlay_"))])
+    )
+
+
+def _print_evals(items: list[EvalSummary]) -> None:
+    rows = [
+        (e.eval_id, e.ground_truth, e.images, ", ".join(f"{k} {v}" for k, v in e.engines.items()), e.gate_passed)
+        for e in items
+    ]
+    typer.echo(_table(("evaluation", "ground truth", "images", "F1@0.5", "gate"), rows))
+
+
+@cli.command("eval")
+def eval_command(
+    runs: Annotated[
+        list[str] | None, typer.Argument(help="Runs to evaluate (default: newest per image and engine).")
+    ] = None,
+    gt: Annotated[str, typer.Option("--gt", help="Ground-truth set ID.")] = "f3",
+    engine: Annotated[
+        list[EngineChoice] | None,
+        typer.Option(help="Engines to evaluate (repeatable; default every engine with runs)."),
+    ] = None,
+    segment_missing: Annotated[
+        bool, typer.Option("--segment-missing", help="First segment set images that have no run with an engine.")
+    ] = False,
+    list_only: Annotated[bool, typer.Option("--list", help="List stored evaluations instead.")] = False,
+    json_out: JsonFlag = False,
+) -> None:
+    """Evaluate runs against ground truth: F1 and AP at IoU 0.50-0.95, per-image scores and error overlays.
+
+    Writes a bia.eval/1 report, a CSV and the overlays under <runs_dir>/evals/<eval_id>/ and, with
+    BIA_MLFLOW_URI set, logs them to the MLflow experiment bioimage-agent.
+    """
+    with _embedded_app(json_out, start_worker=segment_missing) as bia:
+        if list_only:
+            _output(bia.list_evaluations(), json_out, _print_evals)
+            return
+        engines = [e.value for e in engine] if engine else None
+        request = EvaluateRequest(ground_truth=gt, runs=runs or None, engines=engines)
+        if segment_missing:
+            pending = bia.missing_segmentations(request)
+            for index, segment_request in enumerate(pending, start=1):
+                if not json_out:
+                    _err(f"[{index}/{len(pending)}] {segment_request.params.engine}: {segment_request.ref}")
+                job = _wait_for(bia, bia.start_segmentation(segment_request, client="cli"), progress=False)
+                if job.state != "succeeded":
+                    _report_job_failure(job)
+                    raise typer.Exit(_job_exit_code(job))
+        _output(bia.evaluate(request, client="cli"), json_out, _print_eval)
+
+
+def _print_compare(report: CompareReport) -> None:
+    typer.echo(f"{report.run_a} -> {report.run_b}: {report.relation}, same input: {report.same_input}")
+    typer.echo(
+        f"objects: {report.object_count_a} -> {report.object_count_b} (delta {report.object_count_delta}); "
+        f"labels identical: {report.labels_identical}"
+    )
+    if report.area is not None:
+        area = report.area
+        typer.echo(
+            f"area ({area.unit}): mean {area.a.mean} -> {area.b.mean}, median {area.a.median} -> {area.b.median}; "
+            f"Wasserstein distance {area.wasserstein}"
+        )
+    if report.matching is not None:
+        m = report.matching
+        typer.echo(
+            f"matched at IoU {m.iou_threshold}: {m.matched}; only in A {m.only_a}; only in B {m.only_b}; "
+            f"mean IoU {m.mean_iou}; F1 {m.f1}"
+        )
+    if report.manifest_diff:
+        typer.echo(_table(("key", "A", "B"), [(c.key, c.a, c.b) for c in report.manifest_diff]))
+    typer.echo(f"unchanged keys: {report.unchanged_keys}" + ("; diff truncated" if report.diff_truncated else ""))
+
+
+@cli.command()
+def compare(
+    run_a: Annotated[str, typer.Argument(help="Reference run (for example the parent).")],
+    run_b: Annotated[str, typer.Argument(help="Run compared with it (for example the child).")],
+    json_out: JsonFlag = False,
+) -> None:
+    """Compare two runs: object-count delta, area distributions, matched objects and the manifest diff."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.compare_runs(run_a, run_b), json_out, _print_compare)
+
+
 @cli.command("export-schemas")
 def export_schemas_command(
     out: Annotated[Path, typer.Option(help="Directory for the schema files.")] = Path("schemas"),
     check: Annotated[bool, typer.Option("--check", help="Only verify that the files are up to date.")] = False,
 ) -> None:
-    """Write run.schema.json, events.schema.json and openapi.json; verify measurements.md."""
+    """Write the run, events, eval and compare JSON Schemas and openapi.json; verify measurements.md."""
     with _cli_errors(False):
         from bioimage_agent.api.schema_export import export_schemas
 

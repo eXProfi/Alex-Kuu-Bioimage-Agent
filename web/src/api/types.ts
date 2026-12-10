@@ -505,3 +505,235 @@ export interface EventPayloads {
 export interface LabelAt {
   label: number;
 }
+
+// ----------------------------------------------------------------------------- provenance (task_0005)
+
+/** One row of `GET /api/runs/history`: a stored run or a cancelled job (which stores no run). */
+export interface RunHistoryItem {
+  run_id: string;
+  status: 'succeeded' | 'failed' | 'cancelled';
+  created_at: string;
+  ref: string;
+  image_name: string;
+  engine: EngineName;
+  model_id?: string | null;
+  /** Absent for cancelled jobs. */
+  params?: SegmentationParams | null;
+  device?: 'cpu' | 'cuda' | null;
+  object_count?: number | null;
+  duration_s: number;
+  parent_run?: string | null;
+  edit_source?: EditSource | null;
+  client?: string | null;
+  error_code?: string | null;
+}
+
+export interface LineageEdge {
+  parent: string;
+  child: string;
+  edit_source?: EditSource | null;
+  /** e.g. "diameter_px 17→25". */
+  change: string;
+}
+
+/** `GET /api/runs/{run_id}/lineage`: every run linked to `run_id` through `parent_run`. */
+export interface Lineage {
+  run_id: string;
+  roots: string[];
+  nodes: RunSummary[];
+  edges: LineageEdge[];
+}
+
+export interface ManifestChange {
+  /** Dotted manifest path, e.g. `params.diameter_px`. */
+  key: string;
+  a?: unknown;
+  b?: unknown;
+}
+
+export interface AreaStats {
+  count: number;
+  mean?: number | null;
+  median?: number | null;
+}
+
+export interface AreaComparison {
+  unit: 'µm²' | 'px';
+  a: AreaStats;
+  b: AreaStats;
+  wasserstein: number | null;
+  /** Shared histogram bin edges (`counts.length + 1`); absent when an MCP result drops the histogram. */
+  bin_edges?: number[] | null;
+  counts_a?: number[] | null;
+  counts_b?: number[] | null;
+}
+
+export interface MatchStats {
+  iou_threshold: number;
+  matched: number;
+  only_a: number;
+  only_b: number;
+  mean_iou?: number | null;
+  f1?: number | null;
+}
+
+/** `GET /api/runs/compare` and the MCP tool `compare_runs` (`bia.compare/1`). */
+export interface CompareReport {
+  schema: 'bia.compare/1';
+  run_a: string;
+  run_b: string;
+  relation: 'a-parent-of-b' | 'b-parent-of-a' | 'same-family' | 'unrelated';
+  same_input: boolean;
+  object_count_a?: number | null;
+  object_count_b?: number | null;
+  object_count_delta?: number | null;
+  labels_identical?: boolean | null;
+  area?: AreaComparison | null;
+  matching?: MatchStats | null;
+  manifest_diff: ManifestChange[];
+  unchanged_keys: number;
+  diff_truncated: boolean;
+}
+
+// ----------------------------------------------------------------------------- evaluation and tracking (task_0005)
+
+export interface GroundTruthInfo {
+  id: string;
+  name: string;
+  description: string;
+  licence: string;
+  citation: string;
+  source: string;
+  images: number;
+  present: number;
+  ready: boolean;
+  directory: string;
+  refs: string[];
+  fetch_command: string;
+}
+
+export interface ThresholdMetrics {
+  iou: number;
+  tp: number;
+  fp: number;
+  fn: number;
+  precision?: number | null;
+  recall?: number | null;
+  f1?: number | null;
+  ap?: number | null;
+}
+
+export interface EngineEvaluation {
+  engine: EngineName;
+  model_id?: string | null;
+  /** Segmentation parameters shared by the engine's runs (the device may differ). */
+  params?: SegmentationParams | null;
+  images: number;
+  runs: string[];
+  gt_objects: number;
+  pred_objects: number;
+  thresholds: ThresholdMetrics[];
+  f1_at_50?: number | null;
+  ap_at_50?: number | null;
+  ap_at_75?: number | null;
+  precision_at_50?: number | null;
+  recall_at_50?: number | null;
+  mean_matched_iou?: number | null;
+}
+
+export interface ImageEvaluation {
+  image: string;
+  ref: string;
+  engine: EngineName;
+  run_id: string;
+  gt_objects: number;
+  pred_objects: number;
+  tp: number;
+  fp: number;
+  fn: number;
+  f1_at_50?: number | null;
+  ap_at_50?: number | null;
+  mean_matched_iou?: number | null;
+  /** Error overlay artifact name: TP green, FP magenta, FN amber. */
+  overlay: string;
+}
+
+export interface EvalMissing {
+  image: string;
+  engine: EngineName;
+  reason: string;
+}
+
+export interface FrozenGate {
+  rule: string;
+  floor_engine: EngineName;
+  candidate_engine: EngineName;
+  floor_f1?: number | null;
+  candidate_f1?: number | null;
+  passed?: boolean | null;
+}
+
+export interface TrackingRecord {
+  logged: boolean;
+  uri?: string | null;
+  experiment: string;
+  mlflow_run_id?: string | null;
+  error?: string | null;
+}
+
+/** `bia.eval/1` report (`GET /api/evaluations/{eval_id}`). */
+export interface EvalReport {
+  schema: 'bia.eval/1';
+  eval_id: string;
+  created_at: string;
+  client?: string | null;
+  ground_truth: string;
+  ground_truth_name: string;
+  licence: string;
+  matching: string;
+  thresholds: number[];
+  engines: EngineEvaluation[];
+  images: ImageEvaluation[];
+  missing: EvalMissing[];
+  gate: FrozenGate;
+  artifacts: ArtifactInfo[];
+  tracking?: TrackingRecord | null;
+}
+
+export interface EvalSummary {
+  eval_id: string;
+  created_at: string;
+  ground_truth: string;
+  /** Engine → F1 at IoU 0.5. */
+  engines: Record<string, number | null>;
+  images: number;
+  gate_passed?: boolean | null;
+}
+
+export interface EvaluateRequest {
+  ground_truth?: string;
+  runs?: string[] | null;
+  engines?: EngineName[] | null;
+}
+
+export interface TrackingRun {
+  mlflow_run_id: string;
+  name?: string | null;
+  kind: 'run' | 'evaluation';
+  run_id?: string | null;
+  engine?: string | null;
+  start_time?: string | null;
+  params: Record<string, string>;
+  metrics: Record<string, number>;
+}
+
+export interface TrackingStatus {
+  enabled: boolean;
+  available: boolean;
+  uri?: string | null;
+  experiment: string;
+  experiment_id?: string | null;
+  ui_url?: string | null;
+  reason?: string | null;
+  runs: TrackingRun[];
+}

@@ -54,6 +54,15 @@ export function axisStyle(locale?: string) {
   };
 }
 
+/** Axis styling for category axes, whose labels are the category names themselves. */
+export function categoryAxisStyle() {
+  const {
+    axisLabel: { color, fontSize, fontFamily },
+    ...rest
+  } = axisStyle();
+  return { ...rest, axisLabel: { color, fontSize, fontFamily } };
+}
+
 interface EChartProps {
   option: ChartOption;
   label: string;

@@ -3,7 +3,8 @@
 Runs the J1 chain the way an agent host would, from a cold connection:
 initialize and tools/list (sizes and budgets), overview, inspect_image,
 segment, job wait loop, measurements, the overlay, manifest and CSV resources,
-then the failure boundaries (invalid argument, forbidden remote host, path
+a child run (``parent_run`` with a changed ``diameter_px``) compared to its
+parent with ``compare_runs``, then the failure boundaries (invalid argument, forbidden remote host, path
 escape) and a second job that is cancelled. Every JSON-RPC exchange is
 measured on the client side with the same compact serializer the server uses
 for its traffic log. The transcript (sizes, latencies, summaries and every
@@ -58,6 +59,7 @@ from mcp.shared.message import SessionMessage
 
 from bioimage_agent import __version__
 from bioimage_agent.mcp_server.wire import (
+    COMPARE_BUDGET,
     INITIALIZE_BUDGET,
     OVERLAY_PNG_BUDGET,
     OVERVIEW_BUDGET,
@@ -68,7 +70,16 @@ from bioimage_agent.mcp_server.wire import (
 
 SCHEMA: Final = "bia.mcp_smoke/1"
 CLIENT_NAME: Final = "bia-mcp-smoke"
-EXPECTED_TOOLS: Final = ("overview", "find_images", "inspect_image", "segment", "job", "measurements")
+EXPECTED_TOOLS: Final = (
+    "overview",
+    "find_images",
+    "inspect_image",
+    "segment",
+    "job",
+    "measurements",
+    "compare_runs",
+)
+CHILD_DIAMETER_PX: Final = 25.0
 TERMINAL_STATES: Final = frozenset({"succeeded", "failed", "cancelled"})
 JOB_WAIT_S: Final = 30.0
 PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
@@ -502,7 +513,7 @@ async def _transcript(
         listed = await client.list_tools()
         names = [tool.name for tool in listed.tools]
         step.summary = {"tools": names}
-        step.check("exactly the six product tools", sorted(names) == sorted(EXPECTED_TOOLS), names)
+        step.check("exactly the seven product tools", sorted(names) == sorted(EXPECTED_TOOLS), names)
         step.check("object input schemas", all(tool.input_schema.get("type") == "object" for tool in listed.tools))
 
     async with smoke.step("overview", OVERVIEW_BUDGET) as step:
@@ -582,8 +593,9 @@ async def _transcript(
 
     if state.get("succeeded"):
         await _run_outputs(client, smoke, args, str(state["run_id"]))
+        await _compare_child(client, smoke, segment_args, str(state["run_id"]), deadline)
     else:
-        for name in ("measurements", "manifest_resource", "overlay_resource", "measurements_csv"):
+        for name in ("measurements", "manifest_resource", "overlay_resource", "measurements_csv", "compare_runs"):
             smoke.failed(name, "skipped: no succeeded run")
 
     async with smoke.step("invalid_argument") as step:
@@ -608,6 +620,59 @@ async def _transcript(
         final = cancelled if cancelled.get("state") in TERMINAL_STATES else await _wait(client, step, job_id, deadline)
         step.summary["final_state"] = final.get("state")
         step.check("state cancelled", final.get("state") == "cancelled", final.get("state"))
+
+
+async def _compare_child(
+    client: Client, smoke: Smoke, segment_args: dict[str, Any], parent: str, deadline: float
+) -> None:
+    """Revise the parent run with a different diameter, then compare parent and child read-only."""
+    child: str | None = None
+    async with smoke.step("child_segment") as step:
+        child_args = {
+            **segment_args,
+            "diameter_px": CHILD_DIAMETER_PX,
+            "parent_run": parent,
+            "idempotency_key": f"smoke-{uuid.uuid4().hex}",
+        }
+        started = _expect_success(step, await client.call_tool("segment", child_args))
+        job = await _wait(client, step, str(started.get("job_id")), deadline)
+        step.summary.update(arguments=child_args, run_id=started.get("run_id"), state=job.get("state"))
+        if step.check("state succeeded", job.get("state") == "succeeded", job.get("state")):
+            child = str(started.get("run_id"))
+    if child is None:
+        smoke.failed("compare_runs", "skipped: the child run did not succeed")
+        return
+
+    async with smoke.step("compare_runs", COMPARE_BUDGET) as step:
+        report = _expect_success(step, await client.call_tool("compare_runs", {"run_a": parent, "run_b": child}))
+        area = report.get("area") or {}
+        matching = report.get("matching") or {}
+        diff_keys = [c.get("key") for c in report.get("manifest_diff", []) if isinstance(c, dict)]
+        step.summary = {
+            "run_a": parent,
+            "run_b": child,
+            "relation": report.get("relation"),
+            "object_counts": [report.get("object_count_a"), report.get("object_count_b")],
+            "object_count_delta": report.get("object_count_delta"),
+            "area_unit": area.get("unit"),
+            "wasserstein": area.get("wasserstein"),
+            "matching": matching,
+            "manifest_diff_keys": diff_keys,
+            "unchanged_keys": report.get("unchanged_keys"),
+        }
+        step.check("bia.compare/1", report.get("schema") == "bia.compare/1", report.get("schema"))
+        step.check("relation a-parent-of-b", report.get("relation") == "a-parent-of-b", report.get("relation"))
+        step.check("same input plane", report.get("same_input") is True)
+        counts = (report.get("object_count_a"), report.get("object_count_b"), report.get("object_count_delta"))
+        step.check(
+            "delta == count_b - count_a",
+            None not in counts and counts[2] == counts[1] - counts[0],  # type: ignore[operator]
+            counts,
+        )
+        step.check("Wasserstein distance present", isinstance(area.get("wasserstein"), int | float), area)
+        step.check("objects matched", int(matching.get("matched") or 0) > 0, matching)
+        step.check("diameter change in diff", "params.diameter_px" in diff_keys, diff_keys)
+        step.check("parent_run in diff", "parent_run" in diff_keys, diff_keys)
 
 
 async def _run_outputs(client: Client, smoke: Smoke, args: argparse.Namespace, run_id: str) -> None:

@@ -1,6 +1,125 @@
 {
   "components": {
     "schemas": {
+      "AreaComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/AreaStats"
+          },
+          "b": {
+            "$ref": "#/components/schemas/AreaStats"
+          },
+          "bin_edges": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shared histogram bin edges (len(counts) + 1); absent when an MCP result drops the histogram to fit its budget",
+            "title": "Bin Edges"
+          },
+          "counts_a": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts A"
+          },
+          "counts_b": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts B"
+          },
+          "unit": {
+            "enum": [
+              "µm²",
+              "px"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "wasserstein": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1-D Wasserstein distance between the two area distributions",
+            "title": "Wasserstein"
+          }
+        },
+        "required": [
+          "unit",
+          "a",
+          "b",
+          "wasserstein"
+        ],
+        "title": "AreaComparison",
+        "type": "object"
+      },
+      "AreaStats": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "AreaStats",
+        "type": "object"
+      },
       "ArtifactInfo": {
         "additionalProperties": false,
         "properties": {
@@ -140,6 +259,135 @@
         "title": "ColumnSummary",
         "type": "object"
       },
+      "CompareReport": {
+        "additionalProperties": false,
+        "description": "``compare_runs`` result (``bia.compare/1``); compact JSON ≤ 8 KiB.",
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AreaComparison"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "diff_truncated": {
+            "default": false,
+            "title": "Diff Truncated",
+            "type": "boolean"
+          },
+          "labels_identical": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Labels Identical"
+          },
+          "manifest_diff": {
+            "description": "Changed manifest keys (identity and timing excluded)",
+            "items": {
+              "$ref": "#/components/schemas/ManifestChange"
+            },
+            "title": "Manifest Diff",
+            "type": "array"
+          },
+          "matching": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchStats"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present when both runs analysed the same plane"
+          },
+          "object_count_a": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Count A"
+          },
+          "object_count_b": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Count B"
+          },
+          "object_count_delta": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "object_count_b - object_count_a",
+            "title": "Object Count Delta"
+          },
+          "relation": {
+            "enum": [
+              "a-parent-of-b",
+              "b-parent-of-a",
+              "same-family",
+              "unrelated"
+            ],
+            "title": "Relation",
+            "type": "string"
+          },
+          "run_a": {
+            "title": "Run A",
+            "type": "string"
+          },
+          "run_b": {
+            "title": "Run B",
+            "type": "string"
+          },
+          "same_input": {
+            "description": "Both runs analysed the same plane (equal input SHA-256)",
+            "title": "Same Input",
+            "type": "boolean"
+          },
+          "schema": {
+            "const": "bia.compare/1",
+            "default": "bia.compare/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "unchanged_keys": {
+            "minimum": 0.0,
+            "title": "Unchanged Keys",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_a",
+          "run_b",
+          "relation",
+          "same_input",
+          "manifest_diff",
+          "unchanged_keys"
+        ],
+        "title": "CompareReport",
+        "type": "object"
+      },
       "EngineDescriptor": {
         "additionalProperties": false,
         "properties": {
@@ -208,6 +456,148 @@
           "available"
         ],
         "title": "EngineDescriptor",
+        "type": "object"
+      },
+      "EngineEvaluation": {
+        "additionalProperties": false,
+        "properties": {
+          "ap_at_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ap At 50"
+          },
+          "ap_at_75": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ap At 75"
+          },
+          "engine": {
+            "enum": [
+              "cellpose",
+              "bioimageio",
+              "baseline"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "f1_at_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F1 At 50"
+          },
+          "gt_objects": {
+            "minimum": 0.0,
+            "title": "Gt Objects",
+            "type": "integer"
+          },
+          "images": {
+            "minimum": 0.0,
+            "title": "Images",
+            "type": "integer"
+          },
+          "mean_matched_iou": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean IoU of the pairs matched at IoU 0.5",
+            "title": "Mean Matched Iou"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SegmentationParams"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Segmentation parameters shared by the engine's runs (the device may differ)"
+          },
+          "precision_at_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision At 50"
+          },
+          "pred_objects": {
+            "minimum": 0.0,
+            "title": "Pred Objects",
+            "type": "integer"
+          },
+          "recall_at_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recall At 50"
+          },
+          "runs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "thresholds": {
+            "items": {
+              "$ref": "#/components/schemas/ThresholdMetrics"
+            },
+            "title": "Thresholds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "engine",
+          "images",
+          "runs",
+          "gt_objects",
+          "pred_objects",
+          "thresholds"
+        ],
+        "title": "EngineEvaluation",
         "type": "object"
       },
       "EngineRecord": {
@@ -374,6 +764,399 @@
         "title": "ErrorPayload",
         "type": "object"
       },
+      "EvalMissing": {
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "enum": [
+              "cellpose",
+              "bioimageio",
+              "baseline"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "image": {
+            "title": "Image",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "image",
+          "engine",
+          "reason"
+        ],
+        "title": "EvalMissing",
+        "type": "object"
+      },
+      "EvalReport": {
+        "additionalProperties": false,
+        "description": "Evaluation of runs against a ground-truth set (``bia.eval/1``).",
+        "properties": {
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/ArtifactInfo"
+            },
+            "title": "Artifacts",
+            "type": "array"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "engines": {
+            "items": {
+              "$ref": "#/components/schemas/EngineEvaluation"
+            },
+            "title": "Engines",
+            "type": "array"
+          },
+          "eval_id": {
+            "pattern": "^eval_\\d{8}T\\d{6}Z_[0-9a-f]{8}$",
+            "title": "Eval Id",
+            "type": "string"
+          },
+          "gate": {
+            "$ref": "#/components/schemas/FrozenGate"
+          },
+          "ground_truth": {
+            "description": "Ground-truth set ID, e.g. f3",
+            "title": "Ground Truth",
+            "type": "string"
+          },
+          "ground_truth_name": {
+            "title": "Ground Truth Name",
+            "type": "string"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/ImageEvaluation"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "licence": {
+            "title": "Licence",
+            "type": "string"
+          },
+          "matching": {
+            "description": "Matching and counting rules",
+            "title": "Matching",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/EvalMissing"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "schema": {
+            "const": "bia.eval/1",
+            "default": "bia.eval/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "thresholds": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Thresholds",
+            "type": "array"
+          },
+          "tracking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackingRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "eval_id",
+          "created_at",
+          "ground_truth",
+          "ground_truth_name",
+          "licence",
+          "matching",
+          "thresholds",
+          "engines",
+          "images",
+          "gate"
+        ],
+        "title": "EvalReport",
+        "type": "object"
+      },
+      "EvalSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "engines": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Engine → F1 at IoU 0.5",
+            "title": "Engines",
+            "type": "object"
+          },
+          "eval_id": {
+            "title": "Eval Id",
+            "type": "string"
+          },
+          "gate_passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate Passed"
+          },
+          "ground_truth": {
+            "title": "Ground Truth",
+            "type": "string"
+          },
+          "images": {
+            "minimum": 0.0,
+            "title": "Images",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "eval_id",
+          "created_at",
+          "ground_truth",
+          "engines",
+          "images"
+        ],
+        "title": "EvalSummary",
+        "type": "object"
+      },
+      "EvaluateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "engines": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "cellpose",
+                    "bioimageio",
+                    "baseline"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Restrict the automatic selection",
+            "title": "Engines"
+          },
+          "ground_truth": {
+            "default": "f3",
+            "title": "Ground Truth",
+            "type": "string"
+          },
+          "runs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Runs to evaluate, one parameter set per engine; default: per image and engine the newest level-0 run without a parent made with the engine's default parameters",
+            "title": "Runs"
+          }
+        },
+        "title": "EvaluateRequest",
+        "type": "object"
+      },
+      "FrozenGate": {
+        "additionalProperties": false,
+        "description": "The quality gate frozen before the first run on the set.",
+        "properties": {
+          "candidate_engine": {
+            "enum": [
+              "cellpose",
+              "bioimageio",
+              "baseline"
+            ],
+            "title": "Candidate Engine",
+            "type": "string"
+          },
+          "candidate_f1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate F1"
+          },
+          "floor_engine": {
+            "enum": [
+              "cellpose",
+              "bioimageio",
+              "baseline"
+            ],
+            "title": "Floor Engine",
+            "type": "string"
+          },
+          "floor_f1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Floor F1"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when an engine has no complete result",
+            "title": "Passed"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "floor_engine",
+          "candidate_engine"
+        ],
+        "title": "FrozenGate",
+        "type": "object"
+      },
+      "GroundTruthInfo": {
+        "additionalProperties": false,
+        "description": "An annotated set for evaluation and whether its pinned files are present under the data root.",
+        "properties": {
+          "citation": {
+            "title": "Citation",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "directory": {
+            "title": "Directory",
+            "type": "string"
+          },
+          "fetch_command": {
+            "title": "Fetch Command",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "images": {
+            "minimum": 0.0,
+            "title": "Images",
+            "type": "integer"
+          },
+          "licence": {
+            "title": "Licence",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "present": {
+            "description": "Images whose image and mask files are present",
+            "minimum": 0.0,
+            "title": "Present",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "refs": {
+            "description": "Image references to segment",
+            "items": {
+              "type": "string"
+            },
+            "title": "Refs",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "licence",
+          "citation",
+          "source",
+          "images",
+          "present",
+          "ready",
+          "directory",
+          "refs",
+          "fetch_command"
+        ],
+        "title": "GroundTruthInfo",
+        "type": "object"
+      },
       "HealthLive": {
         "additionalProperties": false,
         "properties": {
@@ -468,6 +1251,110 @@
           "p99_8"
         ],
         "title": "Histogram",
+        "type": "object"
+      },
+      "ImageEvaluation": {
+        "additionalProperties": false,
+        "properties": {
+          "ap_at_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ap At 50"
+          },
+          "engine": {
+            "enum": [
+              "cellpose",
+              "bioimageio",
+              "baseline"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "f1_at_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F1 At 50"
+          },
+          "fn": {
+            "minimum": 0.0,
+            "title": "Fn",
+            "type": "integer"
+          },
+          "fp": {
+            "minimum": 0.0,
+            "title": "Fp",
+            "type": "integer"
+          },
+          "gt_objects": {
+            "minimum": 0.0,
+            "title": "Gt Objects",
+            "type": "integer"
+          },
+          "image": {
+            "title": "Image",
+            "type": "string"
+          },
+          "mean_matched_iou": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Matched Iou"
+          },
+          "overlay": {
+            "description": "Error overlay artifact: TP green, FP magenta, FN amber",
+            "title": "Overlay",
+            "type": "string"
+          },
+          "pred_objects": {
+            "minimum": 0.0,
+            "title": "Pred Objects",
+            "type": "integer"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "tp": {
+            "description": "At IoU 0.5",
+            "minimum": 0.0,
+            "title": "Tp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "image",
+          "ref",
+          "engine",
+          "run_id",
+          "gt_objects",
+          "pred_objects",
+          "tp",
+          "fp",
+          "fn",
+          "overlay"
+        ],
+        "title": "ImageEvaluation",
         "type": "object"
       },
       "ImageListItem": {
@@ -1085,6 +1972,166 @@
           "downsample"
         ],
         "title": "LevelInfo",
+        "type": "object"
+      },
+      "Lineage": {
+        "additionalProperties": false,
+        "description": "Every run connected to ``run_id`` through ``parent_run`` links (its whole family tree).",
+        "properties": {
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/LineageEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/RunSummary"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "roots": {
+            "description": "Runs of the family without a stored parent",
+            "items": {
+              "type": "string"
+            },
+            "title": "Roots",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "roots",
+          "nodes",
+          "edges"
+        ],
+        "title": "Lineage",
+        "type": "object"
+      },
+      "LineageEdge": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "description": "Short description of what the child changed, e.g. 'diameter_px 17→25'",
+            "title": "Change",
+            "type": "string"
+          },
+          "child": {
+            "title": "Child",
+            "type": "string"
+          },
+          "edit_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parameters",
+                  "manual-edit",
+                  "engine-change"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Source"
+          },
+          "parent": {
+            "title": "Parent",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parent",
+          "child",
+          "change"
+        ],
+        "title": "LineageEdge",
+        "type": "object"
+      },
+      "ManifestChange": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "title": "A"
+          },
+          "b": {
+            "title": "B"
+          },
+          "key": {
+            "description": "Dotted manifest path, e.g. params.diameter_px",
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "ManifestChange",
+        "type": "object"
+      },
+      "MatchStats": {
+        "additionalProperties": false,
+        "description": "One-to-one object matching between two label images of the same plane.",
+        "properties": {
+          "f1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "F1 of B against A as reference",
+            "title": "F1"
+          },
+          "iou_threshold": {
+            "title": "Iou Threshold",
+            "type": "number"
+          },
+          "matched": {
+            "minimum": 0.0,
+            "title": "Matched",
+            "type": "integer"
+          },
+          "mean_iou": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Iou"
+          },
+          "only_a": {
+            "description": "Objects of run A without a partner (removed or merged in B)",
+            "minimum": 0.0,
+            "title": "Only A",
+            "type": "integer"
+          },
+          "only_b": {
+            "description": "Objects of run B without a partner (added or split in B)",
+            "minimum": 0.0,
+            "title": "Only B",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "iou_threshold",
+          "matched",
+          "only_a",
+          "only_b"
+        ],
+        "title": "MatchStats",
         "type": "object"
       },
       "McpCallRecord": {
@@ -1739,6 +2786,194 @@
         "title": "QueueStatus",
         "type": "object"
       },
+      "ReproduceReport": {
+        "additionalProperties": false,
+        "properties": {
+          "identical": {
+            "title": "Identical",
+            "type": "boolean"
+          },
+          "new_labels_sha256": {
+            "title": "New Labels Sha256",
+            "type": "string"
+          },
+          "new_run": {
+            "title": "New Run",
+            "type": "string"
+          },
+          "original_labels_sha256": {
+            "title": "Original Labels Sha256",
+            "type": "string"
+          },
+          "original_run": {
+            "title": "Original Run",
+            "type": "string"
+          }
+        },
+        "required": [
+          "original_run",
+          "new_run",
+          "original_labels_sha256",
+          "new_labels_sha256",
+          "identical"
+        ],
+        "title": "ReproduceReport",
+        "type": "object"
+      },
+      "RunHistoryItem": {
+        "additionalProperties": false,
+        "description": "One row of the Runs & Provenance history: a stored run or a cancelled job (which stores no run).",
+        "properties": {
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cpu",
+                  "cuda"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "duration_s": {
+            "minimum": 0.0,
+            "title": "Duration S",
+            "type": "number"
+          },
+          "edit_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parameters",
+                  "manual-edit",
+                  "engine-change"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Source"
+          },
+          "engine": {
+            "enum": [
+              "cellpose",
+              "bioimageio",
+              "baseline"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "image_name": {
+            "title": "Image Name",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "object_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Count"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SegmentationParams"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absent for cancelled jobs"
+          },
+          "parent_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "created_at",
+          "ref",
+          "image_name",
+          "engine",
+          "duration_s"
+        ],
+        "title": "RunHistoryItem",
+        "type": "object"
+      },
       "RunManifest": {
         "additionalProperties": false,
         "description": "Immutable provenance record, ``manifest.json`` of every stored run (``bia.run/1``).",
@@ -2334,6 +3569,295 @@
         ],
         "title": "StatusInfo",
         "type": "object"
+      },
+      "ThresholdMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "ap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "TP / (TP + FP + FN)",
+            "title": "Ap"
+          },
+          "f1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F1"
+          },
+          "fn": {
+            "minimum": 0.0,
+            "title": "Fn",
+            "type": "integer"
+          },
+          "fp": {
+            "minimum": 0.0,
+            "title": "Fp",
+            "type": "integer"
+          },
+          "iou": {
+            "title": "Iou",
+            "type": "number"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision"
+          },
+          "recall": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recall"
+          },
+          "tp": {
+            "minimum": 0.0,
+            "title": "Tp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "iou",
+          "tp",
+          "fp",
+          "fn"
+        ],
+        "title": "ThresholdMetrics",
+        "type": "object"
+      },
+      "TrackingRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "experiment": {
+            "default": "bioimage-agent",
+            "title": "Experiment",
+            "type": "string"
+          },
+          "logged": {
+            "title": "Logged",
+            "type": "boolean"
+          },
+          "mlflow_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mlflow Run Id"
+          },
+          "uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uri"
+          }
+        },
+        "required": [
+          "logged"
+        ],
+        "title": "TrackingRecord",
+        "type": "object"
+      },
+      "TrackingRun": {
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "kind": {
+            "enum": [
+              "run",
+              "evaluation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Metrics",
+            "type": "object"
+          },
+          "mlflow_run_id": {
+            "title": "Mlflow Run Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Params",
+            "type": "object"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "bia run ID (kind run)",
+            "title": "Run Id"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          }
+        },
+        "required": [
+          "mlflow_run_id",
+          "kind"
+        ],
+        "title": "TrackingRun",
+        "type": "object"
+      },
+      "TrackingStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "MLflow is installed and the store answers",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "BIA_MLFLOW_URI is set",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "experiment": {
+            "default": "bioimage-agent",
+            "title": "Experiment",
+            "type": "string"
+          },
+          "experiment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experiment Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/TrackingRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "ui_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ui Url"
+          },
+          "uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uri"
+          }
+        },
+        "required": [
+          "enabled",
+          "available"
+        ],
+        "title": "TrackingStatus",
+        "type": "object"
       }
     }
   },
@@ -2344,6 +3868,224 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/evaluations": {
+      "get": {
+        "operationId": "list_evaluations_api_evaluations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EvalSummary"
+                  },
+                  "title": "Response List Evaluations Api Evaluations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "List Evaluations",
+        "tags": [
+          "evaluation"
+        ]
+      },
+      "post": {
+        "operationId": "evaluate_api_evaluations_post",
+        "parameters": [
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Evaluate",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{eval_id}": {
+      "get": {
+        "operationId": "get_evaluation_api_evaluations__eval_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eval_id",
+            "required": true,
+            "schema": {
+              "title": "Eval Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Get Evaluation",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{eval_id}/artifacts/{name}": {
+      "get": {
+        "operationId": "evaluation_artifact_api_evaluations__eval_id__artifacts__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eval_id",
+            "required": true,
+            "schema": {
+              "title": "Eval Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Evaluation artifact download"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Evaluation Artifact",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/ground-truth": {
+      "get": {
+        "operationId": "ground_truth_api_ground_truth_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroundTruthInfo"
+                  },
+                  "title": "Response Ground Truth Api Ground Truth Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Ground Truth",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
     "/api/images": {
       "get": {
         "operationId": "find_images_api_images_get",
@@ -3069,6 +4811,114 @@
         ]
       }
     },
+    "/api/runs/compare": {
+      "get": {
+        "operationId": "compare_runs_api_runs_compare_get",
+        "parameters": [
+          {
+            "description": "Reference run, e.g. the parent",
+            "in": "query",
+            "name": "a",
+            "required": true,
+            "schema": {
+              "description": "Reference run, e.g. the parent",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "A",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Compared run, e.g. the child",
+            "in": "query",
+            "name": "b",
+            "required": true,
+            "schema": {
+              "description": "Compared run, e.g. the child",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "B",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Compare Runs",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/history": {
+      "get": {
+        "operationId": "run_history_api_runs_history_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunHistoryItem"
+                  },
+                  "title": "Response Run History Api Runs History Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Run History",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/api/runs/{run_id}": {
       "get": {
         "operationId": "get_run_api_runs__run_id__get",
@@ -3318,6 +5168,48 @@
           }
         },
         "summary": "Label Tile",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/lineage": {
+      "get": {
+        "operationId": "lineage_api_runs__run_id__lineage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lineage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Lineage",
         "tags": [
           "runs"
         ]
@@ -3617,6 +5509,59 @@
         ]
       }
     },
+    "/api/runs/{run_id}/reproduce-report": {
+      "get": {
+        "operationId": "reproduce_report_api_runs__run_id__reproduce_report_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "new_run",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "New Run",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReproduceReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Reproduce Report",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/api/segment": {
       "post": {
         "operationId": "start_segmentation_api_segment_post",
@@ -3706,6 +5651,51 @@
         "summary": "Status",
         "tags": [
           "status"
+        ]
+      }
+    },
+    "/api/tracking": {
+      "get": {
+        "operationId": "tracking_api_tracking_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackingStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Tracking",
+        "tags": [
+          "evaluation"
         ]
       }
     },

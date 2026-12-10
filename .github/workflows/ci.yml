@@ -214,8 +214,9 @@ jobs:
           path: ${{ runner.temp }}/bia-models
           key: bioimageio-models-${{ runner.os }}-${{ hashFiles('src/bioimage_agent/engines/bioimageio.py') }}
 
-      - name: Python environment (uv sync --frozen)
-        run: uv sync --frozen
+      # The tracking extra (MLflow) is installed so its tests run instead of skipping.
+      - name: Python environment (uv sync --frozen --extra tracking)
+        run: uv sync --frozen --extra tracking
 
       - name: Cellpose weights (download on a cache miss, verify the pins)
         run: >-

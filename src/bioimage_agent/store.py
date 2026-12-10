@@ -40,7 +40,7 @@ from pydantic import ValidationError
 
 from . import labels_io, measure
 from .domain.errors import BiaError, ErrorCode
-from .domain.types import ArtifactInfo, RunManifest, RunSummary
+from .domain.types import ArtifactInfo, EvalReport, RunManifest, RunSummary
 
 logger = logging.getLogger(__name__)
 
@@ -683,3 +683,147 @@ def _require_run_id(run_id: str) -> None:
 
 def _not_found(run_id: object) -> BiaError:
     return BiaError(ErrorCode.RUN_NOT_FOUND, f"Run {run_id!s:.80} does not exist.", field="run_id")
+
+
+# --------------------------------------------------------------------------- evaluation reports
+
+EVALS_DIR = "evals"
+EVAL_ID_RE = re.compile(r"^eval_\d{8}T\d{6}Z_[0-9a-f]{8}$")
+REPORT_NAME = "report.json"
+_STALE_EVAL_PARTIAL_S = 3600.0
+EVAL_MEDIA_TYPES: dict[str, str] = {".json": "application/json", ".csv": "text/csv", ".png": "image/png"}
+
+
+def new_eval_id(now: datetime | None = None) -> str:
+    """``eval_<YYYYMMDDTHHMMSSZ>_<8 hex>`` in UTC."""
+    moment = (now or datetime.now(UTC)).astimezone(UTC)
+    return f"eval_{moment:%Y%m%dT%H%M%SZ}_{secrets.token_hex(4)}"
+
+
+class EvalDraft:
+    """A report being written under ``evals/.partial/<eval_id>/``."""
+
+    def __init__(self, eval_id: str, directory: Path) -> None:
+        self.eval_id = eval_id
+        self.directory = directory
+        self._artifacts: list[ArtifactInfo] = []
+
+    def write(self, name: str, data: bytes) -> ArtifactInfo:
+        if not _ARTIFACT_NAME_RE.match(name) or name == REPORT_NAME:
+            raise BiaError(ErrorCode.INTERNAL, f"Invalid evaluation artifact name {name!r}.")
+        path = self.directory / name
+        path.write_bytes(data)
+        info = ArtifactInfo(
+            name=name,
+            media_type=EVAL_MEDIA_TYPES.get(path.suffix, "application/octet-stream"),
+            bytes=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
+        )
+        self._artifacts.append(info)
+        return info
+
+    @property
+    def artifacts(self) -> list[ArtifactInfo]:
+        return list(self._artifacts)
+
+
+class FsEvalStore:
+    """Append-only evaluation reports in ``<runs_dir>/evals/<eval_id>/`` (``bia.eval/1``)."""
+
+    def __init__(self, runs_root: Path) -> None:
+        self.root = Path(runs_root).resolve() / EVALS_DIR
+        self.partial_dir = self.root / PARTIAL_DIR
+        self.partial_dir.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self._cache: dict[str, EvalReport] = {}
+        now = time.time()
+        for entry in os.scandir(self.partial_dir):
+            try:
+                stale = now - entry.stat(follow_symlinks=False).st_mtime > _STALE_EVAL_PARTIAL_S
+            except OSError:
+                continue
+            if stale and entry.is_dir(follow_symlinks=False):
+                shutil.rmtree(entry.path, ignore_errors=True)
+
+    def begin(self, eval_id: str) -> EvalDraft:
+        if not EVAL_ID_RE.match(eval_id):
+            raise BiaError(ErrorCode.INTERNAL, f"Malformed evaluation ID {eval_id!r}.")
+        directory = self.partial_dir / eval_id
+        directory.mkdir()
+        return EvalDraft(eval_id, directory)
+
+    def discard(self, draft: EvalDraft) -> None:
+        shutil.rmtree(draft.directory, ignore_errors=True)
+
+    def commit(self, draft: EvalDraft, report: EvalReport) -> EvalReport:
+        if report.eval_id != draft.eval_id:
+            raise BiaError(ErrorCode.INTERNAL, "Report and draft name different evaluations.")
+        (draft.directory / REPORT_NAME).write_text(
+            report.model_dump_json(by_alias=True, indent=2) + "\n", encoding="utf-8"
+        )
+        for path in draft.directory.iterdir():
+            _fsync(path)
+        _rename_dir_with_retry(draft.directory, self.root / draft.eval_id)
+        with self._lock:
+            self._cache[report.eval_id] = report
+        logger.info("committed evaluation %s", report.eval_id)
+        return report
+
+    def list(self) -> list[EvalReport]:
+        """Every readable report, newest first."""
+        try:
+            names = sorted(
+                (e.name for e in os.scandir(self.root) if EVAL_ID_RE.match(e.name) and e.is_dir()), reverse=True
+            )
+        except FileNotFoundError:
+            return []
+        reports = []
+        for name in names:
+            try:
+                reports.append(self.get(name))
+            except BiaError:
+                continue
+        return reports
+
+    def get(self, eval_id: str) -> EvalReport:
+        if not isinstance(eval_id, str) or not EVAL_ID_RE.match(eval_id):
+            raise _eval_not_found(eval_id)
+        with self._lock:
+            cached = self._cache.get(eval_id)
+        if cached is not None:
+            return cached
+        try:
+            report = EvalReport.model_validate_json((self.root / eval_id / REPORT_NAME).read_text(encoding="utf-8"))
+        except (OSError, ValidationError, ValueError):
+            raise _eval_not_found(eval_id) from None
+        with self._lock:
+            self._cache[eval_id] = report
+        return report
+
+    def artifact_path(self, eval_id: str, name: str) -> Path:
+        report = self.get(eval_id)
+        listed = [a.name for a in report.artifacts]
+        if name != REPORT_NAME and name not in listed:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Evaluation {eval_id} has no artifact named {name!r}.",
+                field="name",
+                recovery="Use one of: " + ", ".join([REPORT_NAME, *listed]) + ".",
+            )
+        path = self.root / eval_id / name
+        if not path.is_file():
+            raise BiaError(ErrorCode.INTERNAL, f"Artifact {name!r} of evaluation {eval_id} is missing.")
+        return path
+
+    def directory(self, eval_id: str) -> Path:
+        self.get(eval_id)
+        return self.root / eval_id
+
+
+def _eval_not_found(eval_id: object) -> BiaError:
+    return BiaError(
+        ErrorCode.INVALID_ARGUMENT,
+        f"Evaluation {eval_id!s:.80} does not exist.",
+        field="eval_id",
+        recovery="List evaluations with GET /api/evaluations or bia eval --list.",
+    )

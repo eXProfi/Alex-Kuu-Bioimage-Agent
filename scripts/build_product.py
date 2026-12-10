@@ -3,7 +3,7 @@
 ``build.bat`` (generated from ``docs/project-entrypoints.json``), ``build.sh``
 and CI call this script. It runs, in order and from the project root:
 
-1. ``uv sync --frozen``                       Python environment from ``uv.lock``
+1. ``uv sync --frozen --extra tracking``    Python environment from ``uv.lock`` (MLflow extra included)
 2. ``pnpm install --frozen-lockfile`` (web/)  web dependencies from ``pnpm-lock.yaml``
 3. ``node web/scripts/check-catalogs.mjs``    English and Russian catalogs parse and match
 4. ``ruff check ...``                         lint of the product sources and scripts
@@ -132,7 +132,11 @@ def plan(root: Path, uv: str, pnpm: str, node: str) -> list[Step]:
     web = root / "web"
     tool = (uv, "run", "--frozen", "--no-sync")
     return [
-        Step("Python environment (uv sync --frozen)", (uv, "sync", "--frozen"), root),
+        Step(
+            "Python environment (uv sync --frozen --extra tracking)",
+            (uv, "sync", "--frozen", "--extra", "tracking"),
+            root,
+        ),
         Step("Web dependencies (pnpm install --frozen-lockfile)", (pnpm, "install", "--frozen-lockfile"), web),
         Step("UI catalog check", (node, str(root / "web/scripts/check-catalogs.mjs")), root),
         Step("Lint (ruff)", (*tool, "ruff", "check", *LINT_PATHS), root),

@@ -1,0 +1,739 @@
+{
+  "$defs": {
+    "ArtifactInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        },
+        "name": {
+          "description": "File name inside the run directory",
+          "title": "Name",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "media_type",
+        "bytes",
+        "sha256"
+      ],
+      "title": "ArtifactInfo",
+      "type": "object"
+    },
+    "EngineEvaluation": {
+      "additionalProperties": false,
+      "properties": {
+        "ap_at_50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ap At 50"
+        },
+        "ap_at_75": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ap At 75"
+        },
+        "engine": {
+          "enum": [
+            "cellpose",
+            "bioimageio",
+            "baseline"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "f1_at_50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "F1 At 50"
+        },
+        "gt_objects": {
+          "minimum": 0,
+          "title": "Gt Objects",
+          "type": "integer"
+        },
+        "images": {
+          "minimum": 0,
+          "title": "Images",
+          "type": "integer"
+        },
+        "mean_matched_iou": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mean IoU of the pairs matched at IoU 0.5",
+          "title": "Mean Matched Iou"
+        },
+        "model_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Id"
+        },
+        "params": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SegmentationParams"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Segmentation parameters shared by the engine's runs (the device may differ)"
+        },
+        "precision_at_50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Precision At 50"
+        },
+        "pred_objects": {
+          "minimum": 0,
+          "title": "Pred Objects",
+          "type": "integer"
+        },
+        "recall_at_50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recall At 50"
+        },
+        "runs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Runs",
+          "type": "array"
+        },
+        "thresholds": {
+          "items": {
+            "$ref": "#/$defs/ThresholdMetrics"
+          },
+          "title": "Thresholds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "engine",
+        "images",
+        "runs",
+        "gt_objects",
+        "pred_objects",
+        "thresholds"
+      ],
+      "title": "EngineEvaluation",
+      "type": "object"
+    },
+    "EvalMissing": {
+      "additionalProperties": false,
+      "properties": {
+        "engine": {
+          "enum": [
+            "cellpose",
+            "bioimageio",
+            "baseline"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "image": {
+          "title": "Image",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "image",
+        "engine",
+        "reason"
+      ],
+      "title": "EvalMissing",
+      "type": "object"
+    },
+    "FrozenGate": {
+      "additionalProperties": false,
+      "description": "The quality gate frozen before the first run on the set.",
+      "properties": {
+        "candidate_engine": {
+          "enum": [
+            "cellpose",
+            "bioimageio",
+            "baseline"
+          ],
+          "title": "Candidate Engine",
+          "type": "string"
+        },
+        "candidate_f1": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Candidate F1"
+        },
+        "floor_engine": {
+          "enum": [
+            "cellpose",
+            "bioimageio",
+            "baseline"
+          ],
+          "title": "Floor Engine",
+          "type": "string"
+        },
+        "floor_f1": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Floor F1"
+        },
+        "passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None when an engine has no complete result",
+          "title": "Passed"
+        },
+        "rule": {
+          "title": "Rule",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "floor_engine",
+        "candidate_engine"
+      ],
+      "title": "FrozenGate",
+      "type": "object"
+    },
+    "ImageEvaluation": {
+      "additionalProperties": false,
+      "properties": {
+        "ap_at_50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ap At 50"
+        },
+        "engine": {
+          "enum": [
+            "cellpose",
+            "bioimageio",
+            "baseline"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "f1_at_50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "F1 At 50"
+        },
+        "fn": {
+          "minimum": 0,
+          "title": "Fn",
+          "type": "integer"
+        },
+        "fp": {
+          "minimum": 0,
+          "title": "Fp",
+          "type": "integer"
+        },
+        "gt_objects": {
+          "minimum": 0,
+          "title": "Gt Objects",
+          "type": "integer"
+        },
+        "image": {
+          "title": "Image",
+          "type": "string"
+        },
+        "mean_matched_iou": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean Matched Iou"
+        },
+        "overlay": {
+          "description": "Error overlay artifact: TP green, FP magenta, FN amber",
+          "title": "Overlay",
+          "type": "string"
+        },
+        "pred_objects": {
+          "minimum": 0,
+          "title": "Pred Objects",
+          "type": "integer"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "tp": {
+          "description": "At IoU 0.5",
+          "minimum": 0,
+          "title": "Tp",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "image",
+        "ref",
+        "engine",
+        "run_id",
+        "gt_objects",
+        "pred_objects",
+        "tp",
+        "fp",
+        "fn",
+        "overlay"
+      ],
+      "title": "ImageEvaluation",
+      "type": "object"
+    },
+    "SegmentationParams": {
+      "additionalProperties": false,
+      "properties": {
+        "cellprob_threshold": {
+          "default": 0.0,
+          "description": "cellpose only",
+          "maximum": 6,
+          "minimum": -6,
+          "title": "Cellprob Threshold",
+          "type": "number"
+        },
+        "device": {
+          "default": "cpu",
+          "enum": [
+            "cpu",
+            "cuda",
+            "auto"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "diameter_px": {
+          "anyOf": [
+            {
+              "maximum": 300,
+              "minimum": 3,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Expected object diameter in analysis pixels; null = engine default. cellpose and baseline only; bioimageio ignores it (native scale) and lists it in effective_params.ignored_params",
+          "title": "Diameter Px"
+        },
+        "engine": {
+          "default": "cellpose",
+          "enum": [
+            "cellpose",
+            "bioimageio",
+            "baseline"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "flow_threshold": {
+          "default": 0.4,
+          "description": "cellpose only",
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Flow Threshold",
+          "type": "number"
+        },
+        "min_size_px": {
+          "default": 15,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Min Size Px",
+          "type": "integer"
+        },
+        "model": {
+          "default": "nuclei",
+          "description": "Cellpose model type, 'otsu-watershed' (baseline), or the pinned bioimage.io RDF ID ('nuclei' selects the engine's pinned nuclei model)",
+          "title": "Model",
+          "type": "string"
+        },
+        "norm_high": {
+          "default": 99.8,
+          "description": "Upper normalisation percentile",
+          "exclusiveMinimum": 50,
+          "maximum": 100,
+          "title": "Norm High",
+          "type": "number"
+        },
+        "norm_low": {
+          "default": 1.0,
+          "description": "Lower normalisation percentile",
+          "exclusiveMaximum": 50,
+          "minimum": 0,
+          "title": "Norm Low",
+          "type": "number"
+        },
+        "tile_overlap": {
+          "default": 0.1,
+          "maximum": 0.5,
+          "minimum": 0.05,
+          "title": "Tile Overlap",
+          "type": "number"
+        }
+      },
+      "title": "SegmentationParams",
+      "type": "object"
+    },
+    "ThresholdMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "ap": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "TP / (TP + FP + FN)",
+          "title": "Ap"
+        },
+        "f1": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "F1"
+        },
+        "fn": {
+          "minimum": 0,
+          "title": "Fn",
+          "type": "integer"
+        },
+        "fp": {
+          "minimum": 0,
+          "title": "Fp",
+          "type": "integer"
+        },
+        "iou": {
+          "title": "Iou",
+          "type": "number"
+        },
+        "precision": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Precision"
+        },
+        "recall": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recall"
+        },
+        "tp": {
+          "minimum": 0,
+          "title": "Tp",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "iou",
+        "tp",
+        "fp",
+        "fn"
+      ],
+      "title": "ThresholdMetrics",
+      "type": "object"
+    },
+    "TrackingRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "experiment": {
+          "default": "bioimage-agent",
+          "title": "Experiment",
+          "type": "string"
+        },
+        "logged": {
+          "title": "Logged",
+          "type": "boolean"
+        },
+        "mlflow_run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mlflow Run Id"
+        },
+        "uri": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uri"
+        }
+      },
+      "required": [
+        "logged"
+      ],
+      "title": "TrackingRecord",
+      "type": "object"
+    }
+  },
+  "$id": "urn:bioimage-agent:schema:bia.eval/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Evaluation of runs against a ground-truth set (``bia.eval/1``).",
+  "properties": {
+    "artifacts": {
+      "items": {
+        "$ref": "#/$defs/ArtifactInfo"
+      },
+      "title": "Artifacts",
+      "type": "array"
+    },
+    "client": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Client"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "engines": {
+      "items": {
+        "$ref": "#/$defs/EngineEvaluation"
+      },
+      "title": "Engines",
+      "type": "array"
+    },
+    "eval_id": {
+      "pattern": "^eval_\\d{8}T\\d{6}Z_[0-9a-f]{8}$",
+      "title": "Eval Id",
+      "type": "string"
+    },
+    "gate": {
+      "$ref": "#/$defs/FrozenGate"
+    },
+    "ground_truth": {
+      "description": "Ground-truth set ID, e.g. f3",
+      "title": "Ground Truth",
+      "type": "string"
+    },
+    "ground_truth_name": {
+      "title": "Ground Truth Name",
+      "type": "string"
+    },
+    "images": {
+      "items": {
+        "$ref": "#/$defs/ImageEvaluation"
+      },
+      "title": "Images",
+      "type": "array"
+    },
+    "licence": {
+      "title": "Licence",
+      "type": "string"
+    },
+    "matching": {
+      "description": "Matching and counting rules",
+      "title": "Matching",
+      "type": "string"
+    },
+    "missing": {
+      "items": {
+        "$ref": "#/$defs/EvalMissing"
+      },
+      "title": "Missing",
+      "type": "array"
+    },
+    "schema": {
+      "const": "bia.eval/1",
+      "default": "bia.eval/1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "thresholds": {
+      "items": {
+        "type": "number"
+      },
+      "title": "Thresholds",
+      "type": "array"
+    },
+    "tracking": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrackingRecord"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "eval_id",
+    "created_at",
+    "ground_truth",
+    "ground_truth_name",
+    "licence",
+    "matching",
+    "thresholds",
+    "engines",
+    "images",
+    "gate"
+  ],
+  "title": "bia.eval/1",
+  "type": "object"
+}

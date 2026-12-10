@@ -13,7 +13,8 @@ root                   ``bioimage_agent/__init__.py``                       noth
 domain                 ``domain``                                           nothing
 settings               ``settings``                                         domain
 leaf                   ``sources``, ``engines``, ``measure``, ``qc``,       domain, settings, root
-                       ``labels_io``, ``render``, ``fixtures``
+                       ``labels_io``, ``render``, ``fixtures``,
+                       ``evaluation``, ``groundtruth``, ``tracking``
 service                ``store``, ``jobs``, ``events``, ``pipeline``,       leaf, service, domain,
                        ``paging``, ``filters``, ``environment``             settings, root
 app                    ``app``                                              service, leaf, domain,
@@ -50,7 +51,20 @@ LAYER_PARTS: dict[str, frozenset[str]] = {
     "root": frozenset({"__init__"}),
     "domain": frozenset({"domain"}),
     "settings": frozenset({"settings"}),
-    "leaf": frozenset({"sources", "engines", "measure", "qc", "labels_io", "render", "fixtures"}),
+    "leaf": frozenset(
+        {
+            "sources",
+            "engines",
+            "measure",
+            "qc",
+            "labels_io",
+            "render",
+            "fixtures",
+            "evaluation",
+            "groundtruth",
+            "tracking",
+        }
+    ),
     "service": frozenset({"store", "jobs", "events", "pipeline", "paging", "filters", "environment"}),
     "app": frozenset({"app"}),
     "interface": frozenset({"api", "mcp_server", "cli", "__main__", "logging_setup"}),
