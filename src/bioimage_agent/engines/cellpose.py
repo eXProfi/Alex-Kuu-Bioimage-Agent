@@ -141,11 +141,22 @@ class CellposeEngine:
     """Cellpose ``nuclei`` model; implements ``SegmentationEngine``.
 
     ``model_dir`` overrides Cellpose's model directory and ``weights_url`` the
-    download base URL (both for deployment and tests).
+    download base URL (both for deployment and tests). ``gpu_driver`` reads the
+    NVIDIA driver version (the composition root passes an ``nvidia-smi`` probe);
+    it is called once, on the first CUDA run, for the manifest's ``gpu`` record.
     """
 
-    def __init__(self, settings: Settings, *, model_dir: Path | None = None, weights_url: str = WEIGHTS_URL) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        model_dir: Path | None = None,
+        weights_url: str = WEIGHTS_URL,
+        gpu_driver: Callable[[], str | None] | None = None,
+    ) -> None:
         self._settings = settings
+        self._gpu_driver = gpu_driver
+        self._gpu_record: dict[str, Any] | None = None
         self._model_dir = Path(model_dir) if model_dir is not None else default_model_dir()
         self._weights_url = weights_url.rstrip("/")
         self._version = f"cellpose {package_version('cellpose')}, torch {package_version('torch')}"
@@ -273,6 +284,8 @@ class CellposeEngine:
             effective["diameter_estimate_region"] = list(region)
         if fallback is not None:
             effective["device_fallback"] = fallback
+        if device == "cuda":
+            effective["gpu"] = self._gpu(torch)
         return SegmentationOutput(
             labels=labels,
             engine_version=self._version,
@@ -281,6 +294,26 @@ class CellposeEngine:
             device=device,
             effective_params=effective,
         )
+
+    def _gpu(self, torch: Any) -> dict[str, Any]:
+        """The GPU, driver and CUDA libraries a CUDA run used (read once per process)."""
+        if self._gpu_record is None:
+            index = torch.cuda.current_device()
+            major, minor = torch.cuda.get_device_capability(index)
+            driver: str | None = None
+            if self._gpu_driver is not None:
+                try:
+                    driver = self._gpu_driver()
+                except Exception:  # the record is informative; never fail a finished run for it
+                    logger.debug("reading the NVIDIA driver version failed", exc_info=True)
+            self._gpu_record = {
+                "name": str(torch.cuda.get_device_name(index)),
+                "compute_capability": f"{major}.{minor}",
+                "driver_version": driver,
+                "cuda_runtime": torch.version.cuda,
+                "cudnn": torch.backends.cudnn.version(),
+            }
+        return dict(self._gpu_record)
 
     def _run(
         self,

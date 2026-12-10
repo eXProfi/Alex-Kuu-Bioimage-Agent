@@ -1,0 +1,13 @@
+# Run store of the Job (/runs). Runs are immutable and kept until pruned
+# (bia runs prune --older-than <days> --apply, or Prune in the Studio's Deploy & CI tab).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bia-runs
+  labels:
+    app.kubernetes.io/name: bioimage-agent
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi

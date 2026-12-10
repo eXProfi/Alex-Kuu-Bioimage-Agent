@@ -1,0 +1,52 @@
+# Apptainer image of Bioimage Agent Studio for HPC nodes (task_0008), bootstrapped from the
+# product's Docker image so the SIF runs exactly the CPU (or CUDA) image's environment.
+#
+# Build from an image archive (no registry, no Docker daemon on the build host needed):
+#   docker save bioimage-agent:cpu -o bioimage-agent-cpu.tar
+#   apptainer build bia-cpu.sif deploy/apptainer.def
+# Another archive (for example the CUDA image) with a build argument:
+#   apptainer build --build-arg ARCHIVE=bioimage-agent-cuda.tar bia-cuda.sif deploy/apptainer.def
+#
+# Run (the SIF is read-only; runs, images and caches live on bound host directories):
+#   apptainer run --bind "$PWD/runs:/runs,$PWD/data:/data" bia-cpu.sif demo-data --json
+#   apptainer run --bind "$PWD/runs:/runs,$PWD/data:/data" bia-cpu.sif segment file:demo/f2_synthetic.ome.tif --json
+#   apptainer run --nv ... bia-cuda.sif segment <ref> --json       # GPU nodes, CUDA image
+# On SLURM: deploy/slurm/segment.sbatch.
+
+Bootstrap: docker-archive
+From: {{ ARCHIVE }}
+
+%arguments
+    ARCHIVE=bioimage-agent-cpu.tar
+
+%labels
+    org.opencontainers.image.title Bioimage Agent Studio
+    org.opencontainers.image.source deploy/apptainer.def
+    org.opencontainers.image.licenses MIT
+
+%help
+    Bioimage Agent Studio (bia): nuclei segmentation and measurement on IDR, OME-Zarr
+    and local TIFF images. The runscript is the `bia` CLI:
+      apptainer run --bind <runs>:/runs,<data>:/data bia.sif segment <ref> --json
+    Runs are written to /runs (bind a host directory), file: references are read from
+    /data. BIA_HOME moves to $HOME/.bioimage-agent because the image is read-only.
+
+%environment
+    # The Docker image's environment (PATH with /app/.venv/bin, BIA_RUNS_DIR=/runs,
+    # BIA_DATA_ROOT=/data, BIA_CACHE_DIR, CELLPOSE_LOCAL_MODELS_PATH, BIA_MODELS_DIR) is
+    # carried over by the docker-archive bootstrap. Only state that the Docker image
+    # keeps in its writable /home/bia moves to the user's home directory here.
+    if [ -z "${BIA_HOME:-}" ] || [ ! -w "${BIA_HOME}" ]; then
+        export BIA_HOME="${HOME}/.bioimage-agent"
+    fi
+    if [ ! -w "${BIA_CACHE_DIR:-/models}" ]; then
+        export BIA_CACHE_DIR="${BIA_HOME}/cache"
+    fi
+
+%runscript
+    exec bia "$@"
+
+%test
+    bia --help > /dev/null
+    python -c "import bioimage_agent, cellpose, torch; print('bioimage_agent', bioimage_agent.__version__, 'torch', torch.__version__)"
+    test -s /opt/cellpose-models/nucleitorch_0

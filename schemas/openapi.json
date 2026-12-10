@@ -1064,6 +1064,275 @@
         "title": "ChannelInfo",
         "type": "object"
       },
+      "CiArtifact": {
+        "additionalProperties": false,
+        "properties": {
+          "expired": {
+            "title": "Expired",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "size_bytes": {
+            "minimum": 0.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "size_bytes",
+          "expired"
+        ],
+        "title": "CiArtifact",
+        "type": "object"
+      },
+      "CiJob": {
+        "additionalProperties": false,
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "conclusion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "success, failure, cancelled, skipped, ...",
+            "title": "Conclusion"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "html_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Html Url"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "description": "GitHub status: queued, in_progress, completed, ...",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status"
+        ],
+        "title": "CiJob",
+        "type": "object"
+      },
+      "CiRun": {
+        "additionalProperties": false,
+        "properties": {
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/CiArtifact"
+            },
+            "title": "Artifacts",
+            "type": "array"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "conclusion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conclusion"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "html_url": {
+            "title": "Html Url",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/CiJob"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "sha": {
+            "title": "Sha",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workflow": {
+            "title": "Workflow",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "workflow",
+          "sha",
+          "event",
+          "status",
+          "html_url",
+          "created_at",
+          "updated_at",
+          "jobs",
+          "artifacts"
+        ],
+        "title": "CiRun",
+        "type": "object"
+      },
+      "CiStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why there is no run, or the error",
+            "title": "Message"
+          },
+          "repository": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "owner/name from BIA_GITHUB_REPO",
+            "title": "Repository"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CiRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "not_configured",
+              "offline",
+              "ok",
+              "error"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "workflow": {
+            "description": "Workflow file read from GitHub Actions",
+            "title": "Workflow",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "workflow"
+        ],
+        "title": "CiStatus",
+        "type": "object"
+      },
       "Citation": {
         "additionalProperties": false,
         "properties": {
@@ -1516,6 +1785,55 @@
         "title": "CompareReport",
         "type": "object"
       },
+      "ComputeTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "This server process runs on this target",
+            "title": "Active",
+            "type": "boolean"
+          },
+          "artifacts": {
+            "description": "Images, manifests and scripts that run the product there",
+            "items": {
+              "type": "string"
+            },
+            "title": "Artifacts",
+            "type": "array"
+          },
+          "command": {
+            "description": "How to run a segmentation on this target",
+            "title": "Command",
+            "type": "string"
+          },
+          "facts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What the process detected about the target",
+            "title": "Facts",
+            "type": "object"
+          },
+          "kind": {
+            "enum": [
+              "local",
+              "docker",
+              "kubernetes",
+              "slurm"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "active",
+          "artifacts",
+          "command"
+        ],
+        "title": "ComputeTarget",
+        "type": "object"
+      },
       "Conversation": {
         "additionalProperties": false,
         "properties": {
@@ -1586,6 +1904,63 @@
           "cost_usd"
         ],
         "title": "Conversation",
+        "type": "object"
+      },
+      "DeployInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "environment": {
+            "description": "Where this server process runs",
+            "enum": [
+              "local",
+              "docker",
+              "kubernetes",
+              "slurm"
+            ],
+            "title": "Environment",
+            "type": "string"
+          },
+          "image_variant": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cpu",
+                  "cuda"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Product image variant, if any",
+            "title": "Image Variant"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/ComputeTarget"
+            },
+            "title": "Targets",
+            "type": "array"
+          },
+          "torch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Installed PyTorch build, e.g. 2.15.0+cpu",
+            "title": "Torch"
+          }
+        },
+        "required": [
+          "environment",
+          "targets"
+        ],
+        "title": "DeployInfo",
         "type": "object"
       },
       "DiameterEstimate": {
@@ -2624,6 +2999,44 @@
           "candidate_engine"
         ],
         "title": "FrozenGate",
+        "type": "object"
+      },
+      "GpuInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "driver_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver Version"
+          },
+          "memory_total_bytes": {
+            "minimum": 0.0,
+            "title": "Memory Total Bytes",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "const": "nvidia-smi",
+            "description": "How the GPU is read",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "memory_total_bytes",
+          "source"
+        ],
+        "title": "GpuInfo",
         "type": "object"
       },
       "GroundTruthInfo": {
@@ -3839,6 +4252,88 @@
         "title": "LineageEdge",
         "type": "object"
       },
+      "LogPage": {
+        "additionalProperties": false,
+        "properties": {
+          "capacity": {
+            "description": "Records kept in memory",
+            "minimum": 1.0,
+            "title": "Capacity",
+            "type": "integer"
+          },
+          "dropped": {
+            "description": "Records that left the buffer since the server started",
+            "minimum": 0.0,
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Newest last",
+            "items": {
+              "$ref": "#/components/schemas/LogRecord"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "capacity",
+          "dropped"
+        ],
+        "title": "LogPage",
+        "type": "object"
+      },
+      "LogRecord": {
+        "additionalProperties": false,
+        "description": "One structured log line of this server process (the JSON object written to stderr).",
+        "properties": {
+          "fields": {
+            "additionalProperties": true,
+            "description": "Structured extra fields of the record",
+            "title": "Fields",
+            "type": "object"
+          },
+          "level": {
+            "enum": [
+              "DEBUG",
+              "INFO",
+              "WARNING",
+              "ERROR",
+              "CRITICAL"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "logger": {
+            "title": "Logger",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "ts",
+          "level",
+          "logger",
+          "message"
+        ],
+        "title": "LogRecord",
+        "type": "object"
+      },
       "ManifestChange": {
         "additionalProperties": false,
         "properties": {
@@ -4940,6 +5435,195 @@
         "title": "Point",
         "type": "object"
       },
+      "PruneCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "Bytes of the run directory",
+            "minimum": 0.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "children": {
+            "description": "Kept runs whose parent_run is this run",
+            "items": {
+              "type": "string"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "created_at",
+          "status",
+          "bytes"
+        ],
+        "title": "PruneCandidate",
+        "type": "object"
+      },
+      "PruneReport": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes_freed": {
+            "description": "Bytes deleted, or that the same request without dry_run would delete",
+            "minimum": 0.0,
+            "title": "Bytes Freed",
+            "type": "integer"
+          },
+          "candidates": {
+            "description": "Runs older than the cutoff",
+            "minimum": 0.0,
+            "title": "Candidates",
+            "type": "integer"
+          },
+          "cutoff": {
+            "description": "Runs created before this time are candidates",
+            "format": "date-time",
+            "title": "Cutoff",
+            "type": "string"
+          },
+          "deleted": {
+            "description": "Runs deleted (empty for a dry run)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Deleted",
+            "type": "array"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "errors": {
+            "description": "Runs that could not be deleted, with the reason",
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "force": {
+            "title": "Force",
+            "type": "boolean"
+          },
+          "kept_active": {
+            "description": "Old runs kept because a queued or running job (of any process) names them as parent_run",
+            "items": {
+              "$ref": "#/components/schemas/PruneCandidate"
+            },
+            "title": "Kept Active",
+            "type": "array"
+          },
+          "kept_parents": {
+            "description": "Old runs kept because newer runs name them as parent_run (delete them with force)",
+            "items": {
+              "$ref": "#/components/schemas/PruneCandidate"
+            },
+            "title": "Kept Parents",
+            "type": "array"
+          },
+          "older_than_days": {
+            "title": "Older Than Days",
+            "type": "number"
+          },
+          "runs_dir": {
+            "title": "Runs Dir",
+            "type": "string"
+          },
+          "would_delete": {
+            "description": "Runs that are (or would be) deleted, oldest first; at most 500 listed",
+            "items": {
+              "$ref": "#/components/schemas/PruneCandidate"
+            },
+            "title": "Would Delete",
+            "type": "array"
+          },
+          "would_delete_count": {
+            "description": "All runs that are (or would be) deleted",
+            "minimum": 0.0,
+            "title": "Would Delete Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dry_run",
+          "force",
+          "older_than_days",
+          "cutoff",
+          "runs_dir",
+          "candidates",
+          "deleted",
+          "would_delete",
+          "would_delete_count",
+          "kept_parents",
+          "bytes_freed"
+        ],
+        "title": "PruneReport",
+        "type": "object"
+      },
+      "PruneRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "default": true,
+            "description": "List what would be deleted without deleting",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "force": {
+            "default": false,
+            "description": "Also delete runs that kept runs name as parent_run (their lineage link breaks)",
+            "title": "Force",
+            "type": "boolean"
+          },
+          "older_than_days": {
+            "description": "Prune runs created more than this many days ago",
+            "maximum": 36500.0,
+            "minimum": 0.0,
+            "title": "Older Than Days",
+            "type": "number"
+          },
+          "run_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Delete only these runs (the would_delete of the dry run that was confirmed); every other run counts as kept, and listed runs that no longer qualify are kept. Null: every qualifying run",
+            "title": "Run Ids"
+          }
+        },
+        "required": [
+          "older_than_days"
+        ],
+        "title": "PruneRequest",
+        "type": "object"
+      },
       "QcFinding": {
         "additionalProperties": false,
         "properties": {
@@ -5027,6 +5711,85 @@
           "bbox"
         ],
         "title": "QcFinding",
+        "type": "object"
+      },
+      "QueueStats": {
+        "additionalProperties": false,
+        "description": "Queue gauge: live counts plus wait and run times of the recent jobs of this server.",
+        "properties": {
+          "avg_run_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean time from start to finish",
+            "title": "Avg Run S"
+          },
+          "avg_wait_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean time from submit to start",
+            "title": "Avg Wait S"
+          },
+          "capacity": {
+            "description": "Maximum queued jobs",
+            "minimum": 1.0,
+            "title": "Capacity",
+            "type": "integer"
+          },
+          "concurrency": {
+            "default": 1,
+            "description": "Jobs that run at the same time (one compute owner)",
+            "minimum": 1.0,
+            "title": "Concurrency",
+            "type": "integer"
+          },
+          "est_clear_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estimated time until the queue is empty",
+            "title": "Est Clear S"
+          },
+          "queued": {
+            "minimum": 0.0,
+            "title": "Queued",
+            "type": "integer"
+          },
+          "recent_jobs": {
+            "description": "Finished jobs the averages are computed from",
+            "minimum": 0.0,
+            "title": "Recent Jobs",
+            "type": "integer"
+          },
+          "running": {
+            "minimum": 0.0,
+            "title": "Running",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "running",
+          "queued",
+          "capacity",
+          "recent_jobs"
+        ],
+        "title": "QueueStats",
         "type": "object"
       },
       "QueueStatus": {
@@ -6061,6 +6824,305 @@
           "mcp_stdio_command"
         ],
         "title": "StatusInfo",
+        "type": "object"
+      },
+      "StoreUsage": {
+        "additionalProperties": false,
+        "description": "Run store size by kind and the free space of its disk.",
+        "properties": {
+          "disk_free_bytes": {
+            "minimum": 0.0,
+            "title": "Disk Free Bytes",
+            "type": "integer"
+          },
+          "disk_total_bytes": {
+            "minimum": 0.0,
+            "title": "Disk Total Bytes",
+            "type": "integer"
+          },
+          "logs_bytes": {
+            "description": "Run logs (run.log.jsonl)",
+            "minimum": 0.0,
+            "title": "Logs Bytes",
+            "type": "integer"
+          },
+          "oldest_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Run At"
+          },
+          "other_bytes": {
+            "description": "Evaluations, job and batch records, runs being written",
+            "minimum": 0.0,
+            "title": "Other Bytes",
+            "type": "integer"
+          },
+          "run_count": {
+            "minimum": 0.0,
+            "title": "Run Count",
+            "type": "integer"
+          },
+          "runs_bytes": {
+            "description": "Committed run artifacts and manifests, run logs excluded",
+            "minimum": 0.0,
+            "title": "Runs Bytes",
+            "type": "integer"
+          },
+          "runs_dir": {
+            "title": "Runs Dir",
+            "type": "string"
+          },
+          "total_bytes": {
+            "description": "Everything under the run store directory",
+            "minimum": 0.0,
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs_dir",
+          "run_count",
+          "total_bytes",
+          "runs_bytes",
+          "logs_bytes",
+          "other_bytes",
+          "disk_total_bytes",
+          "disk_free_bytes"
+        ],
+        "title": "StoreUsage",
+        "type": "object"
+      },
+      "Telemetry": {
+        "additionalProperties": false,
+        "properties": {
+          "cpu_count": {
+            "minimum": 1.0,
+            "title": "Cpu Count",
+            "type": "integer"
+          },
+          "gpu": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GpuInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gpu_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why GPU values are null",
+            "title": "Gpu Reason"
+          },
+          "history_s": {
+            "description": "Longest window kept in memory",
+            "exclusiveMinimum": 0.0,
+            "title": "History S",
+            "type": "integer"
+          },
+          "interval_s": {
+            "description": "Sampling interval",
+            "exclusiveMinimum": 0.0,
+            "title": "Interval S",
+            "type": "number"
+          },
+          "memory_total_bytes": {
+            "minimum": 0.0,
+            "title": "Memory Total Bytes",
+            "type": "integer"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/QueueStats"
+          },
+          "series": {
+            "$ref": "#/components/schemas/TelemetrySeries"
+          },
+          "window_s": {
+            "description": "Time span of the returned series",
+            "exclusiveMinimum": 0.0,
+            "title": "Window S",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "interval_s",
+          "window_s",
+          "history_s",
+          "cpu_count",
+          "memory_total_bytes",
+          "series",
+          "queue"
+        ],
+        "title": "Telemetry",
+        "type": "object"
+      },
+      "TelemetrySeries": {
+        "additionalProperties": false,
+        "description": "Samples of one telemetry window as parallel columns (oldest first); null = not measurable.",
+        "properties": {
+          "cpu_percent": {
+            "description": "Whole-machine CPU utilisation, 0-100",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Cpu Percent",
+            "type": "array"
+          },
+          "disk_read_bps": {
+            "description": "Bytes per second read from local disks",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Disk Read Bps",
+            "type": "array"
+          },
+          "disk_write_bps": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Disk Write Bps",
+            "type": "array"
+          },
+          "gpu_memory_used_bytes": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Gpu Memory Used Bytes",
+            "type": "array"
+          },
+          "gpu_percent": {
+            "description": "GPU utilisation, 0-100; null without an NVIDIA GPU",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Gpu Percent",
+            "type": "array"
+          },
+          "memory_used_bytes": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Memory Used Bytes",
+            "type": "array"
+          },
+          "net_recv_bps": {
+            "description": "Bytes per second received over the network (downloads)",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Net Recv Bps",
+            "type": "array"
+          },
+          "queue_queued": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Queue Queued",
+            "type": "array"
+          },
+          "queue_running": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Queue Running",
+            "type": "array"
+          },
+          "store_bytes": {
+            "description": "Bytes of committed runs in the run store",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Store Bytes",
+            "type": "array"
+          },
+          "t": {
+            "description": "Sample times (UTC)",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "title": "T",
+            "type": "array"
+          }
+        },
+        "required": [
+          "t",
+          "cpu_percent",
+          "memory_used_bytes",
+          "disk_read_bps",
+          "disk_write_bps",
+          "net_recv_bps",
+          "gpu_percent",
+          "gpu_memory_used_bytes",
+          "queue_running",
+          "queue_queued",
+          "store_bytes"
+        ],
+        "title": "TelemetrySeries",
         "type": "object"
       },
       "ThresholdMetrics": {
@@ -7246,6 +8308,80 @@
         ]
       }
     },
+    "/api/ci": {
+      "get": {
+        "operationId": "ci_status_api_ci_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Ci Status",
+        "tags": [
+          "deploy"
+        ]
+      }
+    },
+    "/api/deploy": {
+      "get": {
+        "operationId": "deploy_info_api_deploy_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Deploy Info",
+        "tags": [
+          "deploy"
+        ]
+      }
+    },
     "/api/evaluations": {
       "get": {
         "operationId": "list_evaluations_api_evaluations_get",
@@ -7995,6 +9131,70 @@
         ]
       }
     },
+    "/api/logs": {
+      "get": {
+        "operationId": "logs_api_logs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 2000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Lowest level returned",
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "default": "INFO",
+              "description": "Lowest level returned",
+              "enum": [
+                "DEBUG",
+                "INFO",
+                "WARNING",
+                "ERROR",
+                "CRITICAL"
+              ],
+              "title": "Level",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Logs",
+        "tags": [
+          "deploy"
+        ]
+      }
+    },
     "/api/mcp/calls": {
       "get": {
         "operationId": "mcp_calls_api_mcp_calls_get",
@@ -8497,6 +9697,48 @@
           }
         },
         "summary": "Run History",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/prune": {
+      "post": {
+        "description": "Delete runs older than ``older_than_days``; ``dry_run`` (default true) only lists them.",
+        "operationId": "prune_runs_api_runs_prune_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PruneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruneReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Prune Runs",
         "tags": [
           "runs"
         ]
@@ -10063,6 +11305,82 @@
         "summary": "Status",
         "tags": [
           "status"
+        ]
+      }
+    },
+    "/api/store/usage": {
+      "get": {
+        "operationId": "store_usage_api_store_usage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreUsage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Store Usage",
+        "tags": [
+          "deploy"
+        ]
+      }
+    },
+    "/api/telemetry": {
+      "get": {
+        "operationId": "telemetry_api_telemetry_get",
+        "parameters": [
+          {
+            "description": "Window in seconds: 300, 900 or 3600",
+            "in": "query",
+            "name": "window_s",
+            "required": false,
+            "schema": {
+              "default": 900,
+              "description": "Window in seconds: 300, 900 or 3600",
+              "title": "Window S",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Telemetry"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Telemetry",
+        "tags": [
+          "deploy"
         ]
       }
     },

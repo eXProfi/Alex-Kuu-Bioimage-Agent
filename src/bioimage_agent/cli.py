@@ -61,6 +61,8 @@ from bioimage_agent.domain.types import (
     ModelPullReport,
     Overview,
     PinnedModelInfo,
+    PruneReport,
+    PruneRequest,
     ReproduceReport,
     RunManifest,
     RunPage,
@@ -573,16 +575,77 @@ def estimate_diameter(
         _output(bia.estimate_diameter(request), json_out, _print_diameter)
 
 
-@cli.command()
+runs_cli = typer.Typer(
+    help="Stored runs, newest first (bia runs); prune old runs (bia runs prune).",
+    invoke_without_command=True,
+)
+cli.add_typer(runs_cli, name="runs")
+
+
+@runs_cli.callback()
 def runs(
+    ctx: typer.Context,
     limit: Annotated[int, typer.Option(min=1, max=500)] = 50,
     cursor: Annotated[str | None, typer.Option(help="Cursor from the previous page.")] = None,
     ref: Annotated[str | None, typer.Option(help="Only runs of this image reference.")] = None,
     json_out: JsonFlag = False,
 ) -> None:
     """Stored runs, newest first."""
+    if ctx.invoked_subcommand is not None:
+        return
     with _embedded_app(json_out) as bia:
         _output(bia.list_runs(limit=limit, cursor=cursor, ref=ref), json_out, _print_runs)
+
+
+def _mib(value: int) -> str:
+    return f"{value / (1024 * 1024):.1f} MiB"
+
+
+def _print_prune(report: PruneReport) -> None:
+    verb = "would delete" if report.dry_run else "deleted"
+    count = report.would_delete_count if report.dry_run else len(report.deleted)
+    typer.echo(
+        f"{report.candidates} run(s) in {report.runs_dir} created before {report.cutoff:%Y-%m-%d %H:%M}Z; "
+        f"{verb} {count} ({_mib(report.bytes_freed)}), kept {len(report.kept_parents)} as parents, "
+        f"{len(report.kept_active)} for active jobs"
+    )
+    deleted = set(report.deleted)
+    listed = [c for c in report.would_delete if report.dry_run or c.run_id in deleted]
+    rows = [(c.run_id, f"{c.created_at:%Y-%m-%d}", c.status, _mib(c.bytes)) for c in listed]
+    if rows:
+        typer.echo(_table(("run", "created", "status", "size"), rows))
+    for kept in report.kept_parents:
+        typer.echo(f"kept {kept.run_id}: parent of {', '.join(kept.children)} (--force deletes it)")
+    for kept in report.kept_active:
+        typer.echo(f"kept {kept.run_id}: parent of a queued or running job")
+    for error in report.errors:
+        _err(f"not deleted: {error}")
+    if report.dry_run and count:
+        typer.echo("dry run: nothing was deleted; repeat with --apply to delete")
+
+
+@runs_cli.command("prune")
+def runs_prune(
+    older_than: Annotated[
+        float, typer.Option("--older-than", min=0, help="Prune runs created more than this many days ago.")
+    ],
+    apply: Annotated[bool, typer.Option("--apply", help="Delete (the default is a dry run that only lists).")] = False,
+    force: Annotated[
+        bool, typer.Option("--force", help="Also delete runs that newer runs name as parent_run.")
+    ] = False,
+    json_out: JsonFlag = False,
+) -> None:
+    """Delete old runs from BIA_RUNS_DIR; a dry run unless --apply.
+
+    Only run directories inside the run store are deleted. A run that a newer run
+    names as its parent is kept unless --force. Exit 0 also when nothing matches.
+    """
+    with _embedded_app(json_out) as bia:
+        request = PruneRequest(older_than_days=older_than, dry_run=not apply, force=force)
+        report = bia.prune_runs(request)
+        _output(report, json_out, _print_prune)
+        if report.errors:
+            raise typer.Exit(EXIT_CODE[ErrorCode.INTERNAL])
 
 
 @cli.command()

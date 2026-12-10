@@ -28,7 +28,8 @@ matter for behaviour, provenance and licences ([THIRD_PARTY](../THIRD_PARTY.md))
 | uv | 0.11.26 | Produced `uv.lock`; pinned in `docker/Dockerfile.cpu` as `ghcr.io/astral-sh/uv:0.11.26` with index digest `sha256:3d868e555f8f1dbc324afa005066cd11e1053fc4743b9808ca8025283e65efa5`. |
 | Cellpose | 3.1.1.3 | Default engine, `nuclei` model. |
 | Cellpose `nuclei` weights | `nucleitorch_0` SHA-256 `89ca45e4a45048d5010d29621466b1274b91b3dcb9714dce9f9e90a9a8671303`; `size_nucleitorch_0.npy` SHA-256 `a79107c9f284b569dd65f3a7363014d613a3403241c062822f07b6f026b4d3ef` | Downloaded by Cellpose 3.1.1.3 from `https://www.cellpose.org/models/` on 2026-12-09; the image build verifies both hashes. |
-| PyTorch | 2.15.0+cpu | From `https://download.pytorch.org/whl/cpu`; CUDA profile arrives with task_0008. |
+| PyTorch | 2.15.0+cpu (`uv.lock`); 2.15.0+cu132 (CUDA image) | CPU build from `https://download.pytorch.org/whl/cpu`; the CUDA image replaces it with the hash-locked layer `docker/cuda/requirements-cu132.txt` (section below). |
+| psutil | 7.2.2 (`psutil>=7.2,<8`, task_0008) | Host telemetry of the Deploy & CI tab; already in the lock through napari's tree, so the lock change only adds it to the product's own dependencies. |
 | NumPy, SciPy, scikit-image | 2.0.2, 1.18.1, 0.26.0 | Arrays, baseline engine, measurements. |
 | pandas | 3.1.2 | Measurement tables. |
 | zarr, numcodecs, fsspec, aiohttp | 3.4.2, 0.17.1, 2026.9.0, 3.14.5 | Remote and local OME-Zarr (NGFF 0.4, zarr v2 layout). |
@@ -52,6 +53,51 @@ matter for behaviour, provenance and licences ([THIRD_PARTY](../THIRD_PARTY.md))
 | Playwright, `@axe-core/playwright` | 1.65.2, 4.14.1 | Screenshots and accessibility scan. |
 | napari, napari-ome-zarr, PyQt6 (optional extra `napari`, task_0006) | 0.10.0 (`napari[pyqt6]>=0.6,<0.11`), 0.10.0 (`>=0.10,<0.11`), 6.12.1 | `bia view`, Open in napari and the OME-Zarr labels reader; installed by `uv sync --extra napari` and the local build gate, not by CI or the CPU image. The lock change is additive (no locked version of an existing package moved). On Windows napari renders only in a shown window, so `bia view --screenshot` needs a desktop session. |
 | MLflow (optional extra `tracking`, task_0005) | 3.18.1 (`mlflow>=3.18,<4`) | Run and evaluation tracking when `BIA_MLFLOW_URI` is set; installed with `uv sync --extra tracking`, not part of the default environment or the CPU image. MLflow 3.18 refuses the legacy `file:` store, so local tracking uses `sqlite:///<path>/mlflow.db`. Its pin `cryptography<51` moved the locked cryptography from 51.0.1 to 50.0.2 for every install. |
+
+## CUDA image and deployment tools (task_0008)
+
+Read on 2026-12-10.
+
+| Component | Version | Meaning |
+|---|---|---|
+| PyTorch CUDA build | 2.15.0+cu132 from `https://download.pytorch.org/whl/cu132` | PyTorch 2.15.0 publishes CUDA wheels only for CUDA 13.2 (`cu132`) and 13.4 (`cu134`). cu132 is the oldest, so it needs the oldest driver (CUDA 13.x, R580+). Architectures sm_75 to sm_120, including the RTX 3090 (sm_86). |
+| NVIDIA runtime wheels | cuda-toolkit 13.2.2, cuda-bindings 13.5.1, nvidia-cudnn-cu13 9.26.0.51, nvidia-cublas 13.4.1.3, nvidia-nccl-cu13 2.30.7, triton 3.9.0 and 13 more | The torch cu132 dependency set. All are pinned with SHA-256 hashes in `docker/cuda/requirements-cu132.txt`, for Linux x86_64 manylinux_2_28 and Python 3.12. |
+| Driver check on the development machine | NVIDIA 591.86 (reports CUDA 13.1), RTX 3090 24 GB | torch 2.15.0+cu132 runs on it through CUDA minor-version compatibility: `torch.cuda.is_available()` is true, cuDNN 92600, and Cellpose inference ran (evidence `docs/evidence/deploy_task_0008.md`). |
+| kind / kubectl (CI) | kind v0.33.0, kubectl v1.37.1 (defaults of the action) | The cluster for the CI `kubernetes` job. |
+| `helm/kind-action` | v1.15.2 = commit `ea822c7bf1874f08e5a491df991c228edffc3376` | Pinned by SHA in `.github/workflows/ci.yml`. The tag-to-commit mapping was verified with `gh api repos/helm/kind-action/git/ref/tags/v1.15.2` (object type `commit`). |
+| Apptainer | 1.6.0 (`ghcr.io/apptainer/apptainer:1.6.0`, used for the local SIF proof) | Builds `deploy/apptainer.def`; the SLURM script also accepts SingularityCE. |
+| kubeconform, shellcheck, actionlint | v0.7.0, v0.11.0, 1.7.7 (official container images, local checks only) | Validate the manifests (Kubernetes 1.33 schemas, `-strict`), `deploy/slurm/segment.sbatch` and the workflow. |
+
+Lock strategy for CUDA. A single `uv.lock` cannot carry both torch builds for
+the same platform. Two layouts were tried:
+
+- Extra-scoped indexes (`cpu` and `cuda` extras). Without an extra, torch then
+  resolves from PyPI.
+- A CPU index without a scope next to an extra-scoped CUDA index. uv rejects
+  this as "conflicting indexes for package torch".
+
+The CUDA layer is therefore a separate, hash-locked requirements file:
+
+- It holds only the packages that `uv.lock` does not have, plus `torch`
+  itself, so every shared package keeps its `uv.lock` version.
+- `scripts/lock_cuda_layer.py` regenerates it with
+  `uv pip compile --generate-hashes` for Linux x86_64 and Python 3.12.
+- `scripts/lock_cuda_layer.py --check` fails if `uv.lock` and the layer
+  disagree, or if `docker/Dockerfile.cuda` does not install the layer with
+  the PyTorch cu132 index (`--extra-index-url https://download.pytorch.org/whl/cu132
+  --index-strategy unsafe-best-match`: torch+cu132 exists only there and the
+  NVIDIA wheels only on PyPI; the hashes still pin every file).
+- `--check --resolve` also dry-runs that install for Linux x86_64 and
+  Python 3.12; the CI lint job runs it.
+
+The image build runs three steps:
+
+1. `uv sync --frozen --no-install-package torch`.
+2. `uv pip install --require-hashes --no-deps` of the layer, with the PyTorch
+   cu132 index as an extra index.
+3. `uv sync --inexact --no-install-package torch`. This step keeps the CUDA
+   torch and verifies the rest against `uv.lock`, and `uv pip check` then
+   checks the whole environment.
 
 ## Pinned bioimage.io model (engine `bioimageio`, task_0004)
 

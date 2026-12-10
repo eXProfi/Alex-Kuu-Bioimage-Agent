@@ -1,0 +1,7 @@
+# Base: the segmentation Job and its run store claim (kubectl apply -k deploy/k8s).
+# Overlays change namespace, image and environment without templates or values files.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - pvc.yaml
+  - job.yaml

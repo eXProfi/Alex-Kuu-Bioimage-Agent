@@ -1,0 +1,145 @@
+# Kubernetes Job: one segmentation with the product image (task_0008).
+#
+#   kubectl apply -k deploy/k8s                    # base: image bioimage-agent:cpu, PVC bia-runs
+#   kubectl apply -k deploy/overlays/kind      # kind/CI: namespace bia, image bioimage-agent:ci, offline
+#   kubectl logs -f job/bia-segment -c segment     # the JobInfo JSON; "state": "succeeded" on success
+#
+# The init container writes the synthetic demo image F2 into /data, so the Job runs on any
+# cluster without network or input data. For your own image set BIA_REF to an idr:, zarr:
+# or file: reference (file: paths are relative to /data; mount your data there instead of
+# the emptyDir) and, for remote references, drop BIA_OFFLINE.
+#
+# Layout and security follow the images (docker/Dockerfile.cpu, Dockerfile.cuda): uid/gid
+# 10001, runs in /runs (PersistentVolumeClaim bia-runs), images in /data, caches in /models,
+# a read-only root file system with writable emptyDirs only for /home/bia, /models and /tmp.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bia-segment
+  labels:
+    app.kubernetes.io/name: bioimage-agent
+    app.kubernetes.io/component: segment
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bioimage-agent
+        app.kubernetes.io/component: segment
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: demo-data
+          image: bioimage-agent:cpu
+          imagePullPolicy: IfNotPresent
+          args: ["demo-data", "--json"]
+          env:
+            - name: BIA_HOME
+              value: /home/bia
+            - name: BIA_RUNS_DIR
+              value: /runs
+            - name: BIA_DATA_ROOT
+              value: /data
+            - name: BIA_CACHE_DIR
+              value: /models
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: runs
+              mountPath: /runs
+            - name: data
+              mountPath: /data
+            - name: models
+              mountPath: /models
+            - name: home
+              mountPath: /home/bia
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: segment
+          image: bioimage-agent:cpu
+          imagePullPolicy: IfNotPresent
+          args: ["segment", "$(BIA_REF)", "--engine", "$(BIA_ENGINE)", "--json"]
+          env:
+            - name: BIA_REF
+              value: file:demo/f2_synthetic.ome.tif
+            - name: BIA_ENGINE
+              value: cellpose
+            - name: BIA_DEVICE
+              value: auto
+            - name: BIA_HOME
+              value: /home/bia
+            - name: BIA_RUNS_DIR
+              value: /runs
+            - name: BIA_DATA_ROOT
+              value: /data
+            - name: BIA_CACHE_DIR
+              value: /models
+            # Read by the Deploy & CI tab (compute target facts).
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              memory: 4Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: runs
+              mountPath: /runs
+            - name: data
+              mountPath: /data
+            - name: models
+              mountPath: /models
+            - name: home
+              mountPath: /home/bia
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: runs
+          persistentVolumeClaim:
+            claimName: bia-runs
+        - name: data
+          emptyDir: {}
+        - name: models
+          emptyDir: {}
+        - name: home
+          emptyDir: {}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi

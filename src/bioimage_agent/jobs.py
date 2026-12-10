@@ -327,6 +327,33 @@ class JobManager:
             jobs = sorted(self._jobs.values(), key=lambda j: (j.created_at, j.job_id), reverse=True)
             return [self._info(j) for j in jobs]
 
+    def active_parents(self) -> frozenset[str]:
+        """``parent_run`` of every queued or running job of any live process on this store.
+
+        Read from the job records on disk, so jobs of another process (the server
+        seen from a CLI prune, or the reverse) count too; unfinished records of
+        dead owners do not (they become cancelled at the next recovery).
+        """
+        parents: set[str] = set()
+        for path in self._records_dir.glob("job_*.json"):
+            try:
+                raw = json.loads(_read_text_with_retry(path))
+                job, request = raw["job"], raw["request"]
+                state, parent, owner = job["state"], request.get("parent_run"), str(raw.get("owner", ""))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue  # vanished or being replaced; recovery deals with unreadable records
+            if state in TERMINAL_STATES or not isinstance(parent, str):
+                continue
+            if not owner or owner == self._owner_id or self._owner_alive(owner):
+                parents.add(parent)
+        with self._cond:  # this process's jobs, even if a record write failed
+            parents.update(
+                j.request.parent_run
+                for j in self._jobs.values()
+                if j.state not in TERMINAL_STATES and j.request.parent_run
+            )
+        return frozenset(parents)
+
     def queue_status(self) -> QueueStatus:
         with self._cond:
             return QueueStatus(
@@ -611,6 +638,16 @@ class JobManager:
             timings=list(info.timings),
             tiles=info.tiles,
         )
+
+
+def _read_text_with_retry(path: Path, attempts: int = 20, delay_s: float = 0.05) -> str:
+    """Read a record that another process may be replacing (Windows denies access for that moment)."""
+    for _ in range(attempts - 1):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            time.sleep(delay_s)
+    return path.read_text(encoding="utf-8")
 
 
 def _unlink_quietly(path: Path) -> None:

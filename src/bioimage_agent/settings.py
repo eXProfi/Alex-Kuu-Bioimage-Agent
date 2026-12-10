@@ -81,6 +81,22 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("anthropic_api_key", "BIA_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
         description="Anthropic API key (ANTHROPIC_API_KEY); used only in the provider's request header",
     )
+    # Deploy & CI tab (task_0008)
+    github_repo: str | None = Field(
+        default=None,
+        pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+        description="owner/name whose GitHub Actions runs the Deploy & CI tab shows; read only together with a token",
+    )
+    github_token: SecretStr | None = Field(
+        default=None, description="GitHub token with read access to Actions of github_repo; never logged or returned"
+    )
+    github_workflow: str = Field(
+        default="ci.yml", pattern=r"^[A-Za-z0-9_.-]+\.ya?ml$", description="Workflow file in .github/workflows"
+    )
+    image_variant: Literal["cpu", "cuda"] | None = Field(
+        default=None, description="Product image variant; set by docker/Dockerfile.cpu and Dockerfile.cuda"
+    )
+    telemetry_interval_s: float = Field(default=5.0, ge=1, le=60, description="Resource telemetry sampling interval")
 
     @field_validator("allowed_hosts", mode="before")
     @classmethod

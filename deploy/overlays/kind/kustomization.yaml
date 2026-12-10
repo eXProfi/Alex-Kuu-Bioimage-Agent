@@ -1,0 +1,42 @@
+# kind overlay used by CI (.github/workflows/ci.yml, job "kubernetes"): namespace bia with the
+# restricted Pod Security Standard enforced, the image built and loaded by that job
+# (bioimage-agent:ci, never pulled), offline, and requests that fit a GitHub-hosted runner.
+#
+#   kind load docker-image bioimage-agent:ci --name bia
+#   kubectl apply -k deploy/overlays/kind
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: bia
+resources:
+  - namespace.yaml
+  - ../../k8s
+images:
+  - name: bioimage-agent
+    newTag: ci
+patches:
+  - target:
+      kind: Job
+      name: bia-segment
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+      - op: replace
+        path: /spec/template/spec/initContainers/0/imagePullPolicy
+        value: Never
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: BIA_OFFLINE
+          value: "true"
+      - op: add
+        path: /spec/template/spec/initContainers/0/env/-
+        value:
+          name: BIA_OFFLINE
+          value: "true"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 500m
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 1Gi

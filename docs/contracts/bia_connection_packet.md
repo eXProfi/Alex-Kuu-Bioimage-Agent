@@ -127,13 +127,15 @@ fill alpha 140. Out-of-range tiles → `INVALID_ARGUMENT`.
 
 ```python
 # engines/__init__.py
-def create_engines(settings: Settings) -> dict[EngineName, SegmentationEngine]   # lazy model loading
+def create_engines(settings: Settings, *, gpu_driver=None) -> dict[EngineName, SegmentationEngine]   # lazy model loading
 # engines/baseline.py  class BaselineEngine   — Otsu + distance-transform watershed, deterministic, no downloads
 # engines/cellpose.py  class CellposeEngine   — cellpose 3.1 nuclei; normalize=False; seeds fixed;
 #     torch threads fixed per process; weights from cellpose's model dir (respect CELLPOSE_LOCAL_MODELS_PATH);
 #     missing weights while offline or unreachable → MODEL_UNAVAILABLE; CUDA failure → CPU retry recorded
-#     in effective_params["device_fallback"].
-#     CellposeEngine(settings, *, model_dir=None, weights_url=WEIGHTS_URL); ensure_weights(cancel, progress)
+#     in effective_params["device_fallback"]. A run that ran on CUDA records effective_params["gpu"] =
+#     {name, compute_capability, driver_version (gpu_driver(): nvidia-smi, read once), cuda_runtime, cudnn}.
+#     CellposeEngine(settings, *, model_dir=None, weights_url=WEIGHTS_URL, gpu_driver=None);
+#     ensure_weights(cancel, progress)
 #     downloads the pinned files (size + SHA-256 checked, TLS verified) from https://www.cellpose.org/models,
 #     the one fixed download host outside the image allow-list; it also prefetches weights for images.
 # engines/bioimageio.py  class BioimageioEngine  — pinned bioimage.io model (PINNED_MODELS, default
@@ -781,6 +783,12 @@ required argument '<name>'.`), worded as the MCP adapter words it.
 | `POST /api/assistant/conversations/{id}/messages` (body `AssistantMessageRequest {text 1–4000 after stripping, context?: {ref?, run_id?}}`) | `202 Conversation`; the turn runs on the server's event loop; `429 BUSY` while another turn runs; blank text → `422 INVALID_ARGUMENT` |
 | `GET /api/assistant/conversations/{id}/transcript.json` | `Transcript` download `<id>_transcript.json` |
 | `GET /api/assistant/conversations/{id}/transcript.md` | `text/markdown` download `<id>_transcript.md` |
+| `GET /api/deploy` | `DeployInfo` (task_0008): `environment` (`local`/`docker`/`kubernetes`/`slurm`), `image_variant`, installed `torch` build, four `ComputeTarget {kind, active, facts, artifacts, command}` |
+| `GET /api/telemetry?window_s=` | `Telemetry`; `window_s` ∈ {300, 900, 3600} (default 900, else `INVALID_ARGUMENT` field `window_s`): sampling interval, history length, CPU count, memory total, `gpu` (`GpuInfo`, `nvidia-smi`) or `gpu_reason`, parallel `series` columns and the `QueueStats` gauge |
+| `GET /api/store/usage` | `StoreUsage` (bytes of runs, run logs and other files under `BIA_RUNS_DIR`; disk total/free; cached 10 s) |
+| `POST /api/runs/prune` (body `PruneRequest {older_than_days, dry_run=true, force=false, run_ids=null}`) | `PruneReport`; a dry run unless `dry_run` is false |
+| `GET /api/logs?limit=&level=` | `LogPage` (newest `limit` ≤ 2000 records at `level` or above, oldest first, from the in-memory ring of `LOG_BUFFER_RECORDS` = 2000) |
+| `GET /api/ci?refresh=` | `CiStatus` (`not_configured`/`offline`/`ok`/`error`; the newest run of the CI workflow with jobs and artifacts) |
 | `WS /api/events?since=<seq>` | stream of `Event` JSON text frames; replays from `since` |
 | `/mcp` | MCP streamable HTTP endpoint (mounted from `mcp_server`) |
 | `/` and any other GET | static web client (`index.html` fallback for client routes) |
@@ -870,6 +878,13 @@ test suite (`tests/product/test_engines.py`) when neither `BIA_MODELS_DIR` nor
 `BIA_CACHE_DIR` is set; set `BIA_MODELS_DIR=.cache/models` to share it with the
 CLI, server and MCP. An installed package keeps the `<BIA_HOME>` default.
 
+`bia runs prune --older-than DAYS [--apply] [--force] [--json]` (task_0008): lists the runs of
+`BIA_RUNS_DIR` created more than `DAYS` (fractional) days ago and deletes them only with
+`--apply`; prints `PruneReport` (`--json`) or a table (after `--apply` only the deleted runs; errors on
+stderr) and one line per kept parent or run kept for an active job. Exit 0 also
+when nothing matches, `INTERNAL` when a run could not be deleted. `bia runs` without a
+subcommand still lists runs.
+
 `serve` builds the App with `watch_store=True`, prints the launch URL, waits
 for readiness, then opens the browser unless `--no-browser`.
 
@@ -956,3 +971,107 @@ download and self-test from `engines/bioimageio.py`) into `/opt/bia-models`
 `BIA_RUNS_DIR=/runs`, `BIA_DATA_ROOT=/data`; `ENTRYPOINT ["bia"]`, default
 command `serve --host 0.0.0.0 --no-browser`. Launchers are generated from
 `docs/project-entrypoints.json` by `scripts/project_entrypoints.py generate`.
+
+## 9. Deploy & CI (task_0008)
+
+Leaf modules (no imports of other product modules beyond `domain` and
+`settings`): `telemetry` (`TelemetrySampler`, `NvidiaSmi`, `HostProbe`,
+`parse_nvidia_smi`), `deploy` (`environment_kind`, `detect_targets`) and
+`github_ci` (`GitHubCi`, `parse_run`). The App is the composition root: it
+passes the job queue, the store size, `os.environ` (`build_app(environ=...)`)
+and the settings in; no leaf module reads the environment itself.
+
+App methods (REST in section 4): `telemetry(window_s=900) -> Telemetry`,
+`queue_stats() -> QueueStats`, `store_usage() -> StoreUsage`,
+`prune_runs(PruneRequest) -> PruneReport`, `deploy_info() -> DeployInfo`,
+`ci_status(refresh=False) -> CiStatus`. No MCP tool is added (the cold catalog
+is unchanged).
+
+Telemetry: `build_app(sample_telemetry=...)` (default: on for `serve`, i.e.
+`watch_store=True`) starts the daemon thread `bia-telemetry`, which samples every
+`BIA_TELEMETRY_INTERVAL_S` seconds (default 5, 1–60): whole-machine CPU percent,
+memory used (`total - available`), disk read/write and network receive rates
+(`psutil`), the first NVIDIA GPU through `nvidia-smi --query-gpu=name,
+driver_version,memory.total,memory.used,utilization.gpu` (5 s timeout, retried at
+most once a minute after a failure; no GPU → `null` columns and `gpu_reason`),
+the queue counts and the store size. History: the newest 3600 s in a bounded
+ring (`history_s / interval_s + 1` samples). Without the thread (CLI, tests) a
+request takes one sample. In a container `psutil` reads the node's (or Docker
+VM's) counters, not the cgroup's.
+
+`QueueStats`: live `running`, `queued`, `capacity`, `concurrency` (1), and the
+means over the last 50 finished jobs: `avg_wait_s` (start − creation),
+`avg_run_s` (finish − start), `est_clear_s` (remaining time of the running job
++ queued × `avg_run_s`; 0 when idle, null without history).
+
+Prune: candidates are committed runs created before `now − older_than_days`.
+A run that a kept run names as `parent_run` is kept (transitively, so lineages
+stay whole) unless `force`. Parents of queued or running jobs are always kept,
+whichever process owns the job: the set is read from the job records in
+`.jobs/` (unfinished records of dead owners excluded), under the store's
+cross-process lock `<runs_dir>/.prune.lock`, which a job submission that names
+a `parent_run` also holds while it re-checks the parent on disk and writes its
+record; so a CLI prune never removes the parent of a server job, and a job is
+never queued for a parent that a prune removed. `run_ids` (≤ 500) binds a real
+prune to a confirmed preview: only those runs can be deleted, every other run
+counts as kept (so a listed parent of an unlisted run stays), and a run that
+qualifies only after the preview is never deleted; the Studio sends the
+preview's `would_delete`. Only directories directly under `BIA_RUNS_DIR` whose
+name is a run ID and that are not links (symlinks or junctions, which are left
+out of the preview too) are deleted: each is renamed into
+`.partial/.prune-<run_id>-<hex>` (one atomic step, so a crash never leaves half
+a run visible; the startup sweep removes leftovers) and then removed. `.jobs`,
+`.owners`, `.partial`, evaluation reports and any other file are never touched.
+Every deleted run is logged at WARNING (`run <run_id> deleted by prune`), so
+one-shot CLI commands keep the record too, followed by one summary record
+(`prune: N run(s) deleted, M kept as parents, A kept for active jobs, E
+error(s)`). Removals publish `run.deleted` with `data` = `RunsDeleted
+{run_ids}`: from the pruning process, and from every server whose store
+watcher sees runs vanish (a prune in another process); the Studio then drops
+the cached views of those runs. `PruneReport {dry_run, force, older_than_days,
+cutoff, runs_dir, candidates, deleted, would_delete (≤ 500 listed),
+would_delete_count, kept_parents (`PruneCandidate {run_id, created_at, status,
+bytes, children}`), kept_active (old runs kept for queued or running jobs),
+bytes_freed, errors}`.
+
+Logs: `configure_logging` also installs an in-memory ring handler; each
+`LogRecord {seq, ts, level, logger, message, fields}` carries the `extra=`
+fields of the JSON log line. Successful HTTP access records (status < 400) are
+left out of the ring (they stay on stderr) so the Studio's polling does not
+push application records out; `token=` values are redacted as on stderr.
+
+CI: read only when `BIA_GITHUB_REPO` (`owner/name`) and `BIA_GITHUB_TOKEN` are
+both set and `BIA_OFFLINE` is false; `BIA_GITHUB_WORKFLOW` names the workflow
+file (default `ci.yml`). Three requests to `https://api.github.com` (API version
+2022-11-28, OS trust store): `GET /repos/{repo}/actions/workflows/{workflow}/runs
+?per_page=1&exclude_pull_requests=true`, then `/actions/runs/{id}/jobs?per_page=100`
+and `/actions/runs/{id}/artifacts?per_page=100`. Results are cached 60 s (errors
+15 s); `refresh=true` bypasses the cache. HTTP 401/403/404/other and network
+failures become `state: error` with a message that never contains the token.
+The token needs read access to Actions only.
+
+Settings: `BIA_GITHUB_REPO`, `BIA_GITHUB_TOKEN` (secret), `BIA_GITHUB_WORKFLOW`,
+`BIA_IMAGE_VARIANT` (`cpu`/`cuda`, set by the images), `BIA_TELEMETRY_INTERVAL_S`.
+
+Web: the **Deploy & CI** tab (S12 lower half plus the Overview's GPU / CPU
+telemetry) — compute targets (the active one marked, VRAM and utilization bars
+for the local GPU, copyable commands), GPU / CPU live sparklines, CI pipeline
+stages (matrix legs merged into one stage with the worst tone and the longest
+leg) and artifacts, resource telemetry with a 5/15/60 min window, the queue
+gauge, the run store with Prune… (dry-run preview first; Delete is enabled only
+for the previewed settings and deletes exactly the previewed runs), and the JSON
+logs with a level filter.
+`web/e2e/deploy.spec.ts` captures it, walks the keyboard and prune flows and
+runs axe.
+
+Deployment artifacts:
+
+| Artifact | Contract |
+|---|---|
+| `docker/Dockerfile.cpu` | tag `bioimage-agent:cpu`; volumes `/runs`, `/data`, `/models` (`BIA_CACHE_DIR`); `BIA_IMAGE_VARIANT=cpu` |
+| `docker/Dockerfile.cuda` | tag `bioimage-agent:cuda`; the same stages, user (uid 10001) and volumes; `uv.lock` installed without torch, then the hash-locked layer `docker/cuda/requirements-cu132.txt` (torch 2.15.0+cu132 and its NVIDIA wheels; generated and checked by `scripts/lock_cuda_layer.py [--check [--resolve]]`, disjoint from `uv.lock`) with `uv pip install --require-hashes --no-deps --extra-index-url https://download.pytorch.org/whl/cu132 --index-strategy unsafe-best-match` (torch+cu132 is only on that index, the NVIDIA wheels only on PyPI; `--check` asserts this command in the Dockerfile and `--resolve` dry-runs it for linux x86_64 / CPython 3.12 in the CI lint job); `BIA_DEVICE=auto`, `BIA_IMAGE_VARIANT=cuda`; NVIDIA driver ≥ 580 |
+| `deploy/k8s/` | `job.yaml` (Job `bia-segment`: init container `demo-data`, container `segment $(BIA_REF) --engine $(BIA_ENGINE) --json`, non-root 10001, read-only root, no capabilities, seccomp RuntimeDefault, PVC `bia-runs` at `/runs`, emptyDir `/data`, `/models`, `/home/bia`, `/tmp`), `pvc.yaml`, `kustomization.yaml` |
+| `deploy/overlays/kind/` | namespace `bia` (Pod Security `restricted`), image tag `ci`, `imagePullPolicy: Never`, `BIA_OFFLINE=true`, smaller requests |
+| `deploy/apptainer.def` | `Bootstrap: docker-archive` of `docker save bioimage-agent:cpu` (`--build-arg ARCHIVE=...`); runscript `bia`; `%test` checks the CLI, imports and baked weights |
+| `deploy/slurm/segment.sbatch` | one GPU, 4 CPUs, 16 GB, 30 min; `BIA_REF` required; `BIA_SIF`, `BIA_WORK_DIR`, `BIA_ENGINE`, `BIA_DEMO_DATA`, `BIA_EXTRA_ARGS`; `apptainer run [--nv]` with `runs` and `data` bound |
+| CI job `kubernetes` | builds the CPU image as `bioimage-agent:ci`, `helm/kind-action` (pinned by commit), `kind load`, server-side dry run, applies the kind overlay, waits for the Job and requires a log object with `state: succeeded` and `object_count > 0` |

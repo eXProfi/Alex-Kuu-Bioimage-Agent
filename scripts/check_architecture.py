@@ -14,7 +14,8 @@ domain                 ``domain``                                           noth
 settings               ``settings``                                         domain
 leaf                   ``sources``, ``engines``, ``measure``, ``qc``,       domain, settings, root
                        ``labels_io``, ``render``, ``fixtures``,
-                       ``evaluation``, ``groundtruth``, ``tracking``
+                       ``evaluation``, ``groundtruth``, ``tracking``,
+                       ``telemetry``, ``deploy``, ``github_ci``
 service                ``store``, ``jobs``, ``batches``, ``events``,        leaf, service, domain,
                        ``pipeline``, ``paging``, ``filters``,               settings, root
                        ``environment``, ``edits``, ``launcher``,
@@ -65,6 +66,9 @@ LAYER_PARTS: dict[str, frozenset[str]] = {
             "evaluation",
             "groundtruth",
             "tracking",
+            "telemetry",
+            "deploy",
+            "github_ci",
         }
     ),
     "service": frozenset(

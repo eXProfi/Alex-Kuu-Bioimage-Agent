@@ -16,6 +16,8 @@ import type {
   CompareObjects,
   CompareReport,
   Conversation,
+  CiStatus,
+  DeployInfo,
   DiameterEstimate,
   DiameterRequest,
   EditSummary,
@@ -33,6 +35,8 @@ import type {
   LabelTileMode,
   Lineage,
   McpCallDetail,
+  LogLevelName,
+  LogPage,
   McpCallRecord,
   FilterCheck,
   McpClientInfo,
@@ -41,6 +45,8 @@ import type {
   MeasurementSummary,
   NapariLaunch,
   ObjectDetail,
+  PruneReport,
+  PruneRequest,
   QcFinding,
   ReproduceReport,
   RunHistoryItem,
@@ -50,6 +56,9 @@ import type {
   SegmentParamsInfo,
   SegmentRequest,
   StatusInfo,
+  StoreUsage,
+  Telemetry,
+  TelemetryWindow,
   TrackingStatus,
 } from './types';
 import { ERROR_CODES } from './types';
@@ -309,6 +318,12 @@ export const api = {
   batch: (batchId: string, signal?: AbortSignal) => request<BatchInfo>('GET', `/api/batches/${enc(batchId)}`, { signal }),
   startBatch: (body: BatchRequest) => request<BatchInfo>('POST', '/api/batches', { body }),
   cancelBatch: (batchId: string) => request<BatchInfo>('POST', `/api/batches/${enc(batchId)}/cancel`),
+  deploy: (signal?: AbortSignal) => request<DeployInfo>('GET', '/api/deploy', { signal }),
+  telemetry: (windowS: TelemetryWindow, signal?: AbortSignal) => request<Telemetry>('GET', '/api/telemetry', { query: { window_s: windowS }, signal }),
+  storeUsage: (signal?: AbortSignal) => request<StoreUsage>('GET', '/api/store/usage', { signal }),
+  pruneRuns: (body: PruneRequest) => request<PruneReport>('POST', '/api/runs/prune', { body }),
+  logs: (limit: number, level: LogLevelName, signal?: AbortSignal) => request<LogPage>('GET', '/api/logs', { query: { limit, level }, signal }),
+  ci: (signal?: AbortSignal) => request<CiStatus>('GET', '/api/ci', { signal }),
 };
 
 export const urls = {

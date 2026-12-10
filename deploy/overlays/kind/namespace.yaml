@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bia
+  labels:
+    app.kubernetes.io/name: bioimage-agent
+    # The Job's pod meets the "restricted" Pod Security Standard (non-root, no privilege
+    # escalation, all capabilities dropped, RuntimeDefault seccomp); enforce it here.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
