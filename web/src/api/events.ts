@@ -24,14 +24,15 @@ import { jobLogLines } from '../lib/jobLog';
 import { useSession } from '../state/session';
 import { useStudio } from '../state/studio';
 import { urls } from './client';
-import { qk, upsertJob } from './queries';
-import type { BatchEventData, BiaEvent, EventType, JobInfo, McpCallRecord, RunSummary, StatusInfo } from './types';
+import { forgetRuns, qk, upsertJob } from './queries';
+import type { BatchEventData, BiaEvent, EventType, JobInfo, McpCallRecord, RunsDeleted, RunSummary, StatusInfo } from './types';
 
 const EVENT_TYPES: readonly EventType[] = [
   'job.created',
   'job.updated',
   'job.finished',
   'run.created',
+  'run.deleted',
   'mcp.call',
   'mcp.client',
   'status.changed',
@@ -134,6 +135,13 @@ function applyEvent(event: BiaEvent, client: QueryClient): void {
       } else {
         session.addActivity({ id, ts: event.ts, kind: 'run.failed', params, runId: run.run_id, ref: run.ref }, false);
       }
+      break;
+    }
+    case 'run.deleted': {
+      const { run_ids: runIds } = event.data as unknown as RunsDeleted;
+      if (!Array.isArray(runIds)) break;
+      forgetRuns(client, runIds);
+      if (studio.runId !== null && runIds.includes(studio.runId)) studio.openRun(null);
       break;
     }
     case 'mcp.call': {

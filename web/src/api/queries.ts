@@ -21,8 +21,12 @@ import type {
   EditSummary,
   EvaluateRequest,
   JobInfo,
+  LogLevelName,
   McpCallRecord,
+  PruneRequest,
+  RunHistoryItem,
   SegmentRequest,
+  TelemetryWindow,
 } from './types';
 
 export const qk = {
@@ -57,6 +61,11 @@ export const qk = {
   compareObjects: (a: string, b: string) => ['runs', 'compare-objects', a, b] as const,
   labels: (runId: string) => ['labels', runId] as const,
   runLog: (runId: string) => ['run-log', runId] as const,
+  deploy: ['deploy', 'targets'] as const,
+  telemetry: (windowS: number) => ['deploy', 'telemetry', windowS] as const,
+  storeUsage: ['deploy', 'store'] as const,
+  logs: (level: string) => ['deploy', 'logs', level] as const,
+  ci: ['deploy', 'ci'] as const,
 };
 
 export const MCP_CALL_LIMIT = 500;
@@ -419,6 +428,74 @@ export function useSaveLabels() {
     onSuccess: (manifest) => {
       client.setQueryData(qk.run(manifest.run_id), manifest);
       void client.invalidateQueries({ queryKey: qk.runs });
+    },
+  });
+}
+
+// ----------------------------------------------------------------------------- deploy and CI (task_0008)
+
+/** Server log records kept for the Logs panel. */
+export const LOG_LIMIT = 300;
+/** Telemetry refresh: the server samples every few seconds; the Studio follows at this pace. */
+export const TELEMETRY_REFRESH_MS = 5_000;
+
+export function useDeploy() {
+  return useQuery({ queryKey: qk.deploy, queryFn: ({ signal }) => api.deploy(signal), staleTime: 5 * 60_000 });
+}
+
+export function useTelemetry(windowS: TelemetryWindow) {
+  return useQuery({
+    queryKey: qk.telemetry(windowS),
+    queryFn: ({ signal }) => api.telemetry(windowS, signal),
+    refetchInterval: TELEMETRY_REFRESH_MS,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+}
+
+export function useStoreUsage() {
+  return useQuery({ queryKey: qk.storeUsage, queryFn: ({ signal }) => api.storeUsage(signal), refetchInterval: 30_000 });
+}
+
+export function useLogs(level: LogLevelName) {
+  return useQuery({
+    queryKey: qk.logs(level),
+    queryFn: ({ signal }) => api.logs(LOG_LIMIT, level, signal),
+    refetchInterval: TELEMETRY_REFRESH_MS,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+}
+
+export function useCi() {
+  return useQuery({ queryKey: qk.ci, queryFn: ({ signal }) => api.ci(signal), refetchInterval: 60_000 });
+}
+
+/**
+ * Drops every cached view of deleted runs (a prune here, or `run.deleted` from another
+ * window or process) and refetches the run lists and the store usage.
+ */
+export function forgetRuns(client: QueryClient, runIds: readonly string[]): void {
+  const gone = new Set(runIds);
+  if (gone.size > 0) {
+    // Every query keyed by a deleted run (run, measurements, objects, QC, labels, log, lineage,
+    // compare, reproduce) goes first, so the refetches below never ask for a run that is gone.
+    client.removeQueries({ predicate: (q) => q.queryKey.some((part) => typeof part === 'string' && gone.has(part)) });
+    // Views that pick a run from the history move off a deleted run before the refetch returns.
+    client.setQueryData<RunHistoryItem[]>(qk.runHistory, (old) => old?.filter((item) => !gone.has(item.run_id)));
+  }
+  void client.invalidateQueries({ queryKey: qk.runs });
+  void client.invalidateQueries({ queryKey: qk.storeUsage });
+  void client.invalidateQueries({ queryKey: qk.status });
+}
+
+/** Prune runs; a dry run only lists. A real prune refreshes every view of the run store. */
+export function usePruneRuns() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PruneRequest) => api.pruneRuns(body),
+    onSuccess: (report) => {
+      if (!report.dry_run) forgetRuns(client, report.deleted);
     },
   });
 }

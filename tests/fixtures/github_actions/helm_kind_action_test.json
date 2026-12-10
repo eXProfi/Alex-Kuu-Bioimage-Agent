@@ -1,0 +1,233 @@
+{
+  "source": "GitHub REST API 2026-12-10, public repository helm/kind-action, workflow test.yaml; responses trimmed to the fields bioimage_agent.github_ci reads (nested repository, actor and step objects removed)",
+  "repository": "helm/kind-action",
+  "workflow": "test.yaml",
+  "runs": {
+    "total_count": 32,
+    "workflow_runs": [
+      {
+        "id": 41982547634,
+        "name": "Test",
+        "path": ".github/workflows/test.yaml",
+        "run_number": 304,
+        "head_branch": "fix/cloud-provider-kind-arch",
+        "head_sha": "33331d4d1031c89d06a6fb948cb46244461a73f2",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634",
+        "created_at": "2026-11-05T06:45:19Z",
+        "updated_at": "2026-11-06T13:09:55Z"
+      }
+    ]
+  },
+  "jobs": {
+    "total_count": 20,
+    "jobs": [
+      {
+        "id": 127908875590,
+        "run_id": 41982547634,
+        "name": "test-with-custom-verbosity",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:44Z",
+        "completed_at": "2026-11-06T13:07:29Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908875590"
+      },
+      {
+        "id": 127908875875,
+        "run_id": 41982547634,
+        "name": "test-with-custom-wait",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:44Z",
+        "completed_at": "2026-11-06T13:07:36Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908875875"
+      },
+      {
+        "id": 127908875897,
+        "run_id": 41982547634,
+        "name": "test-with-job-container",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:44Z",
+        "completed_at": "2026-11-06T13:07:47Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908875897"
+      },
+      {
+        "id": 127908875913,
+        "run_id": 41982547634,
+        "name": "test-with-custom-kind-version",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:44Z",
+        "completed_at": "2026-11-06T13:07:41Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908875913"
+      },
+      {
+        "id": 127908876018,
+        "run_id": 41982547634,
+        "name": "lint-test",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:45Z",
+        "completed_at": "2026-11-06T13:07:27Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876018"
+      },
+      {
+        "id": 127908876020,
+        "run_id": 41982547634,
+        "name": "test-with-ignore-failed-clean",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:44Z",
+        "completed_at": "2026-11-06T13:07:32Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876020"
+      },
+      {
+        "id": 127908876044,
+        "run_id": 41982547634,
+        "name": "test-with-registry",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:44Z",
+        "completed_at": "2026-11-06T13:07:39Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876044"
+      },
+      {
+        "id": 127908876065,
+        "run_id": 41982547634,
+        "name": "test-without-registry",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:44Z",
+        "completed_at": "2026-11-06T13:07:36Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876065"
+      },
+      {
+        "id": 127908876102,
+        "run_id": 41982547634,
+        "name": "test-with-plain-version-file",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:44Z",
+        "completed_at": "2026-11-06T13:07:40Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876102"
+      },
+      {
+        "id": 127908876119,
+        "run_id": 41982547634,
+        "name": "test-with-custom-name",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:45Z",
+        "completed_at": "2026-11-06T13:07:29Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876119"
+      },
+      {
+        "id": 127908876143,
+        "run_id": 41982547634,
+        "name": "test-install-only-windows",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:44Z",
+        "completed_at": "2026-11-06T13:07:08Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876143"
+      },
+      {
+        "id": 127908876164,
+        "run_id": 41982547634,
+        "name": "test-with-version-file",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:44Z",
+        "completed_at": "2026-11-06T13:07:31Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876164"
+      },
+      {
+        "id": 127908876191,
+        "run_id": 41982547634,
+        "name": "test-with-install-only",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:45Z",
+        "completed_at": "2026-11-06T13:06:51Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876191"
+      },
+      {
+        "id": 127908876211,
+        "run_id": 41982547634,
+        "name": "test-with-custom-kubeconfig",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:45Z",
+        "completed_at": "2026-11-06T13:07:30Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876211"
+      },
+      {
+        "id": 127908876232,
+        "run_id": 41982547634,
+        "name": "test-with-cloud-provider-enabled (ubuntu-24.04-arm)",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:47Z",
+        "completed_at": "2026-11-06T13:07:33Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876232"
+      },
+      {
+        "id": 127908876276,
+        "run_id": 41982547634,
+        "name": "test-with-custom-kubectl-version",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:45Z",
+        "completed_at": "2026-11-06T13:07:31Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876276"
+      },
+      {
+        "id": 127908876317,
+        "run_id": 41982547634,
+        "name": "test-with-cloud-provider-enabled (ubuntu-latest)",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:45Z",
+        "completed_at": "2026-11-06T13:07:40Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876317"
+      },
+      {
+        "id": 127908876322,
+        "run_id": 41982547634,
+        "name": "test-with-registry-and-delete-enabled",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:44Z",
+        "completed_at": "2026-11-06T13:07:32Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876322"
+      },
+      {
+        "id": 127908876328,
+        "run_id": 41982547634,
+        "name": "test-install-only-macos",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:09:41Z",
+        "completed_at": "2026-11-06T13:09:54Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876328"
+      },
+      {
+        "id": 127908876467,
+        "run_id": 41982547634,
+        "name": "test-with-custom-node-image",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-06T13:06:44Z",
+        "completed_at": "2026-11-06T13:07:38Z",
+        "html_url": "https://github.com/helm/kind-action/actions/runs/41982547634/job/127908876467"
+      }
+    ]
+  },
+  "artifacts": {
+    "total_count": 0,
+    "artifacts": []
+  }
+}

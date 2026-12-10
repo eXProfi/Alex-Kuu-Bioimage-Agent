@@ -20,6 +20,7 @@ import io
 import json
 import logging
 import math
+import os
 import secrets
 import sys
 import threading
@@ -28,7 +29,7 @@ from collections import OrderedDict, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Literal, Protocol
@@ -38,6 +39,7 @@ import pandas as pd
 
 from . import __version__, edits, evaluation, fixtures, groundtruth, labels_io, qc
 from .batches import BatchHooks, BatchManager, new_idempotency_key, summary_csv
+from .deploy import detect_targets
 from .domain.errors import BiaError, ErrorCode, label_file_too_large
 from .domain.ports import (
     CancelToken,
@@ -54,14 +56,18 @@ from .domain.types import (
     DIAMETER_MIN_PX,
     IOU_THRESHOLDS,
     MEASUREMENT_COLUMNS,
+    PRUNE_MAX_LISTED,
+    TELEMETRY_WINDOWS_S,
     AreaBox,
     BatchInfo,
     BatchRequest,
     BatchSummary,
     ChannelRender,
+    CiStatus,
     ColumnSummary,
     CompareObjects,
     CompareReport,
+    DeployInfo,
     DiameterEstimate,
     DiameterRequest,
     EditSummary,
@@ -95,23 +101,30 @@ from .domain.types import (
     PinnedModelInfo,
     PlaneSelection,
     Point,
+    PruneReport,
+    PruneRequest,
     QcFinding,
+    QueueStats,
     ReproduceReport,
     RunHistoryItem,
     RunManifest,
     RunPage,
+    RunsDeleted,
     RunSummary,
     SegmentationParams,
     SegmentParamsInfo,
     SegmentRequest,
     SplitGroup,
     StatusInfo,
+    StoreUsage,
+    Telemetry,
     ThresholdMetrics,
     TrackingStatus,
 )
 from .environment import environment_record
 from .events import EventBus
 from .filters import MeasurementFilter, parse_columns, parse_filter, parse_sort, sort_table
+from .github_ci import GitHubCi
 from .jobs import MAX_WAIT_S, JobContext, JobManager, JobOutcome
 from .launcher import ViewerLauncher
 from .paging import check_digest, decode_cursor, next_cursor, query_digest, read_cursor
@@ -136,6 +149,7 @@ from .store import (
     replace_with_retry,
     zip_directory,
 )
+from .telemetry import TelemetrySampler, gpu_driver_version
 
 logger = logging.getLogger(__name__)
 
@@ -164,6 +178,8 @@ DEMO_RELATIVE_PATH = Path("demo") / "f2_synthetic.ome.tif"
 DEMO_REF = "file:demo/f2_synthetic.ome.tif"
 EXAMPLE_IDR_REF = "idr:6001240"
 _KEY_SUMMARY_COLUMNS = ("area_um2", "area_px", "circularity", "mean_intensity")
+QUEUE_STATS_JOBS = 50  # finished jobs the queue gauge averages over
+STORE_USAGE_TTL_S = 10.0  # the usage walk reads the whole store tree; reuse it this long
 
 
 # --------------------------------------------------------------------------- collaborator ports
@@ -362,8 +378,11 @@ class App:
         engines: Mapping[str, SegmentationEngine],
         renderer: Renderer,
         tracker: Tracker,
+        ci: GitHubCi | None = None,
+        environ: Mapping[str, str] | None = None,
         start_worker: bool = True,
         watch_store: bool = False,
+        sample_telemetry: bool = False,
     ) -> None:
         settings.ensure_dirs()
         self.settings = settings
@@ -386,8 +405,14 @@ class App:
         self._ground_truth_lock = threading.Lock()
         self._import_lock = threading.Lock()  # one manual-edit import at a time: replays find the first child
         self._tracker = tracker
+        self._ci = ci or GitHubCi(None, None, settings.github_workflow, offline=settings.offline)
+        self._environ: dict[str, str] = dict(environ or {})
+        self._usage_lock = threading.Lock()
+        self._usage: tuple[float, StoreUsage] | None = None
         self._viewers = ViewerLauncher(settings)
-        self._store = FsRunStore(settings.resolved_runs_dir, on_created=self._on_run_created)
+        self._store = FsRunStore(
+            settings.resolved_runs_dir, on_created=self._on_run_created, on_removed=self._on_runs_removed
+        )
         self._evals = FsEvalStore(settings.resolved_runs_dir)
         try:
             self._pipeline = Pipeline(
@@ -425,6 +450,14 @@ class App:
         except BaseException:
             self._store.close()
             raise
+        self._telemetry = TelemetrySampler(
+            queue=self._jobs.queue_status,
+            store_bytes=self._store.total_bytes,
+            interval_s=settings.telemetry_interval_s,
+            history_s=max(TELEMETRY_WINDOWS_S),
+        )
+        if sample_telemetry:
+            self._telemetry.start()
         if watch_store:
             self._store.start_watcher()
             if settings.mlflow_uri:
@@ -446,6 +479,7 @@ class App:
                 return
             self._closed = True
         self._store.stop_watcher()
+        self._telemetry.close()
         self._batches.stop()  # no new items; the running item's job is cancelled by the job manager
         self._jobs.close()
         self._batches.close()
@@ -512,6 +546,141 @@ class App:
         while _compact_size(overview) > OVERVIEW_BUDGET_BYTES and overview.allowed_hosts:
             overview.allowed_hosts.pop()
         return overview
+
+    # -- deploy, telemetry and CI (task_0008) -----------------------------------------------
+
+    def telemetry(self, window_s: int = 900) -> Telemetry:
+        """Resource samples of the newest ``window_s`` seconds (300, 900 or 3600) and the queue gauge."""
+        if window_s not in TELEMETRY_WINDOWS_S:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"window_s must be one of {', '.join(str(w) for w in TELEMETRY_WINDOWS_S)}.",
+                field="window_s",
+            )
+        series = self._telemetry.series(window_s)
+        if not series.t:  # not sampling in the background (CLI, tests): one sample now
+            self._telemetry.sample_now()
+            series = self._telemetry.series(window_s)
+        gpu, reason = self._telemetry.gpu
+        return Telemetry(
+            interval_s=self._telemetry.interval_s,
+            window_s=window_s,
+            history_s=self._telemetry.history_s,
+            cpu_count=self._telemetry.cpu_count,
+            memory_total_bytes=self._telemetry.memory_total_bytes,
+            gpu=gpu,
+            gpu_reason=reason,
+            series=series,
+            queue=self.queue_stats(),
+        )
+
+    def queue_stats(self) -> QueueStats:
+        """Live queue counts with the mean wait and run time of the last finished jobs."""
+        status = self._jobs.queue_status()
+        jobs = self._jobs.list()
+        waits: list[float] = []
+        runs: list[float] = []
+        for job in jobs:
+            if job.started_at is None or job.finished_at is None:
+                continue
+            waits.append((job.started_at - job.created_at).total_seconds())
+            runs.append((job.finished_at - job.started_at).total_seconds())
+            if len(runs) == QUEUE_STATS_JOBS:
+                break
+        avg_wait = max(0.0, sum(waits) / len(waits)) if waits else None
+        avg_run = max(0.0, sum(runs) / len(runs)) if runs else None
+        clear: float | None = None
+        if avg_run is not None:
+            left = 0.0
+            running = next((j for j in jobs if j.state == "running" and j.started_at is not None), None)
+            if running is not None and running.started_at is not None:
+                left = max(0.0, avg_run - (datetime.now(UTC) - running.started_at).total_seconds())
+            clear = left + status.queued * avg_run
+        elif status.running == 0 and status.queued == 0:
+            clear = 0.0
+        return QueueStats(
+            running=status.running,
+            queued=status.queued,
+            capacity=status.capacity,
+            recent_jobs=len(runs),
+            avg_wait_s=avg_wait,
+            avg_run_s=avg_run,
+            est_clear_s=clear,
+        )
+
+    def store_usage(self) -> StoreUsage:
+        """Run store size by kind (cached for a few seconds; the walk reads the whole tree)."""
+        with self._usage_lock:
+            cached = self._usage
+            if cached is not None and time.monotonic() - cached[0] < STORE_USAGE_TTL_S:
+                return cached[1]
+            usage = self._store.usage()
+            self._usage = (time.monotonic(), usage)
+            return usage
+
+    def prune_runs(self, request: PruneRequest) -> PruneReport:
+        """Delete runs older than ``older_than_days`` (dry run by default) inside the run store only.
+
+        Runs that newer runs name as ``parent_run`` are kept unless ``force``; parents of
+        queued or running jobs of any process on this store are always kept (the store's
+        prune lock orders this against job submissions). With ``run_ids`` only those
+        runs (a confirmed preview) can be deleted. Every deletion is logged.
+        """
+        cutoff = datetime.now(UTC) - timedelta(days=request.older_than_days)
+        only = frozenset(request.run_ids) if request.run_ids is not None else None
+        with self._store.prune_lock:
+            result = self._store.prune(
+                cutoff,
+                dry_run=request.dry_run,
+                force=request.force,
+                protected=self._jobs.active_parents(),
+                only=only,
+            )
+        delete, kept, done, errors = result.delete, result.kept_parents, result.done, result.errors
+        if not request.dry_run:
+            with self._usage_lock:
+                self._usage = None
+            # WARNING: an irreversible action; one-shot CLI commands log at WARNING and keep it too.
+            logger.warning(
+                "prune: %d run(s) deleted, %d kept as parents, %d kept for active jobs, %d error(s)",
+                len(done),
+                len(kept),
+                len(result.kept_active),
+                len(errors),
+                extra={"older_than_days": request.older_than_days, "force": request.force, "errors": errors},
+            )
+        done_set = set(done)
+        freed = sum(c.bytes for c in delete if request.dry_run or c.run_id in done_set)
+        return PruneReport(
+            dry_run=request.dry_run,
+            force=request.force,
+            older_than_days=request.older_than_days,
+            cutoff=cutoff,
+            runs_dir=str(self._store.root),
+            candidates=len(delete) + len(kept),
+            deleted=done,
+            would_delete=delete[:PRUNE_MAX_LISTED],
+            would_delete_count=len(delete),
+            kept_parents=kept[:PRUNE_MAX_LISTED],
+            kept_active=result.kept_active[:PRUNE_MAX_LISTED],
+            bytes_freed=freed,
+            errors=errors,
+        )
+
+    def deploy_info(self) -> DeployInfo:
+        """Compute targets and where this process runs (Docker, Kubernetes, SLURM or the local machine)."""
+        gpu, _ = self._telemetry.gpu
+        return detect_targets(
+            self._environ,
+            exists=os.path.exists,
+            read_text=_read_small_text,
+            image_variant=self.settings.image_variant,
+            gpu_name=gpu.name if gpu is not None else None,
+        )
+
+    def ci_status(self, refresh: bool = False) -> CiStatus:
+        """Latest GitHub Actions run of the CI workflow, or why it is not read."""
+        return self._ci.status(refresh=refresh)
 
     # -- images -------------------------------------------------------------------------
 
@@ -595,7 +764,14 @@ class App:
         if existing is not None:
             return existing
         self._validate_request(request)
-        return self._jobs.submit(request, client)
+        if request.parent_run is None:
+            return self._jobs.submit(request, client)
+        # Under the prune lock: the parent is checked on disk and the job record is written before
+        # any prune (of any process) can select the parent, and a running prune finishes first.
+        with self._store.prune_lock:
+            self._store.refresh()
+            self._run_or_error(request.parent_run, field="parent_run")
+            return self._jobs.submit(request, client)
 
     def segment_params(self) -> SegmentParamsInfo:
         """Defaults and allowed ranges of the segmentation parameters, read from the domain model."""
@@ -1635,6 +1811,11 @@ class App:
     def _on_run_created(self, summary: RunSummary) -> None:
         self.events.publish("run.created", summary)
 
+    def _on_runs_removed(self, run_ids: list[str]) -> None:
+        with self._usage_lock:
+            self._usage = None
+        self.events.publish("run.deleted", RunsDeleted(run_ids=run_ids))
+
     def _validate_request(self, request: SegmentRequest) -> None:
         self._check_engine(request.params.engine)
         if request.parent_run is not None:
@@ -1789,9 +1970,20 @@ def build_app(
     engines: Mapping[str, SegmentationEngine] | None = None,
     renderer: Renderer | None = None,
     tracker: Tracker | None = None,
+    ci: GitHubCi | None = None,
+    environ: Mapping[str, str] | None = None,
+    sample_telemetry: bool | None = None,
 ) -> App:
-    """Build the process's App. Collaborators default to the production modules."""
+    """Build the process's App. Collaborators default to the production modules.
+
+    The server (``watch_store``) also samples resource telemetry in the background
+    unless ``sample_telemetry`` says otherwise; ``environ`` (default: this process's
+    environment) tells the Deploy & CI tab where the process runs.
+    """
     settings = settings or Settings()
+    if ci is None:
+        token = settings.github_token.get_secret_value() if settings.github_token is not None else None
+        ci = GitHubCi(settings.github_repo, token, settings.github_workflow, offline=settings.offline)
     if source_resolver is None or image_finder is None:
         from . import sources  # outer module, bound here at composition time
 
@@ -1800,7 +1992,7 @@ def build_app(
     if engines is None:
         from .engines import create_engines
 
-        engines = create_engines(settings)
+        engines = create_engines(settings, gpu_driver=gpu_driver_version)
     if tracker is None:
         from .tracking import create_tracker  # outer module: MLflow is an optional extra
 
@@ -1812,8 +2004,11 @@ def build_app(
         engines=engines,
         renderer=renderer or default_renderer(),
         tracker=tracker,
+        ci=ci,
+        environ=os.environ if environ is None else environ,
         start_worker=start_worker,
         watch_store=watch_store,
+        sample_telemetry=watch_store if sample_telemetry is None else sample_telemetry,
     )
 
 
@@ -1828,6 +2023,15 @@ MAX_TRACKING_RUNS = 200
 MAX_TRACKING_SYNC = 1000  # newest stored runs reconciled with MLflow at server start
 _DIFF_EXCLUDED = ("schema", "run_id", "client", "created_at", "finished_at", "timings", "artifacts")
 _DIFF_VALUE_CHARS = 120
+
+
+def _read_small_text(path: str) -> str | None:
+    """Contents of a small marker file (at most 4 KiB), or None when it cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read(4096)
+    except OSError:
+        return None
 
 
 def _result_params(params: SegmentationParams) -> dict[str, Any]:

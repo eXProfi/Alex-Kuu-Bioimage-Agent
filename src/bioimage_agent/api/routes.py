@@ -26,8 +26,10 @@ from bioimage_agent.domain.types import (
     BatchRequest,
     BatchSummary,
     ChannelRender,
+    CiStatus,
     CompareObjects,
     CompareReport,
+    DeployInfo,
     DiameterEstimate,
     DiameterRequest,
     EditSummary,
@@ -41,6 +43,8 @@ from bioimage_agent.domain.types import (
     JobInfo,
     LabelTileMode,
     Lineage,
+    LogLevelName,
+    LogPage,
     McpCallRecord,
     McpClientInfo,
     MeasurementsPage,
@@ -48,6 +52,8 @@ from bioimage_agent.domain.types import (
     ObjectDetail,
     Overview,
     PlaneSelection,
+    PruneReport,
+    PruneRequest,
     QcFinding,
     ReproduceReport,
     RunHistoryItem,
@@ -56,8 +62,11 @@ from bioimage_agent.domain.types import (
     SegmentParamsInfo,
     SegmentRequest,
     StatusInfo,
+    StoreUsage,
+    Telemetry,
     TrackingStatus,
 )
+from bioimage_agent.logging_setup import LOG_BUFFER_RECORDS, recent_logs
 
 from .models import HealthLive, HealthReady, LabelAt
 
@@ -660,3 +669,42 @@ def mcp_calls(bia: BiaApp, limit: Annotated[int, Query(ge=1, le=1000)] = 100) ->
 @router.get("/api/mcp/clients", response_model=list[McpClientInfo], tags=["mcp"])
 def mcp_clients(bia: BiaApp) -> list[McpClientInfo]:
     return bia.mcp_clients()
+
+
+# ------------------------------------------------------------------ deploy & CI (task_0008)
+
+
+@router.get("/api/deploy", response_model=DeployInfo, tags=["deploy"])
+def deploy_info(bia: BiaApp) -> DeployInfo:
+    return bia.deploy_info()
+
+
+@router.get("/api/telemetry", response_model=Telemetry, tags=["deploy"])
+def telemetry(
+    bia: BiaApp, window_s: Annotated[int, Query(description="Window in seconds: 300, 900 or 3600")] = 900
+) -> Telemetry:
+    return bia.telemetry(window_s=window_s)
+
+
+@router.get("/api/store/usage", response_model=StoreUsage, tags=["deploy"])
+def store_usage(bia: BiaApp) -> StoreUsage:
+    return bia.store_usage()
+
+
+@router.post("/api/runs/prune", response_model=PruneReport, tags=["runs"])
+def prune_runs(bia: BiaApp, body: PruneRequest) -> PruneReport:
+    """Delete runs older than ``older_than_days``; ``dry_run`` (default true) only lists them."""
+    return bia.prune_runs(body)
+
+
+@router.get("/api/logs", response_model=LogPage, tags=["deploy"])
+def logs(
+    limit: Annotated[int, Query(ge=1, le=LOG_BUFFER_RECORDS)] = 200,
+    level: Annotated[LogLevelName, Query(description="Lowest level returned")] = "INFO",
+) -> LogPage:
+    return recent_logs(limit=limit, min_level=level)
+
+
+@router.get("/api/ci", response_model=CiStatus, tags=["deploy"])
+def ci_status(bia: BiaApp, refresh: bool = False) -> CiStatus:
+    return bia.ci_status(refresh=refresh)

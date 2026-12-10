@@ -1,0 +1,147 @@
+# syntax=docker/dockerfile:1
+#
+# Bioimage Agent Studio, CUDA image: the same product, layout and entry points as
+# docker/Dockerfile.cpu, with PyTorch 2.15.0+cu132 so Cellpose runs on an NVIDIA GPU.
+#
+# Build from the repository root:
+#   docker build -f docker/Dockerfile.cuda -t bioimage-agent:cuda .
+# Run the Studio on a GPU host (NVIDIA driver >= 580 with the NVIDIA Container Toolkit):
+#   docker run --rm --gpus all -p 127.0.0.1:8765:8765 -v bia-runs:/runs bioimage-agent:cuda
+# Segment once on the GPU:
+#   docker run --rm --gpus all -v bia-runs:/runs -v bia-data:/data bioimage-agent:cuda segment <ref> --json
+#
+# Without a GPU (or without --gpus) the image still works: BIA_DEVICE=auto selects CUDA
+# only when torch.cuda.is_available(), and a CUDA failure is retried on the CPU and
+# recorded in the run manifest (engine.effective_params.device_fallback).
+#
+# Base image. The CUDA runtime libraries (cuBLAS, cuDNN, NCCL, ...) come as the NVIDIA
+# wheels that the CUDA torch wheel depends on, so the base stays python:3.12-slim
+# instead of a multi-gigabyte nvidia/cuda image; the driver (libcuda, libnvidia-ml) is
+# injected at run time by the NVIDIA Container Toolkit. CUDA 13.2 runs on any driver of
+# the CUDA 13 family (>= 580) through CUDA minor version compatibility.
+#
+# Lock. uv.lock pins the CPU torch for every other install path, so torch itself is
+# excluded from it here and the CUDA layer comes from docker/cuda/requirements-cu132.txt
+# (hash-locked, disjoint from uv.lock; scripts/lock_cuda_layer.py writes and checks it).
+
+ARG NODE_IMAGE=node:24-bookworm-slim
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+# uv 0.11.26 produced uv.lock; the digest pins the multi-platform image index.
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.26@sha256:3d868e555f8f1dbc324afa005066cd11e1053fc4743b9808ca8025283e65efa5
+
+FROM ${UV_IMAGE} AS uv
+
+# ---------------------------------------------------------------------------
+# Stage 1: web client (static files only); identical to Dockerfile.cpu
+# ---------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS web
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    PNPM_HOME=/pnpm \
+    CI=true
+ENV PATH="${PNPM_HOME}:${PATH}"
+WORKDIR /build/web
+RUN corepack enable pnpm
+COPY web/package.json web/pnpm-lock.yaml web/.pnpmfile.cjs web/pnpm-workspace.yaml* web/.npmrc* ./
+RUN --mount=type=cache,id=bia-pnpm-store,target=/pnpm/store \
+    pnpm config set store-dir /pnpm/store \
+    && pnpm install --frozen-lockfile
+COPY web/ ./
+RUN cd /build && node web/scripts/check-catalogs.mjs \
+    && cd /build/web && pnpm build \
+    && test -f dist/index.html
+
+# ---------------------------------------------------------------------------
+# Stage 2: locked Python environment with CUDA torch, and model weights
+# ---------------------------------------------------------------------------
+FROM ${PYTHON_IMAGE} AS python
+COPY --from=uv /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PYTHON=/usr/local/bin/python3.12 \
+    UV_PROJECT_ENVIRONMENT=/app/.venv
+WORKDIR /app
+# Everything uv.lock pins except torch, then the hash-locked CUDA layer (--no-deps: the
+# file lists the complete closure that uv.lock does not already provide). torch+cu132 is
+# only on the PyTorch cu132 index and the NVIDIA wheels only on PyPI, so both indexes are
+# searched (unsafe-best-match); the hashes pin every file whichever index serves it.
+# scripts/lock_cuda_layer.py --check asserts this exact command; --resolve dry-runs it.
+COPY pyproject.toml uv.lock ./
+COPY docker/cuda/requirements-cu132.txt ./cuda/
+RUN --mount=type=cache,id=bia-uv-cache-cuda,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-editable --no-install-project --no-install-package torch \
+    && uv pip install --python /app/.venv/bin/python --require-hashes --no-deps \
+        --extra-index-url https://download.pytorch.org/whl/cu132 --index-strategy unsafe-best-match \
+        -r cuda/requirements-cu132.txt
+COPY README.md ./
+COPY src/ ./src/
+# --inexact keeps the CUDA layer (not in uv.lock); --no-install-package torch keeps torch+cu132.
+RUN --mount=type=cache,id=bia-uv-cache-cuda,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-editable --inexact --no-install-package torch \
+    && uv pip check --python /app/.venv/bin/python \
+    && /app/.venv/bin/python -c "import torch, bioimage_agent, bioimageio.core, cellpose, zarr, tifffile; assert torch.version.cuda and torch.version.cuda.startswith('13.2'), torch.version.cuda; print('runtime imports ok, torch', torch.__version__, 'cuda', torch.version.cuda)"
+
+ENV CELLPOSE_LOCAL_MODELS_PATH=/opt/cellpose-models
+RUN /app/.venv/bin/python -c "from pathlib import Path; from bioimage_agent.settings import Settings; from bioimage_agent.engines.cellpose import CellposeEngine; paths = CellposeEngine(Settings(), model_dir=Path('/opt/cellpose-models')).ensure_weights(); print('weights ok:', sorted(paths))" \
+    && chmod -R a+rX,go-w /opt/cellpose-models
+
+# The model self-test runs on the CPU (no GPU during docker build).
+RUN BIA_HOME=/tmp/bia-build BIA_MODELS_DIR=/opt/bia-models /app/.venv/bin/bia models pull \
+    && rm -rf /tmp/bia-build \
+    && chmod -R a+rX,go-w /opt/bia-models
+
+# ---------------------------------------------------------------------------
+# Stage 3: runtime
+# ---------------------------------------------------------------------------
+FROM ${PYTHON_IMAGE} AS runtime
+
+ARG VERSION=0.1.0
+ARG IMAGE_SOURCE=""
+ARG REVISION=""
+LABEL org.opencontainers.image.title="Bioimage Agent Studio (CUDA)" \
+      org.opencontainers.image.description="Reproducible nuclei segmentation and measurement on open microscopy images (IDR, OME-Zarr, local TIFF) from a browser workstation, a CLI and a product MCP server. CUDA build (PyTorch 2.15.0+cu132, NVIDIA driver >= 580) with Cellpose nuclei weights and the pinned bioimage.io model affable-shark; falls back to the CPU without a GPU." \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.source="${IMAGE_SOURCE}" \
+      org.opencontainers.image.licenses="MIT"
+
+RUN groupadd --system --gid 10001 bia \
+    && useradd --system --uid 10001 --gid bia --home-dir /home/bia --create-home --shell /usr/sbin/nologin bia \
+    && mkdir -p /runs /data /models \
+    && chown bia:bia /runs /data /models
+
+COPY --from=python /app/.venv /app/.venv
+COPY --from=python /opt/cellpose-models /opt/cellpose-models
+COPY --from=python /opt/bia-models /opt/bia-models
+COPY --from=web /build/web/dist /app/web/dist
+COPY THIRD_PARTY.md LICENSE* /app/
+
+# NVIDIA_* tell the NVIDIA Container Toolkit which devices and driver libraries to mount
+# (compute: libcuda; utility: nvidia-smi and NVML for the Deploy & CI telemetry).
+ENV PATH="/app/.venv/bin:${PATH}" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    BIA_HOME=/home/bia \
+    BIA_RUNS_DIR=/runs \
+    BIA_DATA_ROOT=/data \
+    BIA_CACHE_DIR=/models \
+    BIA_IMAGE_VARIANT=cuda \
+    BIA_HOST=0.0.0.0 \
+    BIA_PORT=8765 \
+    BIA_WEB_DIR=/app/web/dist \
+    BIA_DEVICE=auto \
+    CELLPOSE_LOCAL_MODELS_PATH=/opt/cellpose-models \
+    BIA_MODELS_DIR=/opt/bia-models \
+    NVIDIA_VISIBLE_DEVICES=all \
+    NVIDIA_DRIVER_CAPABILITIES=compute,utility
+
+USER bia
+WORKDIR /home/bia
+VOLUME ["/runs", "/data", "/models"]
+EXPOSE 8765
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD ["python", "-c", "import os, sys, urllib.request; url = 'http://127.0.0.1:' + os.environ.get('BIA_PORT', '8765') + '/health/live'; sys.exit(0 if urllib.request.urlopen(url, timeout=4).status == 200 else 1)"]
+
+ENTRYPOINT ["bia"]
+CMD ["serve", "--host", "0.0.0.0", "--no-browser"]

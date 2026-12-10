@@ -1,6 +1,7 @@
 # Continuous integration (task_0003): lint, web, tests on Ubuntu and Windows, the CPU
-# image with in-container CLI and MCP smoke tests, and the artifacts a reviewer opens
-# without installing anything: bia-run-f2, mcp-smoke, sbom, overview-screenshot.
+# image with in-container CLI and MCP smoke tests, the CPU image as a Kubernetes Job on
+# kind (task_0008), and the artifacts a reviewer opens without installing anything:
+# bia-run-f2, mcp-smoke, sbom, overview-screenshot, kind-job-log.
 #
 # Everything here is offline after dependency and model downloads: the runs use the
 # synthetic F2 image (`bia demo-data`); network tests against IDR live in nightly.yml.
@@ -79,6 +80,11 @@ jobs:
 
       - name: ruff format --check
         run: uv run --frozen --no-sync ruff format --check ${{ steps.paths.outputs.ruff }}
+
+      # The CUDA image's layer agrees with uv.lock, Dockerfile.cuda installs it with the PyTorch
+      # cu132 index, and that install resolves for linux x86_64 / CPython 3.12 (dry run).
+      - name: CUDA image layer
+        run: uv run --frozen --no-sync python scripts/lock_cuda_layer.py --check --resolve
 
       - name: UI catalog check
         run: node web/scripts/check-catalogs.mjs
@@ -360,10 +366,116 @@ jobs:
           path: ${{ runner.temp }}/out/sbom
           if-no-files-found: error
 
+  # R-14 (task_0008): the CPU image as a Kubernetes Job on a kind cluster. The overlay
+  # deploy/overlays/kind enforces the restricted Pod Security Standard on namespace bia; the
+  # Job writes F2 with an init container and segments it with Cellpose, offline. The step
+  # passes only when the Job completes and its log is a JobInfo with state "succeeded".
+  kubernetes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      IMAGE: bioimage-agent:ci
+      CLUSTER: bia
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Same Dockerfile and cache scope as the docker job; this job only reads the cache.
+      - name: Build docker/Dockerfile.cpu
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.cpu
+          tags: ${{ env.IMAGE }}
+          load: true
+          push: false
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=bioimage-agent-cpu
+          build-args: |
+            IMAGE_SOURCE=${{ github.server_url }}/${{ github.repository }}
+            REVISION=${{ github.sha }}
+
+      # kind v0.33.0 and kubectl v1.37.1 are the action's pinned defaults at this commit.
+      - name: kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: ${{ env.CLUSTER }}
+          wait: 120s
+
+      - name: Load the image into the cluster
+        run: kind load docker-image "$IMAGE" --name "$CLUSTER"
+
+      # A server dry run does not create the Namespace, so the namespaced PVC and Job would be
+      # rejected ("namespaces \"bia\" not found"); create it for real first.
+      - name: Validate the manifests against the cluster (server-side dry run)
+        run: |
+          kubectl apply -f deploy/overlays/kind/namespace.yaml
+          kubectl kustomize deploy/overlays/kind > "$RUNNER_TEMP/bia-kind.yaml"
+          kubectl apply --dry-run=server -f "$RUNNER_TEMP/bia-kind.yaml"
+
+      - name: Run the Job
+        run: |
+          kubectl apply -k deploy/overlays/kind
+          for _ in $(seq 1 180); do
+            succeeded=$(kubectl -n bia get job bia-segment -o jsonpath='{.status.succeeded}')
+            failed=$(kubectl -n bia get job bia-segment -o jsonpath='{.status.failed}')
+            if [ "${succeeded:-0}" -ge 1 ] || [ "${failed:-0}" -ge 1 ]; then
+              break
+            fi
+            sleep 5
+          done
+          kubectl -n bia get job,pods -o wide
+
+      - name: Job log shows a succeeded run
+        run: |
+          mkdir -p "$RUNNER_TEMP/kind-job"
+          kubectl -n bia logs job/bia-segment -c demo-data > "$RUNNER_TEMP/kind-job/demo-data.log"
+          kubectl -n bia logs job/bia-segment -c segment > "$RUNNER_TEMP/kind-job/segment.json"
+          cat "$RUNNER_TEMP/kind-job/segment.json"
+          # kubectl logs interleaves stderr (one JSON log record per line) with the JobInfo on stdout.
+          python3 - "$RUNNER_TEMP/kind-job/segment.json" <<'PY'
+          import json, sys
+          text, decoder, pos, job = open(sys.argv[1]).read(), json.JSONDecoder(), 0, None
+          while pos < len(text):
+              start = text.find("{", pos)
+              if start < 0:
+                  break
+              try:
+                  value, pos = decoder.raw_decode(text, start)
+              except ValueError:
+                  pos = start + 1
+                  continue
+              if isinstance(value, dict) and {"job_id", "state", "run_id"} <= value.keys():
+                  job = value
+          if job is None:
+              sys.exit("no JobInfo in the segment container log")
+          print(f"job {job['job_id']}: {job['state']}, run {job['run_id']}, {job.get('object_count')} objects")
+          sys.exit(0 if job["state"] == "succeeded" and (job.get("object_count") or 0) > 0 else 1)
+          PY
+          test "$(kubectl -n bia get job bia-segment -o jsonpath='{.status.succeeded}')" = "1"
+
+      - name: Cluster state on failure
+        if: ${{ failure() }}
+        run: |
+          kubectl -n bia describe job bia-segment || true
+          kubectl -n bia describe pods || true
+          kubectl -n bia get events --sort-by=.lastTimestamp || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: kind-job-log
+          path: ${{ runner.temp }}/kind-job
+          if-no-files-found: error
+
   # Owner approval switch: runs only for v* tags while the repository variable
   # PUBLISH_IMAGES is 'true'. The only job with packages: write.
   publish:
-    needs: [lint, web, test, docker]
+    needs: [lint, web, test, docker, kubernetes]
     if: ${{ startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_IMAGES == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60

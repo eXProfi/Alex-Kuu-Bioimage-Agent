@@ -1144,6 +1144,204 @@ class BatchInfo(BatchSummary):
     next_cursor: str | None = Field(default=None, description="Continue the item list (MCP pages)")
 
 
+# --------------------------------------------------------------------------- deploy and telemetry (task_0008)
+
+
+TELEMETRY_WINDOWS_S: tuple[int, ...] = (300, 900, 3600)
+PRUNE_MAX_LISTED = 500
+
+
+class GpuInfo(_Model):
+    name: str
+    driver_version: str | None = None
+    memory_total_bytes: int = Field(ge=0)
+    source: Literal["nvidia-smi"] = Field(description="How the GPU is read")
+
+
+class TelemetrySeries(_Model):
+    """Samples of one telemetry window as parallel columns (oldest first); null = not measurable."""
+
+    t: list[datetime] = Field(description="Sample times (UTC)")
+    cpu_percent: list[float | None] = Field(description="Whole-machine CPU utilisation, 0-100")
+    memory_used_bytes: list[int | None]
+    disk_read_bps: list[float | None] = Field(description="Bytes per second read from local disks")
+    disk_write_bps: list[float | None]
+    net_recv_bps: list[float | None] = Field(description="Bytes per second received over the network (downloads)")
+    gpu_percent: list[float | None] = Field(description="GPU utilisation, 0-100; null without an NVIDIA GPU")
+    gpu_memory_used_bytes: list[int | None]
+    queue_running: list[int]
+    queue_queued: list[int]
+    store_bytes: list[int] = Field(description="Bytes of committed runs in the run store")
+
+
+class QueueStats(_Model):
+    """Queue gauge: live counts plus wait and run times of the recent jobs of this server."""
+
+    running: int = Field(ge=0)
+    queued: int = Field(ge=0)
+    capacity: int = Field(ge=1, description="Maximum queued jobs")
+    concurrency: int = Field(default=1, ge=1, description="Jobs that run at the same time (one compute owner)")
+    recent_jobs: int = Field(ge=0, description="Finished jobs the averages are computed from")
+    avg_wait_s: float | None = Field(default=None, description="Mean time from submit to start")
+    avg_run_s: float | None = Field(default=None, description="Mean time from start to finish")
+    est_clear_s: float | None = Field(default=None, description="Estimated time until the queue is empty")
+
+
+class Telemetry(_Model):
+    interval_s: float = Field(gt=0, description="Sampling interval")
+    window_s: int = Field(gt=0, description="Time span of the returned series")
+    history_s: int = Field(gt=0, description="Longest window kept in memory")
+    cpu_count: int = Field(ge=1)
+    memory_total_bytes: int = Field(ge=0)
+    gpu: GpuInfo | None = None
+    gpu_reason: str | None = Field(default=None, description="Why GPU values are null")
+    series: TelemetrySeries
+    queue: QueueStats
+
+
+class StoreUsage(_Model):
+    """Run store size by kind and the free space of its disk."""
+
+    runs_dir: str
+    run_count: int = Field(ge=0)
+    total_bytes: int = Field(ge=0, description="Everything under the run store directory")
+    runs_bytes: int = Field(ge=0, description="Committed run artifacts and manifests, run logs excluded")
+    logs_bytes: int = Field(ge=0, description="Run logs (run.log.jsonl)")
+    other_bytes: int = Field(ge=0, description="Evaluations, job and batch records, runs being written")
+    disk_total_bytes: int = Field(ge=0)
+    disk_free_bytes: int = Field(ge=0)
+    oldest_run_at: datetime | None = None
+
+
+class PruneRequest(_Model):
+    older_than_days: float = Field(ge=0, le=36500, description="Prune runs created more than this many days ago")
+    dry_run: bool = Field(default=True, description="List what would be deleted without deleting")
+    force: bool = Field(
+        default=False, description="Also delete runs that kept runs name as parent_run (their lineage link breaks)"
+    )
+    run_ids: list[str] | None = Field(
+        default=None,
+        max_length=PRUNE_MAX_LISTED,
+        description=(
+            "Delete only these runs (the would_delete of the dry run that was confirmed); every other run "
+            "counts as kept, and listed runs that no longer qualify are kept. Null: every qualifying run"
+        ),
+    )
+
+
+class PruneCandidate(_Model):
+    run_id: str
+    created_at: datetime
+    status: RunStatus
+    bytes: int = Field(ge=0, description="Bytes of the run directory")
+    children: list[str] = Field(default_factory=list, description="Kept runs whose parent_run is this run")
+
+
+class PruneReport(_Model):
+    dry_run: bool
+    force: bool
+    older_than_days: float
+    cutoff: datetime = Field(description="Runs created before this time are candidates")
+    runs_dir: str
+    candidates: int = Field(ge=0, description="Runs older than the cutoff")
+    deleted: list[str] = Field(description="Runs deleted (empty for a dry run)")
+    would_delete: list[PruneCandidate] = Field(
+        description=f"Runs that are (or would be) deleted, oldest first; at most {PRUNE_MAX_LISTED} listed"
+    )
+    would_delete_count: int = Field(ge=0, description="All runs that are (or would be) deleted")
+    kept_parents: list[PruneCandidate] = Field(
+        description="Old runs kept because newer runs name them as parent_run (delete them with force)"
+    )
+    kept_active: list[PruneCandidate] = Field(
+        default_factory=list,
+        description="Old runs kept because a queued or running job (of any process) names them as parent_run",
+    )
+    bytes_freed: int = Field(ge=0, description="Bytes deleted, or that the same request without dry_run would delete")
+    errors: list[str] = Field(default_factory=list, description="Runs that could not be deleted, with the reason")
+
+
+LogLevelName = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+
+class LogRecord(_Model):
+    """One structured log line of this server process (the JSON object written to stderr)."""
+
+    seq: int = Field(ge=1)
+    ts: datetime
+    level: LogLevelName
+    logger: str
+    message: str
+    fields: dict[str, Any] = Field(default_factory=dict, description="Structured extra fields of the record")
+
+
+class LogPage(_Model):
+    items: list[LogRecord] = Field(description="Newest last")
+    capacity: int = Field(ge=1, description="Records kept in memory")
+    dropped: int = Field(ge=0, description="Records that left the buffer since the server started")
+
+
+ComputeTargetKind = Literal["local", "docker", "kubernetes", "slurm"]
+
+
+class ComputeTarget(_Model):
+    kind: ComputeTargetKind
+    active: bool = Field(description="This server process runs on this target")
+    facts: dict[str, str] = Field(default_factory=dict, description="What the process detected about the target")
+    artifacts: list[str] = Field(description="Images, manifests and scripts that run the product there")
+    command: str = Field(description="How to run a segmentation on this target")
+
+
+class DeployInfo(_Model):
+    environment: ComputeTargetKind = Field(description="Where this server process runs")
+    image_variant: Literal["cpu", "cuda"] | None = Field(default=None, description="Product image variant, if any")
+    torch: str | None = Field(default=None, description="Installed PyTorch build, e.g. 2.15.0+cpu")
+    targets: list[ComputeTarget]
+
+
+CiState = Literal["not_configured", "offline", "ok", "error"]
+
+
+class CiJob(_Model):
+    name: str
+    status: str = Field(description="GitHub status: queued, in_progress, completed, ...")
+    conclusion: str | None = Field(default=None, description="success, failure, cancelled, skipped, ...")
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    duration_s: float | None = None
+    html_url: str | None = None
+
+
+class CiArtifact(_Model):
+    name: str
+    size_bytes: int = Field(ge=0)
+    expired: bool
+
+
+class CiRun(_Model):
+    id: int
+    number: int
+    workflow: str
+    branch: str | None = None
+    sha: str
+    event: str
+    status: str
+    conclusion: str | None = None
+    html_url: str
+    created_at: datetime
+    updated_at: datetime
+    jobs: list[CiJob]
+    artifacts: list[CiArtifact]
+
+
+class CiStatus(_Model):
+    state: CiState
+    repository: str | None = Field(default=None, description="owner/name from BIA_GITHUB_REPO")
+    workflow: str = Field(description="Workflow file read from GitHub Actions")
+    message: str | None = Field(default=None, description="Why there is no run, or the error")
+    run: CiRun | None = None
+    fetched_at: datetime | None = None
+
+
 # --------------------------------------------------------------------------- events
 
 
@@ -1152,6 +1350,7 @@ EventType = Literal[
     "job.updated",
     "job.finished",
     "run.created",
+    "run.deleted",
     "mcp.call",
     "mcp.client",
     "status.changed",
@@ -1159,6 +1358,12 @@ EventType = Literal[
     "batch.updated",
     "batch.finished",
 ]
+
+
+class RunsDeleted(_Model):
+    """``data`` of a ``run.deleted`` event: runs removed from the store (a prune here or in another process)."""
+
+    run_ids: list[str]
 
 
 class Event(_Model):
@@ -1170,7 +1375,7 @@ class Event(_Model):
     type: EventType
     data: Annotated[
         dict[str, Any],
-        Field(description="JobInfo, RunSummary, McpCallRecord, McpClientInfo, StatusInfo or BatchSummary"),
+        Field(description="JobInfo, RunSummary, RunsDeleted, McpCallRecord, McpClientInfo, StatusInfo or BatchSummary"),
     ]
 
     @field_validator("data")

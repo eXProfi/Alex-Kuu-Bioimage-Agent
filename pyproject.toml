@@ -20,6 +20,8 @@ dependencies = [
     "httpx>=0.27",
     "platformdirs>=4.2",
     "typer>=0.12",
+    # Host telemetry for the Deploy & CI tab (CPU, memory, disk I/O)
+    "psutil>=7.2,<8",
     # Product MCP server (official SDK)
     "mcp>=2.3,<3",
     # Image access
@@ -69,7 +71,8 @@ packages = ["src/bioimage_agent"]
 [tool.uv]
 default-groups = ["dev"]
 
-# CPU wheels are the reference and CI path; the CUDA profile arrives with task_0008.
+# CPU wheels are the reference and CI path. The CUDA image (docker/Dockerfile.cuda) installs
+# torch+cu132 from the hash-locked docker/cuda/requirements-cu132.txt instead (scripts/lock_cuda_layer.py).
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
 

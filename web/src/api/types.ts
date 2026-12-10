@@ -677,12 +677,18 @@ export type EventType =
   | 'job.updated'
   | 'job.finished'
   | 'run.created'
+  | 'run.deleted'
   | 'mcp.call'
   | 'mcp.client'
   | 'status.changed'
   | 'batch.created'
   | 'batch.updated'
   | 'batch.finished';
+
+/** Payload of `run.deleted`: runs removed from the store (a prune here or in another process). */
+export interface RunsDeleted {
+  run_ids: string[];
+}
 
 /** Envelope of the `bia.events/1` WebSocket stream; `seq` is strictly increasing. */
 export interface BiaEvent {
@@ -699,6 +705,7 @@ export interface EventPayloads {
   'job.updated': JobInfo;
   'job.finished': JobInfo;
   'run.created': RunSummary;
+  'run.deleted': RunsDeleted;
   'mcp.call': McpCallRecord;
   'mcp.client': McpClientInfo;
   'status.changed': StatusInfo;
@@ -959,4 +966,178 @@ export interface TrackingStatus {
   ui_url?: string | null;
   reason?: string | null;
   runs: TrackingRun[];
+}
+
+// ----------------------------------------------------------------------------- deploy, telemetry and CI (task_0008)
+
+export const TELEMETRY_WINDOWS_S = [300, 900, 3600] as const;
+export type TelemetryWindow = (typeof TELEMETRY_WINDOWS_S)[number];
+
+export interface GpuInfo {
+  name: string;
+  driver_version?: string | null;
+  memory_total_bytes: number;
+  /** How the GPU is read. */
+  source: 'nvidia-smi';
+}
+
+/** Samples of one telemetry window as parallel columns (oldest first); null = not measurable. */
+export interface TelemetrySeries {
+  t: string[];
+  cpu_percent: (number | null)[];
+  memory_used_bytes: (number | null)[];
+  disk_read_bps: (number | null)[];
+  disk_write_bps: (number | null)[];
+  net_recv_bps: (number | null)[];
+  gpu_percent: (number | null)[];
+  gpu_memory_used_bytes: (number | null)[];
+  queue_running: number[];
+  queue_queued: number[];
+  store_bytes: number[];
+}
+
+export interface QueueStats {
+  running: number;
+  queued: number;
+  capacity: number;
+  concurrency: number;
+  recent_jobs: number;
+  avg_wait_s?: number | null;
+  avg_run_s?: number | null;
+  est_clear_s?: number | null;
+}
+
+export interface Telemetry {
+  interval_s: number;
+  window_s: number;
+  history_s: number;
+  cpu_count: number;
+  memory_total_bytes: number;
+  gpu?: GpuInfo | null;
+  gpu_reason?: string | null;
+  series: TelemetrySeries;
+  queue: QueueStats;
+}
+
+export interface StoreUsage {
+  runs_dir: string;
+  run_count: number;
+  total_bytes: number;
+  runs_bytes: number;
+  logs_bytes: number;
+  other_bytes: number;
+  disk_total_bytes: number;
+  disk_free_bytes: number;
+  oldest_run_at?: string | null;
+}
+
+export interface PruneRequest {
+  older_than_days: number;
+  dry_run?: boolean;
+  force?: boolean;
+  /** Delete only these runs (the confirmed preview's `would_delete`); null/absent: every qualifying run. */
+  run_ids?: string[] | null;
+}
+
+export interface PruneCandidate {
+  run_id: string;
+  created_at: string;
+  status: RunStatus;
+  bytes: number;
+  children: string[];
+}
+
+export interface PruneReport {
+  dry_run: boolean;
+  force: boolean;
+  older_than_days: number;
+  cutoff: string;
+  runs_dir: string;
+  candidates: number;
+  deleted: string[];
+  would_delete: PruneCandidate[];
+  would_delete_count: number;
+  kept_parents: PruneCandidate[];
+  /** Old runs kept because a queued or running job (of any process) names them as parent_run. */
+  kept_active: PruneCandidate[];
+  bytes_freed: number;
+  errors: string[];
+}
+
+export type LogLevelName = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
+
+export interface LogRecord {
+  seq: number;
+  ts: string;
+  level: LogLevelName;
+  logger: string;
+  message: string;
+  fields: Record<string, unknown>;
+}
+
+export interface LogPage {
+  /** Newest last. */
+  items: LogRecord[];
+  capacity: number;
+  dropped: number;
+}
+
+export type ComputeTargetKind = 'local' | 'docker' | 'kubernetes' | 'slurm';
+
+export interface ComputeTarget {
+  kind: ComputeTargetKind;
+  active: boolean;
+  facts: Record<string, string>;
+  artifacts: string[];
+  command: string;
+}
+
+export interface DeployInfo {
+  environment: ComputeTargetKind;
+  image_variant?: 'cpu' | 'cuda' | null;
+  torch?: string | null;
+  targets: ComputeTarget[];
+}
+
+export type CiState = 'not_configured' | 'offline' | 'ok' | 'error';
+
+export interface CiJob {
+  name: string;
+  status: string;
+  conclusion?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  duration_s?: number | null;
+  html_url?: string | null;
+}
+
+export interface CiArtifact {
+  name: string;
+  size_bytes: number;
+  expired: boolean;
+}
+
+export interface CiRun {
+  id: number;
+  number: number;
+  workflow: string;
+  branch?: string | null;
+  sha: string;
+  event: string;
+  status: string;
+  conclusion?: string | null;
+  html_url: string;
+  created_at: string;
+  updated_at: string;
+  jobs: CiJob[];
+  artifacts: CiArtifact[];
+}
+
+export interface CiStatus {
+  state: CiState;
+  repository?: string | null;
+  workflow: string;
+  message?: string | null;
+  run?: CiRun | null;
+  fetched_at?: string | null;
 }

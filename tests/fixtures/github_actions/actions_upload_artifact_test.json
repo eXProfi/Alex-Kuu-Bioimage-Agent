@@ -1,0 +1,102 @@
+{
+  "source": "GitHub REST API 2026-12-10, public repository actions/upload-artifact, workflow test.yml; responses trimmed to the fields bioimage_agent.github_ci reads (nested repository, actor and step objects removed)",
+  "repository": "actions/upload-artifact",
+  "workflow": "test.yml",
+  "runs": {
+    "total_count": 5,
+    "workflow_runs": [
+      {
+        "id": 37604537230,
+        "name": "Test",
+        "path": ".github/workflows/test.yml",
+        "run_number": 607,
+        "head_branch": "main",
+        "head_sha": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/actions/upload-artifact/actions/runs/37604537230",
+        "created_at": "2026-10-07T10:00:55Z",
+        "updated_at": "2026-10-07T10:15:09Z"
+      }
+    ]
+  },
+  "jobs": {
+    "total_count": 6,
+    "jobs": [
+      {
+        "id": 112741190677,
+        "run_id": 37604537230,
+        "name": "Build (windows-latest)",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-10-07T10:13:02Z",
+        "completed_at": "2026-10-07T10:14:37Z",
+        "html_url": "https://github.com/actions/upload-artifact/actions/runs/37604537230/job/112741190677"
+      },
+      {
+        "id": 112741190979,
+        "run_id": 37604537230,
+        "name": "Upload HTML Report",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-10-07T10:13:03Z",
+        "completed_at": "2026-10-07T10:13:24Z",
+        "html_url": "https://github.com/actions/upload-artifact/actions/runs/37604537230/job/112741190979"
+      },
+      {
+        "id": 112741191040,
+        "run_id": 37604537230,
+        "name": "Build (macos-latest)",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-10-07T10:13:07Z",
+        "completed_at": "2026-10-07T10:13:52Z",
+        "html_url": "https://github.com/actions/upload-artifact/actions/runs/37604537230/job/112741191040"
+      },
+      {
+        "id": 112741191101,
+        "run_id": 37604537230,
+        "name": "Build (ubuntu-latest)",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-10-07T10:13:03Z",
+        "completed_at": "2026-10-07T10:13:51Z",
+        "html_url": "https://github.com/actions/upload-artifact/actions/runs/37604537230/job/112741191101"
+      },
+      {
+        "id": 112741801214,
+        "run_id": 37604537230,
+        "name": "Merge",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-10-07T10:14:40Z",
+        "completed_at": "2026-10-07T10:14:56Z",
+        "html_url": "https://github.com/actions/upload-artifact/actions/runs/37604537230/job/112741801214"
+      },
+      {
+        "id": 112741911709,
+        "run_id": 37604537230,
+        "name": "Cleanup Artifacts",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-10-07T10:14:59Z",
+        "completed_at": "2026-10-07T10:15:08Z",
+        "html_url": "https://github.com/actions/upload-artifact/actions/runs/37604537230/job/112741911709"
+      }
+    ]
+  },
+  "artifacts": {
+    "total_count": 1,
+    "artifacts": [
+      {
+        "id": 11475405383,
+        "name": "report.html",
+        "size_in_bytes": 1359,
+        "expired": false,
+        "created_at": "2026-10-07T10:13:22Z",
+        "expires_at": "2027-01-05T10:12:59Z"
+      }
+    ]
+  }
+}

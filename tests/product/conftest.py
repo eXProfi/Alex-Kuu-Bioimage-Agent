@@ -218,8 +218,12 @@ def write_fake_run(
     ref: str = F2_REF,
     status: Literal["succeeded", "failed"] = "succeeded",
     created_at: datetime | None = None,
+    parent_run: str | None = None,
 ) -> RunManifest:
-    """Commit a small synthetic run (no real segmentation) through the store's partial-write path."""
+    """Commit a small synthetic run (no real segmentation) through the store's partial-write path.
+
+    ``parent_run`` records a parameter re-run of that run (``edit_source`` "parameters").
+    """
     run_id = store.reserve_run_id()
     draft = store.begin(run_id)
     draft.log_path.write_text('{"message":"synthetic run"}\n', encoding="utf-8")
@@ -232,6 +236,8 @@ def write_fake_run(
         created_at=created,
         finished_at=created + timedelta(seconds=1),
         client="test",
+        parent_run=parent_run,
+        edit_source="parameters" if parent_run else None,
         input=InputRecord(
             ref=ref,
             name="synthetic",

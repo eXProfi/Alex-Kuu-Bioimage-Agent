@@ -48,6 +48,31 @@ docker run --rm --network none -v bia-data:/data -v bia-runs:/runs bioimage-agen
   segment file:demo/f2_synthetic.ome.tif --engine bioimageio --json
 ```
 
+### GPU, Kubernetes and HPC
+
+```sh
+# NVIDIA GPU (driver >= 580, NVIDIA Container Toolkit); falls back to the CPU without a GPU
+docker build -f docker/Dockerfile.cuda -t bioimage-agent:cuda .
+docker run --rm --gpus all -p 127.0.0.1:8765:8765 -v bia-runs:/runs -v bia-models:/models bioimage-agent:cuda
+
+# Kubernetes: a segmentation Job on F2 (deploy/k8s; deploy/overlays/kind for a kind cluster)
+kubectl apply -k deploy/k8s && kubectl logs -f job/bia-segment
+
+# Apptainer / SLURM: a SIF from the CPU (or CUDA) image, then sbatch
+docker save bioimage-agent:cpu -o bioimage-agent-cpu.tar
+apptainer build bia-cpu.sif deploy/apptainer.def
+sbatch --export=ALL,BIA_REF=file:demo/f2_synthetic.ome.tif,BIA_DEMO_DATA=1,BIA_SIF=$PWD/bia-cpu.sif deploy/slurm/segment.sbatch
+```
+
+Both images use the volumes `/runs`, `/data` and `/models`. The CUDA image adds
+the hash-locked PyTorch 2.15.0+cu132 layer
+(`docker/cuda/requirements-cu132.txt`, checked against `uv.lock` by
+`scripts/lock_cuda_layer.py --check`). The Studio's **Deploy & CI** tab shows
+which target the server runs on, live GPU/CPU telemetry, the queue, the run
+store with a dry-run-first prune (`bia runs prune --older-than DAYS [--apply]`),
+the JSON logs and, when `BIA_GITHUB_REPO` and `BIA_GITHUB_TOKEN` are set, the
+latest CI run. Measurements: [deploy evidence](docs/evidence/deploy_task_0008.md).
+
 ### Windows (native)
 
 ```bat
@@ -314,6 +339,9 @@ All settings are `BIA_*` environment variables (see
 | `BIA_WEB_DIR` | packaged or repository `web/dist` | Built web client |
 | `BIA_MODELS_DIR` | `<cache_dir>/models` | Pinned bioimage.io model files (`/opt/bia-models` in the image); in a checkout the test suite uses the git-ignored `.cache/models` unless `BIA_MODELS_DIR` or `BIA_CACHE_DIR` is set; set `BIA_MODELS_DIR=.cache/models` to share it with the CLI and server |
 | `CELLPOSE_LOCAL_MODELS_PATH` | `~/.cellpose/models` | Cellpose weight directory (`/opt/cellpose-models` in the image) |
+| `BIA_GITHUB_REPO`, `BIA_GITHUB_TOKEN`, `BIA_GITHUB_WORKFLOW` | unset, unset, `ci.yml` | CI pipeline panel: `owner/name`, a token with read access to Actions, the workflow file; without both the panel shows "Not configured" and GitHub is never contacted |
+| `BIA_TELEMETRY_INTERVAL_S` | 5 | Resource telemetry sampling interval of `bia serve` (1–60 s; one hour of history is kept in memory) |
+| `BIA_IMAGE_VARIANT` | unset (`cpu`/`cuda` in the images) | Image the server runs in, shown in the Deploy & CI tab |
 
 ## Development
 
@@ -366,6 +394,7 @@ action is pinned to a commit SHA.
 | `web` | vitest, `pnpm build`, then a Playwright screenshot of the Images workspace on the F2 demo image with a baseline run, served by `bia serve` |
 | `test` | `pytest tests/product` on Ubuntu and Windows, then F2 through `bia segment` with the `baseline`, `cellpose` and `bioimageio` engines in offline mode; the Cellpose weights and the bioimage.io model are cached under keys derived from their pins in `engines/cellpose.py` and `engines/bioimageio.py`, and `bia models pull` verifies and self-tests the model |
 | `docker` | builds `docker/Dockerfile.cpu` with the GitHub Actions layer cache, runs `bia demo-data` and `bia segment --engine cellpose` and `--engine bioimageio` on F2 inside the container without network, runs `scripts/mcp_smoke.py --offline` against `docker run -i ... mcp --transport stdio`, and writes a CycloneDX SBOM of the image |
+| `kubernetes` | builds the CPU image, starts a kind cluster (`helm/kind-action`, pinned by commit), loads the image, validates `deploy/overlays/kind` with a server-side dry run, runs the `bia-segment` Job on F2 and requires a succeeded run with objects in the Job log (artifact `kind-job-log`) |
 
 Artifacts of each run: `bia-run-f2` (the run directory with manifest, labels,
 measurements and overlay, plus the CLI JSON), `mcp-smoke` (the MCP transcript),
@@ -396,7 +425,8 @@ src/bioimage_agent/      Python package (bia CLI, server, MCP)
   app.py                 composition root and single state owner
   api/ mcp_server/ cli.py interfaces
 web/                     Studio client (Vite, React, TypeScript, i18next en/ru)
-docker/Dockerfile.cpu    multi-stage CPU image
+docker/Dockerfile.cpu    multi-stage CPU image (Dockerfile.cuda: the CUDA variant)
+deploy/                  Kubernetes Job and kind overlay, Apptainer definition, SLURM script
 schemas/                 bia.run/1, bia.events/1, OpenAPI
 scripts/                 build orchestration, schema export, MCP smoke, checks
 tests/product/           product tests; tests/fixtures/ fixture register

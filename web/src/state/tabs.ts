@@ -38,7 +38,7 @@ export const TABS: readonly TabDef[] = [
   { id: 'evaluation', group: 'engineering' },
   { id: 'batch', group: 'engineering' },
   { id: 'mcp', group: 'engineering' },
-  { id: 'deploy', group: 'engineering', planned: 'task_0008' },
+  { id: 'deploy', group: 'engineering' },
 ];
 
 export const TAB_IDS: readonly TabId[] = TABS.map((t) => t.id);

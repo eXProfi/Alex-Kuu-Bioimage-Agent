@@ -104,8 +104,8 @@ LABEL org.opencontainers.image.title="Bioimage Agent Studio" \
 
 RUN groupadd --system --gid 10001 bia \
     && useradd --system --uid 10001 --gid bia --home-dir /home/bia --create-home --shell /usr/sbin/nologin bia \
-    && mkdir -p /runs /data \
-    && chown bia:bia /runs /data
+    && mkdir -p /runs /data /models \
+    && chown bia:bia /runs /data /models
 
 COPY --from=python /app/.venv /app/.venv
 COPY --from=python /opt/cellpose-models /opt/cellpose-models
@@ -115,12 +115,16 @@ COPY THIRD_PARTY.md LICENSE* /app/
 
 # BIA_HOST=0.0.0.0 makes a plain `serve` reachable through published ports; a
 # non-loopback bind always requires the bearer token (BIA_TOKEN or the printed one).
+# /models holds downloaded engine caches (BIA_CACHE_DIR); the pinned weights are baked
+# under /opt. BIA_IMAGE_VARIANT tells the Deploy & CI tab which image runs.
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     BIA_HOME=/home/bia \
     BIA_RUNS_DIR=/runs \
     BIA_DATA_ROOT=/data \
+    BIA_CACHE_DIR=/models \
+    BIA_IMAGE_VARIANT=cpu \
     BIA_HOST=0.0.0.0 \
     BIA_PORT=8765 \
     BIA_WEB_DIR=/app/web/dist \
@@ -129,7 +133,7 @@ ENV PATH="/app/.venv/bin:${PATH}" \
 
 USER bia
 WORKDIR /home/bia
-VOLUME ["/runs", "/data"]
+VOLUME ["/runs", "/data", "/models"]
 EXPOSE 8765
 
 # Liveness of `serve`; change the port with BIA_PORT (not --port) so the check follows it.

@@ -8,6 +8,7 @@ Layout::
     <runs_dir>/.partial/<run_id>.owner     store instance that writes it
     <runs_dir>/.jobs/<job_id>.json         job records (written by the JobManager)
     <runs_dir>/.owners/<instance>.lock     OS-locked while that store instance is alive
+    <runs_dir>/.prune.lock                 held by a prune and by a job submission naming a parent_run
 
 Several processes may share one store (the server and standalone CLI
 invocations). Each :class:`FsRunStore` holds an exclusive OS lock on its own
@@ -47,7 +48,7 @@ from pydantic import ValidationError
 
 from . import labels_io, measure
 from .domain.errors import BiaError, ErrorCode
-from .domain.types import ArtifactInfo, EvalReport, RunManifest, RunSummary
+from .domain.types import ArtifactInfo, EvalReport, PruneCandidate, RunManifest, RunSummary, StoreUsage
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,7 @@ DIRECTORY_ARTIFACTS = frozenset({OME_ZARR_NAME})
 PARTIAL_DIR = ".partial"
 JOBS_DIR = ".jobs"
 OWNERS_DIR = ".owners"
+PRUNE_LOCK_NAME = ".prune.lock"
 
 _RENAME_ATTEMPTS = 20
 _RENAME_DELAY_S = 0.05
@@ -114,6 +116,37 @@ def zip_directory(path: Path) -> bytes:
         for file in sorted(f for f in path.rglob("*") if f.is_file()):
             archive.write(file, f"{path.name}/{file.relative_to(path).as_posix()}")
     return buffer.getvalue()
+
+
+def _file_size(path: Path) -> int:
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
+def _file_bytes(entry: os.DirEntry[str]) -> int:
+    try:
+        return entry.stat(follow_symlinks=False).st_size
+    except OSError:
+        return 0
+
+
+def _tree_bytes(path: Path) -> int:
+    """Bytes of the regular files below ``path`` (links are not followed; vanished files count 0)."""
+    total = 0
+    stack = [path]
+    while stack:
+        try:
+            entries = list(os.scandir(stack.pop()))
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.is_dir(follow_symlinks=False):
+                stack.append(Path(entry.path))
+            elif entry.is_file(follow_symlinks=False):
+                total += _file_bytes(entry)
+    return total
 
 
 def new_run_id(now: datetime | None = None) -> str:
@@ -270,6 +303,13 @@ class StoreLock:
         self._fd, self._depth = fd, 1
         return True
 
+    def __enter__(self) -> StoreLock:
+        self.acquire()
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.release()
+
     def release(self) -> None:
         self._depth -= 1
         if self._depth == 0 and self._fd is not None:
@@ -388,6 +428,17 @@ def _table_size(value: pd.DataFrame) -> int:
     return int(value.memory_usage(index=True, deep=False).sum())
 
 
+@dataclass(frozen=True)
+class PruneResult:
+    """What :meth:`FsRunStore.prune` selected and did."""
+
+    delete: list[PruneCandidate]  # deleted, or to be deleted by the same call without dry_run
+    kept_parents: list[PruneCandidate]  # old, kept because a kept run names them as parent_run
+    kept_active: list[PruneCandidate]  # old, kept because a queued or running job names them
+    done: list[str]
+    errors: list[str]
+
+
 class FsRunStore:
     """Durable, append-only run store; thread-safe."""
 
@@ -396,6 +447,7 @@ class FsRunStore:
         root: Path,
         *,
         on_created: Callable[[RunSummary], None] | None = None,
+        on_removed: Callable[[list[str]], None] | None = None,
         labels_cache_entries: int = 8,
         labels_cache_bytes: int = 512 * MIB,
         measurements_cache_entries: int = 16,
@@ -410,6 +462,9 @@ class FsRunStore:
         self.instance_id = secrets.token_hex(6)
         self._owner_lock = _OwnerLock(self.owners_dir, self.instance_id)
         self._on_created = on_created
+        self._on_removed = on_removed
+        # Orders prunes against job submissions that name a parent_run, across processes.
+        self.prune_lock = StoreLock(self.root / PRUNE_LOCK_NAME)
         self._lock = threading.RLock()
         self._index: dict[str, _Entry] = {}
         self._ordered: list[str] | None = None
@@ -599,6 +654,138 @@ class FsRunStore:
         with self._lock:
             return sum(e.bytes for e in self._index.values())
 
+    def usage(self) -> StoreUsage:
+        """Bytes under the store directory by kind (walks the tree) and the free space of its disk."""
+        self.refresh()
+        runs = logs = other = 0
+        for entry in os.scandir(self.root):
+            size = _tree_bytes(Path(entry.path)) if entry.is_dir(follow_symlinks=False) else _file_bytes(entry)
+            if RUN_ID_RE.match(entry.name) and entry.is_dir(follow_symlinks=False):
+                log = _file_size(Path(entry.path) / LOG_NAME)
+                logs += log
+                runs += size - log
+            else:
+                other += size
+        disk = shutil.disk_usage(self.root)
+        with self._lock:
+            run_count = len(self._index)
+            oldest = min((e.manifest.created_at for e in self._index.values()), default=None)
+        return StoreUsage(
+            runs_dir=str(self.root),
+            run_count=run_count,
+            total_bytes=runs + logs + other,
+            runs_bytes=runs,
+            logs_bytes=logs,
+            other_bytes=other,
+            disk_total_bytes=disk.total,
+            disk_free_bytes=disk.free,
+            oldest_run_at=oldest,
+        )
+
+    def prune(
+        self,
+        cutoff: datetime,
+        *,
+        dry_run: bool,
+        force: bool,
+        protected: frozenset[str] = frozenset(),
+        only: frozenset[str] | None = None,
+    ) -> PruneResult:
+        """Delete committed runs created before ``cutoff``.
+
+        A run that a kept run names as ``parent_run`` is kept (its lineage stays
+        whole) unless ``force``; runs in ``protected`` (parents of queued or
+        running jobs) are always kept. With ``only`` (the runs a preview listed),
+        every other run counts as kept. Only ``<root>/<run_id>`` directories
+        whose name is a run ID and that are not links are touched: each is first
+        renamed into ``.partial/`` (one atomic step, so a crash never leaves half
+        a run visible; a later sweep removes the remains) and then deleted.
+        ``dry_run`` deletes nothing. Callers hold :attr:`prune_lock`.
+        """
+        self.refresh()
+        with self._lock:
+            indexed = dict(self._index)
+        entries = {r: e for r, e in indexed.items() if self._is_run_directory(r)}
+        children: dict[str, list[str]] = {}
+        for run_id, entry in entries.items():
+            parent = entry.manifest.parent_run
+            if parent is not None:
+                children.setdefault(parent, []).append(run_id)
+        aged = {r for r, e in entries.items() if e.manifest.created_at < cutoff}
+        active = aged & protected
+        old = {r for r in aged - active if only is None or r in only}
+        deletable = set(old)
+        if not force:
+            changed = True
+            while changed:  # a kept child keeps its parent, which may keep the grandparent
+                changed = False
+                for run_id in list(deletable):
+                    if any(child not in deletable for child in children.get(run_id, ())):
+                        deletable.discard(run_id)
+                        changed = True
+
+        def candidate(run_id: str) -> PruneCandidate:
+            entry = entries[run_id]
+            kept_children = sorted(c for c in children.get(run_id, ()) if c not in deletable)
+            return PruneCandidate(
+                run_id=run_id,
+                created_at=entry.manifest.created_at,
+                status=entry.manifest.status,
+                bytes=entry.bytes,
+                children=kept_children,
+            )
+
+        def order(run_id: str) -> tuple[datetime, str]:
+            return entries[run_id].manifest.created_at, run_id
+
+        delete = [candidate(r) for r in sorted(deletable, key=order)]
+        kept = [candidate(r) for r in sorted(old - deletable, key=order)]
+        kept_active = [candidate(r) for r in sorted(active, key=order)]
+        done: list[str] = []
+        errors: list[str] = []
+        if dry_run:
+            return PruneResult(delete, kept, kept_active, done, errors)
+        for item in delete:
+            try:
+                self._delete_run(item.run_id)
+                done.append(item.run_id)
+            except OSError as exc:
+                errors.append(f"{item.run_id}: {type(exc).__name__}: {exc.strerror or exc}")
+                logger.warning("could not prune run %s", item.run_id, exc_info=True)
+        if done:
+            logger.info("pruned %d run(s) created before %s", len(done), cutoff.isoformat())
+            self._notify_removed(done)
+        return PruneResult(delete, kept, kept_active, done, errors)
+
+    def _is_run_directory(self, run_id: str) -> bool:
+        """A real directory directly under root: never a symlink, junction or a path that leaves the store."""
+        directory = self.root / run_id
+        try:
+            return (
+                not directory.is_symlink()
+                and not directory.is_junction()
+                and directory.is_dir()
+                and directory.resolve().parent == self.root
+            )
+        except OSError:
+            return False
+
+    def _delete_run(self, run_id: str) -> None:
+        _require_run_id(run_id)
+        directory = self.root / run_id
+        if not self._is_run_directory(run_id):
+            raise OSError(errno.ENOENT, "not a run directory of this store")
+        trash = self.partial_dir / f".prune-{run_id}-{secrets.token_hex(4)}"
+        with self._lock:
+            _rename_dir_with_retry(directory, trash)
+            self._index.pop(run_id, None)
+            self._ordered = None
+        # One audit record per run, at WARNING so one-shot CLI prunes (WARNING level) keep it too.
+        logger.warning("run %s deleted by prune", run_id, extra={"run_id": run_id})
+        self._labels.discard(run_id)
+        self._tables.discard(run_id)
+        shutil.rmtree(trash, ignore_errors=True)
+
     def run_dir(self, run_id: str) -> Path:
         self.get(run_id)
         return self.root / run_id
@@ -692,8 +879,10 @@ class FsRunStore:
         except FileNotFoundError:
             names = set()
         added: list[_Entry] = []
+        removed: list[str] = []
         with self._lock:
-            for gone in set(self._index) - names:
+            for gone in sorted(set(self._index) - names):
+                removed.append(gone)
                 del self._index[gone]
                 self._labels.discard(gone)
                 self._tables.discard(gone)
@@ -708,6 +897,7 @@ class FsRunStore:
                 added.append(entry)
         summaries = [e.summary for e in added]
         if notify:
+            self._notify_removed(removed)
             self._notify(summaries)
         return summaries
 
@@ -740,6 +930,14 @@ class FsRunStore:
                 self._on_created(summary)
             except Exception:
                 logger.exception("run.created callback failed for %s", summary.run_id)
+
+    def _notify_removed(self, run_ids: list[str]) -> None:
+        if self._on_removed is None or not run_ids:
+            return
+        try:
+            self._on_removed(run_ids)
+        except Exception:
+            logger.exception("run.deleted callback failed for %d run(s)", len(run_ids))
 
     def _require_artifact(self, run_id: str, name: str) -> Path:
         manifest = self.get(run_id)
