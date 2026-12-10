@@ -32,8 +32,9 @@ ENV PATH="${PNPM_HOME}:${PATH}"
 WORKDIR /build/web
 RUN corepack enable pnpm
 # Dependency manifests first so the install layer is reused while only sources change.
-# The optional workspace and npmrc files are copied when they exist.
-COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml* web/.npmrc* ./
+# .pnpmfile.cjs is part of the lockfile contract (pnpmfileChecksum); the optional
+# workspace and npmrc files are copied when they exist.
+COPY web/package.json web/pnpm-lock.yaml web/.pnpmfile.cjs web/pnpm-workspace.yaml* web/.npmrc* ./
 RUN --mount=type=cache,id=bia-pnpm-store,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store \
     && pnpm install --frozen-lockfile

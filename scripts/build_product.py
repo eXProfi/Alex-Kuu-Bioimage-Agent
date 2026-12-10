@@ -7,9 +7,14 @@ and CI call this script. It runs, in order and from the project root:
 2. ``pnpm install --frozen-lockfile`` (web/)  web dependencies from ``pnpm-lock.yaml``
 3. ``node web/scripts/check-catalogs.mjs``    English and Russian catalogs parse and match
 4. ``ruff check ...``                         lint of the product sources and scripts
-5. ``pytest tests/product``                   Python tests
-6. ``pnpm --dir web test``                    web unit tests (vitest)
-7. ``pnpm --dir web build``                   static client into ``web/dist``
+5. ``ruff format --check ...``                formatting of the same paths
+6. ``pnpm --dir web lint``                    ESLint of the web client, its tests and tooling
+7. ``pytest tests/product``                   Python tests
+8. ``pnpm --dir web test``                    web unit tests (vitest)
+9. ``pnpm --dir web build``                   static client into ``web/dist``
+
+The CI ``lint`` job (.github/workflows/ci.yml) runs steps 3 to 6 with the same
+paths, so a local build and CI agree on lint.
 
 Required tools are located before the first step; a missing tool stops the
 build with an exact install command. The first failing step stops the build
@@ -131,6 +136,8 @@ def plan(root: Path, uv: str, pnpm: str, node: str) -> list[Step]:
         Step("Web dependencies (pnpm install --frozen-lockfile)", (pnpm, "install", "--frozen-lockfile"), web),
         Step("UI catalog check", (node, str(root / "web/scripts/check-catalogs.mjs")), root),
         Step("Lint (ruff)", (*tool, "ruff", "check", *LINT_PATHS), root),
+        Step("Format check (ruff format --check)", (*tool, "ruff", "format", "--check", *LINT_PATHS), root),
+        Step("Web lint (ESLint)", (pnpm, "--dir", "web", "lint"), root),
         Step("Python tests (pytest)", (*tool, "pytest", "tests/product"), root),
         Step("Web unit tests (vitest)", (pnpm, "--dir", "web", "test"), root),
         Step("Web client build (web/dist)", (pnpm, "--dir", "web", "build"), root),

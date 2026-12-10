@@ -40,9 +40,14 @@ function useDebounced<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
+/** Mounts the palette dialog while it is open, so every opening starts from a fresh state. */
 export function CommandPalette() {
-  const { t, i18n } = useTranslation();
   const open = useSession((s) => s.paletteOpen);
+  return open ? <PaletteDialog /> : null;
+}
+
+function PaletteDialog() {
+  const { t, i18n } = useTranslation();
   const setOpen = useSession((s) => s.setPaletteOpen);
   const setTab = useStudio((s) => s.setTab);
   const showEngineering = useStudio((s) => s.showEngineering);
@@ -54,27 +59,23 @@ export function CommandPalette() {
   const [error, setError] = useState<ErrorPayload | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const restoreFocus = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const listId = useId();
 
-  const parsed = parseCommandQuery(text);
+  const parsed = useMemo(() => parseCommandQuery(text), [text]);
   const debouncedText = useDebounced(text, 250);
   const runs = useRecentRuns();
-  const images = useImageSearch(debouncedText, open && parsed.kind === 'text');
+  const images = useImageSearch(debouncedText, parsed.kind === 'text');
 
+  // Focus the query on opening; closing returns focus to where it was before.
   useEffect(() => {
-    if (open) {
-      restoreFocus.current = document.activeElement as HTMLElement | null;
-      setText('');
-      setError(null);
-      setNotice(null);
-      setActive(0);
-      window.setTimeout(() => inputRef.current?.focus(), 0);
-    } else {
-      restoreFocus.current?.focus?.();
-    }
-  }, [open]);
+    const previous = document.activeElement as HTMLElement | null;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
+    return () => {
+      window.clearTimeout(timer);
+      previous?.focus?.();
+    };
+  }, []);
 
   const close = () => setOpen(false);
 
@@ -168,13 +169,10 @@ export function CommandPalette() {
     }
     // Stable sort: precise matches (actions, tabs) come before search results.
     return list.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
-  }, [parsed.kind, text, runs.data, images.data, labelRunId, t, i18n, nav, setTab, showEngineering]);
+  }, [parsed, runs.data, images.data, labelRunId, t, i18n, nav, setTab, showEngineering]);
 
-  useEffect(() => {
-    setActive((a) => Math.min(a, Math.max(0, items.length - 1)));
-  }, [items.length]);
-
-  if (!open) return null;
+  // The highlighted option stays within the current results when they shrink.
+  const activeIndex = Math.min(active, Math.max(0, items.length - 1));
 
   const execute = async (item: PaletteItem | undefined) => {
     if (!item) return;
@@ -198,13 +196,13 @@ export function CommandPalette() {
       close();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActive((a) => (items.length ? (a + 1) % items.length : 0));
+      setActive(items.length ? (activeIndex + 1) % items.length : 0);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setActive((a) => (items.length ? (a - 1 + items.length) % items.length : 0));
+      setActive(items.length ? (activeIndex - 1 + items.length) % items.length : 0);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      void execute(items[active]);
+      void execute(items[activeIndex]);
     } else if (e.key === 'Tab') {
       e.preventDefault();
     }
@@ -218,7 +216,7 @@ export function CommandPalette() {
   };
   const groups = GROUP_ORDER.map((key) => ({ key, label: groupLabels[key] }));
   const optionId = (index: number) => `${listId}-opt-${index}`;
-  const activeItem = items[active];
+  const activeItem = items[activeIndex];
 
   return (
     <div className="palette-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
@@ -234,7 +232,7 @@ export function CommandPalette() {
             aria-expanded={items.length > 0}
             aria-controls={items.length > 0 ? listId : undefined}
             aria-autocomplete="list"
-            aria-activedescendant={activeItem ? optionId(active) : undefined}
+            aria-activedescendant={activeItem ? optionId(activeIndex) : undefined}
             aria-label={t('palette.label')}
             placeholder={t('topbar.search')}
             value={text}
@@ -271,9 +269,9 @@ export function CommandPalette() {
                       key={item.id}
                       id={optionId(index)}
                       role="option"
-                      aria-selected={index === active}
+                      aria-selected={index === activeIndex}
                       aria-disabled={item.disabledReason ? true : undefined}
-                      className={`palette-option${index === active ? ' active' : ''}${item.disabledReason ? ' disabled' : ''}`}
+                      className={`palette-option${index === activeIndex ? ' active' : ''}${item.disabledReason ? ' disabled' : ''}`}
                       onPointerMove={() => setActive(index)}
                       onClick={() => void execute(item)}
                     >

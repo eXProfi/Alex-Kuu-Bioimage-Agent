@@ -13,11 +13,11 @@ import {
   type MarkLineComponentOption,
   type TooltipComponentOption,
 } from 'echarts/components';
-import { type ComposeOption, type ECElementEvent, type EChartsType, init, use } from 'echarts/core';
+import { type ComposeOption, type ECElementEvent, type EChartsType, init, use as registerEChartsModules } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 
-use([BarChart, LineChart, ScatterChart, GridComponent, TooltipComponent, MarkLineComponent, CanvasRenderer]);
+registerEChartsModules([BarChart, LineChart, ScatterChart, GridComponent, TooltipComponent, MarkLineComponent, CanvasRenderer]);
 
 export type ChartOption = ComposeOption<
   BarSeriesOption | LineSeriesOption | ScatterSeriesOption | GridComponentOption | TooltipComponentOption | MarkLineComponentOption
@@ -64,14 +64,14 @@ interface EChartProps {
 export function EChart({ option, label, className, onClick }: EChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<EChartsType | null>(null);
-  const clickRef = useRef(onClick);
-  clickRef.current = onClick;
+  // Reads the latest onClick without re-creating the chart instance.
+  const handleClick = useEffectEvent((event: ECElementEvent) => onClick?.(event));
 
   useEffect(() => {
     if (!host.current) return;
     const instance = init(host.current, undefined, { renderer: 'canvas' });
     chart.current = instance;
-    instance.on('click', (e) => clickRef.current?.(e as ECElementEvent));
+    instance.on('click', (e) => handleClick(e as ECElementEvent));
     const observer = new ResizeObserver(() => instance.resize());
     observer.observe(host.current);
     return () => {

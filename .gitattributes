@@ -11,6 +11,10 @@ Dockerfile* text eol=lf
 *.ts text eol=lf
 *.tsx text eol=lf
 *.mjs text eol=lf
+*.js text eol=lf
+# pnpm records the checksum of web/.pnpmfile.cjs in pnpm-lock.yaml; LF keeps it stable on Windows.
+*.cjs text eol=lf
+*.css text eol=lf
 # Preserve the exact bytes recorded in provenance and shared contract hashes.
 third_party/caveman/** -text
 .agents/skills/caveman/SKILL.md -text

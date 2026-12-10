@@ -54,8 +54,8 @@ run-mcp.bat
 
 `build.bat` checks the English and Russian UI catalogs, then runs
 [`scripts/build_product.py`](scripts/build_product.py): `uv sync --frozen`,
-`pnpm install --frozen-lockfile`, catalog check, `ruff`, `pytest`, `vitest` and
-the web build into `web/dist`; the first failing step stops the build with its
+`pnpm install --frozen-lockfile`, catalog check, `ruff check`, `ruff format
+--check`, ESLint, `pytest`, `vitest` and the web build into `web/dist`; the first failing step stops the build with its
 exit code. `run.bat` starts `bia serve` on `http://127.0.0.1:8765` and opens the
 browser once `/health/ready` answers (`run.bat --no-browser`, `--port 8770` and
 the other `bia serve` options are forwarded). `run-mcp.bat` is the stdio MCP
@@ -291,6 +291,7 @@ uv run --frozen pytest tests/product               # Python tests
 uv run --frozen ruff check src tests/product scripts/build_product.py
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web dev                                 # Vite on 127.0.0.1:5173, proxies /api, /mcp, /health to :8765
+pnpm --dir web lint                                # ESLint (typescript-eslint, react-hooks), warnings fail
 pnpm --dir web test                                # vitest
 node web/scripts/check-catalogs.mjs                # English and Russian catalogs: parse and identical keys
 python scripts/check_architecture.py               # import layer rules
@@ -310,8 +311,46 @@ The launchers are generated from [docs/project-entrypoints.json](docs/project-en
 with `python scripts/project_entrypoints.py generate --replace`; edit the
 manifest, not the BAT files. `scripts/mcp_smoke.py` records the cold MCP
 transcript (initialize, tools/list, calls, byte sizes) against a real
-entrypoint. Engineering rules for contributors and agents start at
+entrypoint; `--offline` writes the F2 demo image with `bia demo-data` and needs
+no network:
+
+```sh
+python scripts/mcp_smoke.py --offline --stdio-cmd "bia mcp --transport stdio" --out smoke.json
+```
+
+Engineering rules for contributors and agents start at
 [AGENTS.md](AGENTS.md); task cards follow the [task lifecycle](docs/TASK_LIFECYCLE.md).
+
+## Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push, pull
+request and manual dispatch (a newer push to the same pull request cancels the
+older run). It uses only read access to the repository, and every third-party
+action is pinned to a commit SHA.
+
+| Job | What it proves |
+|---|---|
+| `lint` | `ruff check` and `ruff format --check` on the paths of `scripts/build_product.py`, ESLint of `web/`, the English/Russian catalog check |
+| `web` | vitest, `pnpm build`, then a Playwright screenshot of the Images workspace on the F2 demo image with a baseline run, served by `bia serve` |
+| `test` | `pytest tests/product` on Ubuntu and Windows, then F2 through `bia segment` with the `baseline` and `cellpose` engines in offline mode; the Cellpose weights are cached under a key derived from their pins in `engines/cellpose.py` |
+| `docker` | builds `docker/Dockerfile.cpu` with the GitHub Actions layer cache, runs `bia demo-data` and `bia segment --engine cellpose` on F2 inside the container without network, runs `scripts/mcp_smoke.py --offline` against `docker run -i ... mcp --transport stdio`, and writes a CycloneDX SBOM of the image |
+
+Artifacts of each run: `bia-run-f2` (the run directory with manifest, labels,
+measurements and overlay, plus the CLI JSON), `mcp-smoke` (the MCP transcript),
+`sbom` (CycloneDX JSON) and `overview-screenshot` (the Studio screenshot).
+
+[`.github/workflows/nightly.yml`](.github/workflows/nightly.yml) runs every
+night and on manual dispatch, never on pull requests: `bia inspect` and
+`bia segment --engine cellpose` on F1 (`idr:6001240`) from the public IDR. When
+IDR is unreachable the run fails with an "IDR unreachable" annotation and job
+summary, so an outage is not mistaken for a regression.
+
+Publishing the image to GHCR (`ghcr.io/<owner>/<repository>:<version>` and
+`:latest`) is configured in the `publish` job, the only job with
+`packages: write`. It runs only for tags `v*` and only while the repository
+variable `PUBLISH_IMAGES` is `true`, which the owner sets once publication is
+approved. The status badge is added to this README when the GitHub repository
+exists.
 
 ## Project structure
 

@@ -136,9 +136,12 @@ class BuildProductTests(unittest.TestCase):
         self.assertEqual(rendered[1], "pnpm install --frozen-lockfile")
         self.assertEqual(steps[1].cwd, PROJECT / "web")
         self.assertTrue(rendered[2].endswith("check-catalogs.mjs"))
-        self.assertIn("ruff check src tests/product scripts/build_product.py scripts/export_schemas.py scripts/mcp_smoke.py", rendered[3])
-        self.assertTrue(rendered[4].endswith("pytest tests/product"))
-        self.assertEqual(rendered[5:], ["pnpm --dir web test", "pnpm --dir web build"])
+        lint_paths = "src tests/product scripts/build_product.py scripts/export_schemas.py scripts/mcp_smoke.py"
+        self.assertIn(f"ruff check {lint_paths}", rendered[3])
+        self.assertIn(f"ruff format --check {lint_paths}", rendered[4])
+        self.assertEqual(rendered[5], "pnpm --dir web lint")
+        self.assertTrue(rendered[6].endswith("pytest tests/product"))
+        self.assertEqual(rendered[7:], ["pnpm --dir web test", "pnpm --dir web build"])
 
 
 if __name__ == "__main__":

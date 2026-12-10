@@ -13,6 +13,7 @@ tests and embedders can pass doubles without touching the modules below.
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import math
@@ -594,13 +595,26 @@ class App:
         target = self.settings.resolved_data_root / DEMO_RELATIVE_PATH
         with self._demo_lock:
             if not target.is_file():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                partial = target.with_name(f".f2_synthetic.{secrets.token_hex(4)}.ome.tif")
                 try:
-                    fixtures.write_synthetic(partial)
-                    replace_with_retry(partial, target)
-                finally:
-                    partial.unlink(missing_ok=True)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    partial = target.with_name(f".f2_synthetic.{secrets.token_hex(4)}.ome.tif")
+                    try:
+                        fixtures.write_synthetic(partial)
+                        replace_with_retry(partial, target)
+                    finally:
+                        partial.unlink(missing_ok=True)
+                except OSError as exc:
+                    if isinstance(exc, PermissionError) or exc.errno == errno.EROFS:
+                        raise BiaError(
+                            ErrorCode.INVALID_ARGUMENT,
+                            f"The data root {self.settings.resolved_data_root} is not writable: {exc.strerror or exc}.",
+                            field="data_root",
+                            recovery=(
+                                "Point BIA_DATA_ROOT at a writable directory, or give the user that runs bia "
+                                "write permission on it (uid 10001 in the container image; mount /data read-write)."
+                            ),
+                        ) from exc
+                    raise
                 logger.info("demo image written to %s", target)
         return [DEMO_REF]
 

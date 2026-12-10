@@ -1,0 +1,388 @@
+# Continuous integration (task_0003): lint, web, tests on Ubuntu and Windows, the CPU
+# image with in-container CLI and MCP smoke tests, and the artifacts a reviewer opens
+# without installing anything: bia-run-f2, mcp-smoke, sbom, overview-screenshot.
+#
+# Everything here is offline after dependency and model downloads: the runs use the
+# synthetic F2 image (`bia demo-data`); network tests against IDR live in nightly.yml.
+# Publishing the image to GHCR runs only for v* tags while the repository variable
+# PUBLISH_IMAGES is 'true' (the owner's approval switch).
+#
+# Third-party actions are pinned to full commit SHAs; the comment names the release.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# GitHub runs an explicit `shell: bash` as `bash --noprofile --norc -eo pipefail {0}`,
+# so a failing command on the left of a pipe fails its step (the implicit default
+# `bash -e {0}` has no pipefail). Also selects bash on the Windows test leg.
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "24"
+  # Fixture F2, written by `bia demo-data` into the data root.
+  F2_REF: file:demo/f2_synthetic.ome.tif
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          # The key has no job component; the suffix names the synced dependency set
+          # (here only the dev group), so jobs with other sets keep their own cache.
+          cache-suffix: dev
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Lint tools (uv dev group only)
+        run: uv sync --frozen --only-group dev --no-install-project
+
+      - name: Lint paths from scripts/build_product.py
+        id: paths
+        run: |
+          paths=$(uv run --frozen --no-sync python -c 'import sys; sys.path.insert(0, "scripts"); import build_product; print(" ".join(build_product.LINT_PATHS))')
+          echo "ruff=$paths" >> "$GITHUB_OUTPUT"
+
+      - name: ruff check
+        run: uv run --frozen --no-sync ruff check --output-format=github ${{ steps.paths.outputs.ruff }}
+
+      - name: ruff format --check
+        run: uv run --frozen --no-sync ruff format --check ${{ steps.paths.outputs.ruff }}
+
+      - name: UI catalog check
+        run: node web/scripts/check-catalogs.mjs
+
+      - name: Web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: ESLint
+        run: pnpm --dir web lint
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BIA_OFFLINE: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          # --no-dev, shared with the docker job and nightly.yml (same set, same key).
+          cache-suffix: runtime
+
+      - name: Web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Unit tests (vitest)
+        run: pnpm --dir web test
+
+      - name: Build web/dist
+        run: pnpm --dir web build
+
+      - name: Python runtime for the Studio server
+        run: uv sync --frozen --no-dev
+
+      - name: Seed F2 and a baseline run
+        run: |
+          echo "BIA_HOME=$RUNNER_TEMP/bia-home" >> "$GITHUB_ENV"
+          export BIA_HOME="$RUNNER_TEMP/bia-home"
+          uv run --frozen --no-sync bia demo-data --json
+          uv run --frozen --no-sync bia segment "$F2_REF" --engine baseline --json > "$RUNNER_TEMP/web-segment.json"
+
+      - name: Start the Studio server
+        run: |
+          nohup uv run --frozen --no-sync bia serve --no-browser --port 8765 > "$RUNNER_TEMP/serve.log" 2>&1 &
+          for _ in $(seq 1 120); do
+            if curl -fsS --max-time 2 http://127.0.0.1:8765/health/ready > /dev/null; then
+              echo "Studio ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error title=Studio did not start::bia serve was not ready within 120 s"
+          cat "$RUNNER_TEMP/serve.log"
+          exit 1
+
+      - name: Playwright Chromium
+        run: pnpm --dir web exec playwright install --with-deps chromium
+
+      - name: Overview screenshot (Playwright)
+        env:
+          BIA_URL: http://127.0.0.1:8765
+          BIA_E2E_OUTPUT: ${{ runner.temp }}/overview-screenshot
+        run: pnpm --dir web exec playwright test e2e/overview.spec.ts
+
+      - name: Keep the server log with the screenshot
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/overview-screenshot"
+          cp "$RUNNER_TEMP/serve.log" "$RUNNER_TEMP/overview-screenshot/serve.log" || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: overview-screenshot
+          path: ${{ runner.temp }}/overview-screenshot
+          if-no-files-found: error
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          # All groups, including torch; the key already differs per runner OS.
+          cache-suffix: full
+
+      - name: State and model locations
+        run: |
+          echo "BIA_HOME=$RUNNER_TEMP/bia-home" >> "$GITHUB_ENV"
+          echo "CELLPOSE_LOCAL_MODELS_PATH=$RUNNER_TEMP/cellpose-models" >> "$GITHUB_ENV"
+
+      # The pinned weight files (name, size, SHA-256) live in engines/cellpose.py, so its
+      # hash keys the cache; the next step verifies every file against the pins anyway.
+      - name: Cellpose weights cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/cellpose-models
+          key: cellpose-nuclei-${{ runner.os }}-${{ hashFiles('src/bioimage_agent/engines/cellpose.py') }}
+
+      - name: Python environment (uv sync --frozen)
+        run: uv sync --frozen
+
+      - name: Cellpose weights (download on a cache miss, verify the pins)
+        run: >-
+          uv run --frozen --no-sync python -c "from bioimage_agent.engines.cellpose import CellposeEngine;
+          from bioimage_agent.settings import Settings;
+          print('weights ok:', sorted(CellposeEngine(Settings()).ensure_weights()))"
+
+      - name: Python tests (pytest tests/product)
+        run: uv run --frozen --no-sync pytest tests/product
+
+      - name: F2 through the CLI on baseline and cellpose (offline)
+        env:
+          BIA_OFFLINE: "true"
+        run: |
+          uv run --frozen --no-sync bia demo-data --json
+          for engine in baseline cellpose; do
+            uv run --frozen --no-sync bia segment "$F2_REF" --engine "$engine" --json > "$RUNNER_TEMP/f2-$engine.json"
+            uv run --frozen --no-sync python -c "import json, sys; job = json.load(open(sys.argv[1])); print(sys.argv[2], job['state'], job['run_id'], job.get('object_count')); sys.exit(0 if job['state'] == 'succeeded' and (job.get('object_count') or 0) > 0 else 1)" "$RUNNER_TEMP/f2-$engine.json" "$engine"
+          done
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      IMAGE: bioimage-agent:ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build docker/Dockerfile.cpu
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.cpu
+          tags: ${{ env.IMAGE }}
+          load: true
+          push: false
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=bioimage-agent-cpu
+          cache-to: type=gha,mode=max,scope=bioimage-agent-cpu
+          build-args: |
+            IMAGE_SOURCE=${{ github.server_url }}/${{ github.repository }}
+            REVISION=${{ github.sha }}
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          # --no-dev, shared with the web job and nightly.yml (same set, same key).
+          cache-suffix: runtime
+
+      - name: Python environment for the MCP smoke client
+        run: uv sync --frozen --no-dev
+
+      # The container runs as uid 10001; the mounted directories must be writable for it.
+      - name: Mounted directories
+        run: |
+          echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/out/bia-run-f2/runs" "$RUNNER_TEMP/out/bia-run-f2/data" \
+            "$RUNNER_TEMP/out/smoke/runs" "$RUNNER_TEMP/out/smoke/data" "$RUNNER_TEMP/out/mcp-smoke" "$RUNNER_TEMP/out/sbom"
+          chmod 0777 "$RUNNER_TEMP/out/bia-run-f2/runs" "$RUNNER_TEMP/out/bia-run-f2/data" \
+            "$RUNNER_TEMP/out/smoke/runs" "$RUNNER_TEMP/out/smoke/data"
+
+      - name: bia demo-data and bia segment on F2 inside the container (no network)
+        run: |
+          run_bia() {
+            docker run --rm --network none -e BIA_OFFLINE=true \
+              -v "$OUT/bia-run-f2/runs:/runs" -v "$OUT/bia-run-f2/data:/data" "$IMAGE" "$@"
+          }
+          run_bia demo-data --json | tee "$OUT/bia-run-f2/demo-data.json"
+          run_bia segment "$F2_REF" --engine cellpose --json > "$OUT/bia-run-f2/segment.json"
+          python3 - "$OUT/bia-run-f2" <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          job = json.loads((root / "segment.json").read_text())
+          manifest = json.loads((root / "runs" / job["run_id"] / "manifest.json").read_text())
+          print(f"{job['run_id']}: job {job['state']}, manifest {manifest['status']}, {manifest.get('object_count')} objects")
+          ok = job["state"] == "succeeded" and manifest["status"] == "succeeded" and (manifest.get("object_count") or 0) > 0
+          sys.exit(0 if ok else 1)
+          PY
+
+      - name: MCP smoke against docker run -i (offline)
+        run: >-
+          uv run --frozen --no-sync python scripts/mcp_smoke.py --offline --engine cellpose
+          --stdio-cmd "docker run -i --rm --network none -e BIA_OFFLINE=true
+          -v $OUT/smoke/runs:/runs -v $OUT/smoke/data:/data $IMAGE mcp --transport stdio"
+          --out "$OUT/mcp-smoke/mcp_smoke.json"
+
+      # Files the container wrote belong to uid 10001; make them readable for the upload.
+      # The mount points themselves belong to the runner, so only their contents change.
+      - name: Make container output readable
+        if: ${{ !cancelled() }}
+        run: >-
+          docker run --rm --entrypoint find -v "$OUT/bia-run-f2/runs:/runs" -v "$OUT/bia-run-f2/data:/data"
+          "$IMAGE" /runs /data -mindepth 1 -exec chmod a+rX {} +
+
+      - name: SBOM (CycloneDX JSON)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.IMAGE }}
+          format: cyclonedx-json
+          output-file: ${{ runner.temp }}/out/sbom/bioimage-agent-cpu.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: bia-run-f2
+          path: ${{ runner.temp }}/out/bia-run-f2
+          if-no-files-found: error
+          # The job record lives in runs/.jobs/job_<id>.json; keep the whole runs root.
+          include-hidden-files: true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mcp-smoke
+          path: ${{ runner.temp }}/out/mcp-smoke
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/out/sbom
+          if-no-files-found: error
+
+  # Owner approval switch: runs only for v* tags while the repository variable
+  # PUBLISH_IMAGES is 'true'. The only job with packages: write.
+  publish:
+    needs: [lint, web, test, docker]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_IMAGES == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Image name and version
+        run: |
+          echo "GHCR_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push the CPU image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.cpu
+          push: true
+          tags: |
+            ${{ env.GHCR_IMAGE }}:${{ env.VERSION }}
+            ${{ env.GHCR_IMAGE }}:latest
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=bioimage-agent-cpu
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            IMAGE_SOURCE=${{ github.server_url }}/${{ github.repository }}
+            REVISION=${{ github.sha }}
+
+      - name: Log out of GHCR
+        if: ${{ always() }}
+        run: docker logout ghcr.io

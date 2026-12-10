@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import sys
@@ -16,6 +17,7 @@ import pytest
 import tifffile
 from conftest import F2_REF, InMemoryCatalog, InMemorySource, write_fake_run
 
+from bioimage_agent import app as app_module
 from bioimage_agent.app import App
 from bioimage_agent.domain.errors import BiaError, ErrorCode
 from bioimage_agent.domain.types import (
@@ -438,6 +440,41 @@ def test_image_reads_status_demo_data_and_mcp_registry(make_app, bia_settings: S
     assert [d["connected"] for d in client_events] == [True, False]
     assert len([e for e in app.events.replay(0) if e.type == "mcp.call"]) == 3
     assert error_of(app.mcp_calls, 0).field == "limit"
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        OSError(errno.EROFS, "Read-only file system"),
+        PermissionError(errno.EACCES, "Permission denied"),
+    ],
+    ids=["read-only", "permission"],
+)
+def test_demo_data_on_an_unwritable_data_root_is_a_typed_error(
+    make_app, bia_settings: Settings, monkeypatch: pytest.MonkeyPatch, failure: OSError
+) -> None:
+    def refuse(path: Path) -> None:
+        path.write_bytes(b"partial")
+        raise failure
+
+    monkeypatch.setattr(app_module.fixtures, "write_synthetic", refuse)
+    app = make_app(start_worker=False)
+    error = error_of(app.ensure_demo_data)
+    assert (error.code, error.field) == (ErrorCode.INVALID_ARGUMENT, "data_root")
+    assert str(bia_settings.resolved_data_root) in error.message and failure.strerror in error.message
+    assert error.recovery is not None and "BIA_DATA_ROOT" in error.recovery and "10001" in error.recovery
+    assert isinstance(error.__cause__, OSError)
+    assert list((bia_settings.resolved_data_root / "demo").iterdir()) == []
+
+
+def test_demo_data_keeps_other_storage_failures_unexpected(make_app, monkeypatch: pytest.MonkeyPatch) -> None:
+    def full(path: Path) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(app_module.fixtures, "write_synthetic", full)
+    with pytest.raises(OSError) as caught:
+        make_app(start_worker=False).ensure_demo_data()
+    assert caught.value.errno == errno.ENOSPC and not isinstance(caught.value, BiaError)
 
 
 def test_close_is_idempotent_and_closes_sources(make_app, f2_source: InMemorySource) -> None:

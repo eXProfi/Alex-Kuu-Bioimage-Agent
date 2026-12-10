@@ -1,0 +1,150 @@
+# Nightly network tests (task_0003): fixture F1 (idr:6001240) from the public IDR
+# through the CLI: `bia inspect` and `bia segment --engine cellpose`. Runs on a
+# schedule and on manual dispatch only, never on pull requests, so an IDR outage
+# cannot block a merge. When IDR is unreachable the run still fails, and the job
+# summary and an error annotation say that IDR was down rather than the product.
+#
+# Third-party actions are pinned to full commit SHAs; the comment names the release.
+
+name: Nightly IDR
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+# Explicit bash runs with -o pipefail (the implicit default has no pipefail).
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHON_VERSION: "3.12"
+  F1_REF: idr:6001240
+  # The hosts the IDR source reads (src/bioimage_agent/sources/idr.py).
+  IDR_API: https://idr.openmicroscopy.org
+  IDR_ZARR: https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4
+
+jobs:
+  idr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          # Same --no-dev dependency set and key as the CI web and docker jobs.
+          cache-suffix: runtime
+
+      - name: State, model and output locations
+        run: |
+          echo "BIA_HOME=$RUNNER_TEMP/bia-home" >> "$GITHUB_ENV"
+          echo "CELLPOSE_LOCAL_MODELS_PATH=$RUNNER_TEMP/cellpose-models" >> "$GITHUB_ENV"
+          echo "OUT=$RUNNER_TEMP/nightly-idr" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/nightly-idr"
+
+      - name: Cellpose weights cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/cellpose-models
+          key: cellpose-nuclei-${{ runner.os }}-${{ hashFiles('src/bioimage_agent/engines/cellpose.py') }}
+
+      - name: Python environment (uv sync --frozen)
+        run: uv sync --frozen --no-dev
+
+      - name: Cellpose weights (download on a cache miss, verify the pins)
+        run: >-
+          uv run --frozen --no-sync python -c "from bioimage_agent.engines.cellpose import CellposeEngine;
+          from bioimage_agent.settings import Settings;
+          print('weights ok:', sorted(CellposeEngine(Settings()).ensure_weights()))"
+
+      # Records whether IDR answers at all, so a failure below is attributed correctly.
+      - name: IDR reachability
+        id: reach
+        run: |
+          reachable=true
+          for url in "$IDR_API/" "$IDR_ZARR/"; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 --retry 2 --retry-delay 10 "$url") || code=000
+            echo "$url -> HTTP $code" | tee -a "$OUT/reachability.txt"
+            # Any HTTP answer below 500 means the host is up (the bucket root may answer 403 or 404).
+            if [ "$code" = "000" ] || [ "$code" -ge 500 ]; then
+              reachable=false
+            fi
+          done
+          echo "reachable=$reachable" >> "$GITHUB_OUTPUT"
+          if [ "$reachable" != true ]; then
+            echo "::error title=IDR unreachable::IDR did not answer (see reachability.txt); the F1 checks below are expected to fail for that reason."
+          fi
+
+      - name: bia inspect F1
+        id: inspect
+        continue-on-error: true
+        run: uv run --frozen --no-sync bia inspect "$F1_REF" --json > "$OUT/inspect.json"
+
+      - name: bia segment F1 (cellpose)
+        id: segment
+        continue-on-error: true
+        run: |
+          uv run --frozen --no-sync bia segment "$F1_REF" --engine cellpose --json > "$OUT/segment.json"
+          uv run --frozen --no-sync python -c "import json, sys; job = json.load(open(sys.argv[1])); print(job['state'], job['run_id'], job.get('object_count')); sys.exit(0 if job['state'] == 'succeeded' and (job.get('object_count') or 0) > 0 else 1)" "$OUT/segment.json"
+
+      - name: Keep the F1 run directory
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -d "$BIA_HOME/runs" ]; then cp -R "$BIA_HOME/runs" "$OUT/runs"; fi
+
+      - name: Report
+        if: ${{ !cancelled() }}
+        env:
+          # true or false once the reachability step ran; empty when an earlier step failed.
+          REACHABLE: ${{ steps.reach.outputs.reachable }}
+          INSPECT: ${{ steps.inspect.outcome }}
+          SEGMENT: ${{ steps.segment.outcome }}
+        run: |
+          {
+            echo "## Nightly IDR (F1 $F1_REF)"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| IDR reachable | ${REACHABLE:-not checked} |"
+            echo "| bia inspect | $INSPECT |"
+            echo "| bia segment --engine cellpose | $SEGMENT |"
+            echo
+            if [ "$REACHABLE" = false ]; then
+              echo "**IDR was unreachable during this run.** A failure here reflects the IDR outage, not a product regression; re-run with workflow_dispatch once IDR answers."
+            elif [ -z "$REACHABLE" ]; then
+              echo "**A setup step failed before IDR was checked** (environment or Cellpose weights); see the failed step's log. IDR was not contacted."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$REACHABLE" ]; then
+            echo "::error title=Nightly IDR failed before IDR was checked::A setup step failed (see the first red step); inspect=$INSPECT segment=$SEGMENT."
+            exit 1
+          fi
+          if [ "$INSPECT" != success ] || [ "$SEGMENT" != success ]; then
+            if [ "$REACHABLE" = false ]; then
+              echo "::error title=Nightly IDR failed (IDR unreachable)::inspect=$INSPECT segment=$SEGMENT; IDR did not answer."
+            else
+              echo "::error title=Nightly IDR failed::inspect=$INSPECT segment=$SEGMENT while IDR answered; see the step logs and the nightly-idr artifact."
+            fi
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: nightly-idr
+          path: ${{ runner.temp }}/nightly-idr
+          if-no-files-found: error

@@ -7,7 +7,7 @@
  */
 
 import { Camera, Circle, Contrast, Image as ImageIcon, Layers, Maximize, RotateCw, Spline, ZoomIn, ZoomOut } from 'lucide-react';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, toErrorPayload, urls } from '../../api/client';
 import { useObjectDetails } from '../../api/queries';
@@ -88,7 +88,9 @@ export function Viewer({ meta, t: plT, z, renderChannels, labelRunId, runPlane, 
 
   // Latest values for controller callbacks without re-creating the viewer.
   const live = useRef({ labelRunId, ref: meta.ref, select, clearSelection, setViewer });
-  live.current = { labelRunId, ref: meta.ref, select, clearSelection, setViewer };
+  useLayoutEffect(() => {
+    live.current = { labelRunId, ref: meta.ref, select, clearSelection, setViewer };
+  });
   // Object picks: a plain click supersedes every earlier pick still in flight; Shift+clicks accumulate.
   const picks = useRef({ issued: 0, lastPlain: 0 });
 
@@ -163,8 +165,11 @@ export function Viewer({ meta, t: plT, z, renderChannels, labelRunId, runPlane, 
 
   const imageKey = renderChannels === null ? null : renderChannels.length === 0 ? '' : `${meta.ref}|${plT}|${z}|${encodeChannels(renderChannels)}`;
   const debouncedKey = useDebouncedValue(imageKey, 120);
+  // The plane and channels of the last settled key; recorded before the layer effect below reads it.
   const imageSpecInput = useRef({ ref: meta.ref, t: plT, z, channels: renderChannels });
-  if (imageKey === debouncedKey) imageSpecInput.current = { ref: meta.ref, t: plT, z, channels: renderChannels };
+  useEffect(() => {
+    if (imageKey === debouncedKey) imageSpecInput.current = { ref: meta.ref, t: plT, z, channels: renderChannels };
+  });
 
   useEffect(() => {
     if (!controller || debouncedKey === null) return;

@@ -255,6 +255,27 @@ export function Chip({ children, tone = 'default', title, icon }: { children: Re
   );
 }
 
+// ----------------------------------------------------------------------------- editable drafts
+
+/**
+ * Text being edited for a value owned elsewhere (store or props). An edit belongs
+ * to the `version` it was typed against: when the owned value changes (a commit,
+ * another control, a reload), uncommitted text is replaced by the new `source`.
+ * `version` defaults to `source`; pass the raw value when formatting can map
+ * different values to the same text.
+ */
+export function useSyncedDraft(source: string, version: string = source): [string, (draft: string) => void] {
+  const [edit, setEdit] = useState<string | null>(null);
+  const [seenVersion, setSeenVersion] = useState(version);
+  if (seenVersion !== version) {
+    // Adjusting state while rendering (react.dev "you might not need an effect"): React re-renders
+    // this component at once with the edit dropped, before anything is committed.
+    setSeenVersion(version);
+    setEdit(null);
+  }
+  return [seenVersion === version && edit !== null ? edit : source, setEdit];
+}
+
 // ----------------------------------------------------------------------------- errors
 
 /** Localised title and recovery for an error payload; server-specific recovery text is kept verbatim. */

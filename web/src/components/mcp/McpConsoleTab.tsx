@@ -29,7 +29,7 @@ export function McpConsoleTab() {
   const setFilter = useStudio((s) => s.setMcpFilter);
   const scrollRef = useRef<HTMLDivElement>(null);
   const filterId = useId();
-  const all = calls.data ?? [];
+  const all = useMemo(() => calls.data ?? [], [calls.data]);
   const shown = useMemo(() => filterCalls(all, filter.text, filter.errorsOnly), [all, filter.text, filter.errorsOnly]);
 
   const columns = useMemo(
@@ -68,6 +68,8 @@ export function McpConsoleTab() {
 
   const table = useTable({ features, columns, data: shown, getRowId: (c) => c.call_id });
   const rows = table.getRowModel().rows;
+  // The Studio is not built with React Compiler, so the compiler's skip notice for TanStack Virtual does not apply.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,

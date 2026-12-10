@@ -59,8 +59,12 @@ Apache-2.0, ISC, PSF); `uv export --frozen --no-dev` lists them.
 
 Build and test tools that are not shipped: Vite 8.4.2 (MIT), TypeScript 7.0.2
 (Apache-2.0), Vitest 5.1.2 (MIT), Playwright 1.65.2 (Apache-2.0),
-`@axe-core/playwright` 4.14.1 (MPL-2.0); Python: Ruff, pytest, jsonschema (MIT);
-uv (MIT OR Apache-2.0).
+`@axe-core/playwright` 4.14.1 (MPL-2.0), ESLint 10.16.0 with `@eslint/js`
+10.0.1, typescript-eslint 8.75.0, `eslint-plugin-react-hooks` 7.1.1 and
+`globals` 17.15.0 (MIT), `@typescript/typescript6` 6.0.2 (Apache-2.0, the
+TypeScript 6 API that typescript-eslint parses with); Python: Ruff, pytest,
+jsonschema (MIT); uv (MIT OR Apache-2.0). CI also runs the GitHub Actions
+listed in `.github/workflows/` and Anchore Syft (Apache-2.0) for the SBOM.
 
 ## Container base images
 

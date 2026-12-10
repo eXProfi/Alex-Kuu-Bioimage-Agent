@@ -124,7 +124,7 @@ export function formatEditableNumber(value: number, locale: string): string {
 
 /** Parses a number typed with either decimal separator; spaces (including group spaces) are ignored. Returns null for anything else. */
 export function parseEditableNumber(text: string): number | null {
-  const normalized = text.replace(/[\s  ]/g, '').replace(',', '.').replace(/^−/, '-');
+  const normalized = text.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.').replace(/^\u2212/, '-');
   if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(normalized)) return null;
   const value = Number(normalized);
   return Number.isFinite(value) ? value : null;

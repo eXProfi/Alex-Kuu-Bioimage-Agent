@@ -7,31 +7,18 @@
  * restores the presentation state.
  */
 
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { seriousViolations, startClean, waitForTiles } from './studio';
 
 const REF = process.env.BIA_E2E_REF ?? 'idr:6001240';
 const RUN = process.env.BIA_E2E_RUN ?? null;
 const EVIDENCE_DIR = fileURLToPath(new URL('../../docs/evidence/', import.meta.url));
-const STORAGE_KEY = 'bia.studio.v1';
 
 function evidencePath(name: string): string {
   mkdirSync(EVIDENCE_DIR, { recursive: true });
   return `${EVIDENCE_DIR}${name}`;
-}
-
-/** Starts every test in English with a clean presentation state (once per test, not on reload). */
-async function startClean(page: Page): Promise<void> {
-  await page.addInitScript(
-    ([key]) => {
-      if (sessionStorage.getItem('bia.e2e.initialised')) return;
-      sessionStorage.setItem('bia.e2e.initialised', '1');
-      localStorage.setItem(key as string, JSON.stringify({ state: { locale: 'en', showEngineering: true }, version: 1 }));
-    },
-    [STORAGE_KEY],
-  );
 }
 
 async function openImage(page: Page): Promise<void> {
@@ -41,12 +28,6 @@ async function openImage(page: Page): Promise<void> {
   await page.goto(`/?${params.toString()}`);
   await firstTile;
   await waitForTiles(page);
-}
-
-async function waitForTiles(page: Page): Promise<void> {
-  const viewer = page.getByRole('region', { name: 'Image viewer' });
-  await expect(viewer).toBeVisible();
-  await expect(viewer.getByText('Loading tiles…')).toHaveCount(0, { timeout: 90_000 });
 }
 
 /** Makes sure a successful run is shown; starts one when the image has none yet. */
@@ -71,13 +52,6 @@ async function selectedLabel(page: Page): Promise<number> {
   const match = /#(\d+)/.exec(text);
   expect(match, `inspector heading "${text}" names an object`).not.toBeNull();
   return Number(match?.[1]);
-}
-
-async function seriousViolations(page: Page) {
-  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-  return result.violations
-    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .map((v) => ({ id: v.id, impact: v.impact, help: v.help, targets: v.nodes.slice(0, 5).map((n) => n.target.join(' ')) }));
 }
 
 test.describe('Images tab', () => {

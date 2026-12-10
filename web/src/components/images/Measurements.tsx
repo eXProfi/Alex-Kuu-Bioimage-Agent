@@ -21,7 +21,7 @@ import { binIndex, binValues, finiteValues, median, suggestedBinCount } from '..
 import { useStudio } from '../../state/studio';
 import type { Workspace } from '../../state/workspace';
 import { CHART, EChart, axisStyle, type ChartOption } from '../charts/EChart';
-import { ErrorNote, IconButton, Panel, Tooltip } from '../ui';
+import { ErrorNote, IconButton, Panel, Tooltip, useSyncedDraft } from '../ui';
 
 const ROW_HEIGHT = 22;
 const VISIBLE_ROWS = 8;
@@ -73,11 +73,10 @@ function FilterField({ unitsAvailable }: { unitsAvailable: boolean }) {
   const { t } = useTranslation();
   const filter = useStudio((s) => s.table.filter);
   const setTable = useStudio((s) => s.setTable);
-  const [draft, setDraft] = useState(filter);
+  const [draft, setDraft] = useSyncedDraft(filter);
   const [issue, setIssue] = useState<string | null>(null);
   const id = useId();
   const helpId = useId();
-  useEffect(() => setDraft(filter), [filter]);
 
   const apply = () => {
     const parsed = parseFilter(draft, { unitsAvailable });
@@ -173,6 +172,8 @@ function MeasurementTable({ rows, units, selection, onSelect }: { rows: MRow[]; 
 
   const tableInstance = useTable({ features, columns, data: rows, getRowId: (r) => String(r.label) });
   const modelRows = tableInstance.getRowModel().rows;
+  // The Studio is not built with React Compiler, so the compiler's skip notice for TanStack Virtual does not apply.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: modelRows.length,
     getScrollElement: () => scrollRef.current,

@@ -9,10 +9,20 @@ measured on the client side with the same compact serializer the server uses
 for its traffic log. The transcript (sizes, latencies, summaries and every
 check) is written as JSON; the exit code is 0 only when every check passed.
 
+``--offline`` needs no network: before the session it writes the synthetic F2
+demo image with the product's ``bia demo-data --json`` command (by default the
+``--stdio-cmd`` with its ``mcp`` subcommand replaced, so it runs with the same
+image, mounts and environment as the server), checks through ``find_images``
+that the server sees that image, and segments it with the ``baseline`` engine
+unless ``--engine`` says otherwise.
+
 Examples::
 
     python scripts/mcp_smoke.py --stdio-cmd "bia mcp --transport stdio"
     python scripts/mcp_smoke.py --url http://127.0.0.1:8765/mcp   # token from --token or BIA_TOKEN
+    python scripts/mcp_smoke.py --offline --stdio-cmd "bia mcp --transport stdio" --out smoke.json
+    python scripts/mcp_smoke.py --offline --engine cellpose \
+        --stdio-cmd "docker run -i --rm -v bia-runs:/runs -v bia-data:/data bioimage-agent:cpu mcp --transport stdio"
 """
 
 from __future__ import annotations
@@ -26,6 +36,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import sys
 import time
 import uuid
@@ -63,6 +74,12 @@ PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
 NUCLEAR_STAIN: Final = re.compile(r"dapi|hoechst|dna|nuc", re.IGNORECASE)
 FORBIDDEN_REMOTE: Final = "zarr:https://example.com/x.zarr"
 FORBIDDEN_PATH: Final = "file:../../outside.tif"
+ONLINE_REF: Final = "idr:6001240"
+DEMO_DATA_ARGS: Final = ("demo-data", "--json")
+DEMO_DATA_TIMEOUT_S: Final = 300.0
+OUTPUT_TAIL: Final = 2000
+ONLINE_OUT: Final = Path("docs/evidence/mcp_smoke_task_0002.json")
+OFFLINE_OUT: Final = Path("docs/evidence/mcp_smoke_offline.json")
 
 
 # --------------------------------------------------------------------------- client-side measurement
@@ -375,6 +392,57 @@ def _artifact_digest(contents: types.BlobResourceContents, data: bytes) -> str:
 # --------------------------------------------------------------------------- the transcript
 
 
+def derive_demo_data_cmd(stdio_cmd: str) -> list[str] | None:
+    """``stdio_cmd`` with its ``mcp`` subcommand and options replaced by ``demo-data --json``.
+
+    ``bia mcp --transport stdio`` becomes ``bia demo-data --json``; a ``docker run``
+    prefix keeps its mounts and environment, so the demo image lands in the data
+    root the server reads. ``None`` when the command has no ``mcp`` token.
+    """
+    argv = _command(stdio_cmd)
+    positions = [i for i, token in enumerate(argv) if token == "mcp"]
+    return [*argv[: positions[-1]], *DEMO_DATA_ARGS] if positions else None
+
+
+def _executable(argv: list[str]) -> list[str]:
+    """``argv`` with its program resolved on PATH (and a relative path made absolute), as the stdio client does."""
+    found = shutil.which(argv[0])
+    return [os.path.abspath(found) if found else argv[0], *argv[1:]]
+
+
+def _tail(data: bytes) -> str:
+    return data.decode("utf-8", errors="replace")[-OUTPUT_TAIL:]
+
+
+async def _ensure_demo_data(args: argparse.Namespace, smoke: Smoke, deadline: float) -> bool:
+    """Write the F2 demo image through the product CLI and take its reference as ``args.ref``."""
+    async with smoke.step("demo_data", None) as step:
+        argv: list[str] = args.demo_data_argv
+        step.summary["command"] = argv
+        remaining = max(1.0, min(DEMO_DATA_TIMEOUT_S, deadline - time.monotonic()))
+        with anyio.fail_after(remaining):
+            # stdin is closed at once: a `docker run -i` prefix must not wait for input.
+            done = await anyio.run_process(_executable(argv), input=b"", check=False)
+        step.summary["exit_code"] = done.returncode
+        if not step.check("exit code 0", done.returncode == 0, _tail(done.stderr) or None):
+            raise StepAborted
+        try:
+            refs = json.loads(done.stdout)
+        except ValueError as exc:
+            step.check("stdout is JSON", False, f"{exc}: {_tail(done.stdout)}")
+            raise StepAborted from exc
+        step.summary["refs"] = refs
+        if not step.check(
+            "a list of local image references",
+            isinstance(refs, list) and bool(refs) and all(isinstance(r, str) and r.startswith("file:") for r in refs),
+            refs,
+        ):
+            raise StepAborted
+        args.ref = refs[0]
+        return True
+    return False
+
+
 async def run(args: argparse.Namespace) -> dict[str, Any]:
     tap = Tap()
     smoke = Smoke(tap)
@@ -403,6 +471,10 @@ async def _transcript(
     deadline: float,
 ) -> None:
     state: dict[str, Any] = {}
+
+    if args.offline and not await _ensure_demo_data(args, smoke, deadline):
+        smoke.failed("session", "the demo image could not be written; nothing else can run")
+        return
 
     async with smoke.step("initialize", INITIALIZE_BUDGET) as step:
         await stack.enter_async_context(client)
@@ -445,6 +517,14 @@ async def _transcript(
         step.check("next call suggested", bool(data.get("next")))
         engine = engines.get(args.engine, {})
         step.check(f"engine {args.engine} available", engine.get("available") is True, engine.get("reason"))
+
+    if args.offline:
+        async with smoke.step("find_demo_image") as step:
+            name = args.ref.rsplit("/", 1)[-1]
+            page = _expect_success(step, await client.call_tool("find_images", {"query": name}))
+            refs = [item.get("ref") for item in page.get("items", []) if isinstance(item, dict)]
+            step.summary = {"query": name, "refs": refs, "total": page.get("total")}
+            step.check("server lists the demo image", args.ref in refs, refs)
 
     async with smoke.step("inspect_image") as step:
         image = _expect_success(step, await client.call_tool("inspect_image", {"ref": args.ref}))
@@ -626,6 +706,8 @@ def _report(args: argparse.Namespace, smoke: Smoke, started_at: datetime, server
         "client": {"name": CLIENT_NAME, "version": __version__, "mode": "legacy (initialize handshake)"},
         "server": server,
         "options": {
+            "offline": args.offline,
+            "demo_data_command": args.demo_data_argv,
             "ref": args.ref,
             "channel": args.channel,
             "engine": args.engine,
@@ -660,16 +742,53 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     target.add_argument("--stdio-cmd", help='Command serving MCP on stdio, e.g. "bia mcp --transport stdio"')
     target.add_argument("--url", help="Streamable HTTP endpoint, e.g. http://127.0.0.1:8765/mcp")
     parser.add_argument("--token", default=os.environ.get("BIA_TOKEN"), help="Bearer token (default: BIA_TOKEN)")
-    parser.add_argument("--ref", default="idr:6001240", help="Image to segment")
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Use only the synthetic F2 demo image (written with `bia demo-data`); no network access",
+    )
+    parser.add_argument(
+        "--demo-data-cmd",
+        help="With --offline: command that writes the demo image into the server's data root and prints its "
+        "references as JSON (default: --stdio-cmd with `mcp ...` replaced by `demo-data --json`)",
+    )
+    parser.add_argument("--ref", help=f"Image to segment (default {ONLINE_REF}; with --offline the demo image)")
     parser.add_argument("--channel", type=int, help="Channel index (default: nuclear stain by name, else 0)")
-    parser.add_argument("--engine", default="cellpose", choices=["cellpose", "baseline"])
+    parser.add_argument(
+        "--engine", choices=["cellpose", "baseline"], help="Segmentation engine (default cellpose; baseline offline)"
+    )
     parser.add_argument("--level", type=int, help="Pyramid level (default: the server's)")
     parser.add_argument("--timeout", type=float, default=600.0, help="Seconds the whole transcript may take")
     parser.add_argument("--filter", default="area_um2 > 30", help="measurements filter")
-    parser.add_argument("--out", type=Path, default=Path("docs/evidence/mcp_smoke_task_0002.json"))
+    parser.add_argument(
+        "--out",
+        type=Path,
+        help=f"Transcript JSON (default {ONLINE_OUT}; with --offline {OFFLINE_OUT})",
+    )
     args = parser.parse_args(argv)
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
+    args.demo_data_argv = None
+    if args.offline:
+        if args.ref is not None:
+            parser.error("--offline segments the demo image; --ref cannot be combined with it")
+        if args.demo_data_cmd:
+            args.demo_data_argv = _command(args.demo_data_cmd)
+        elif args.stdio_cmd:
+            args.demo_data_argv = derive_demo_data_cmd(args.stdio_cmd)
+        if not args.demo_data_argv:
+            parser.error(
+                "--offline needs --demo-data-cmd (a command such as `bia demo-data --json` that writes into the "
+                "server's data root) when it cannot be derived from an `... mcp ...` --stdio-cmd"
+            )
+    elif args.demo_data_cmd:
+        parser.error("--demo-data-cmd is used only with --offline")
+    if args.out is None:
+        args.out = OFFLINE_OUT if args.offline else ONLINE_OUT
+    if args.engine is None:
+        args.engine = "baseline" if args.offline else "cellpose"
+    if args.ref is None and not args.offline:
+        args.ref = ONLINE_REF
     return args
 
 

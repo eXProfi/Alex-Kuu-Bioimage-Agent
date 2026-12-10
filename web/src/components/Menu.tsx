@@ -40,10 +40,17 @@ export function Menu({ label, trigger, children, align = 'right', className }: M
     [],
   );
 
+  // Closing with focus return is a state change; the effect below moves focus after the commit,
+  // so `close` can be handed to item renderers without touching refs during render.
+  const [focusReturns, setFocusReturns] = useState(0);
   const close = useCallback((restoreFocus = true) => {
     setOpen(false);
-    if (restoreFocus) buttonRef.current?.focus();
+    if (restoreFocus) setFocusReturns((n) => n + 1);
   }, []);
+
+  useEffect(() => {
+    if (focusReturns > 0) buttonRef.current?.focus();
+  }, [focusReturns]);
 
   useEffect(() => {
     if (!open) return;
@@ -130,7 +137,7 @@ export function Menu({ label, trigger, children, align = 'right', className }: M
         hidden={!open}
         onKeyDown={onMenuKeyDown}
       >
-        {open ? children(() => close()) : null}
+        {open ? children(close) : null}
       </div>
     </div>
   );

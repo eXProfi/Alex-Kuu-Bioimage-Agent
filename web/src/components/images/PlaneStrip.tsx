@@ -17,15 +17,14 @@ import { clampIndex, levelFits, type PlaneState, stepIndex } from '../../lib/pla
 import { useStudio } from '../../state/studio';
 import type { ResolvedChannel, Workspace } from '../../state/workspace';
 import { CHART, EChart, axisStyle, type ChartOption } from '../charts/EChart';
-import { Button, ErrorNote, Panel } from '../ui';
+import { Button, ErrorNote, Panel, useSyncedDraft } from '../ui';
 
 // ----------------------------------------------------------------------------- plane sliders
 
 function PlaneSlider({ short, label, value, size, onChange }: { short: string; label: string; value: number; size: number; onChange: (v: number) => void }) {
   const { t } = useTranslation();
   const id = useId();
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
+  const [draft, setDraft] = useSyncedDraft(String(value));
   const fill = size > 1 ? (value / (size - 1)) * 100 : 0;
   const commit = () => {
     const parsed = Number(draft);
@@ -147,8 +146,7 @@ function NumberField({ label, short, value, onCommit, invalid }: { label: string
   const { i18n } = useTranslation();
   const lang = i18n.language;
   const id = useId();
-  const [draft, setDraft] = useState(formatEditableNumber(value, lang));
-  useEffect(() => setDraft(formatEditableNumber(value, lang)), [value, lang]);
+  const [draft, setDraft] = useSyncedDraft(formatEditableNumber(value, lang), `${value}|${lang}`);
   const commit = () => {
     const v = parseEditableNumber(draft);
     if (v !== null) onCommit(v);

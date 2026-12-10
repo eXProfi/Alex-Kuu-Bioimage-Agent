@@ -2363,15 +2363,17 @@ input[type='range']:focus-visible {
   grid-column: 1 / -1;
 }
 
+/* Commands wrap instead of scrolling: the whole command stays readable in a narrow
+   panel and no scroll region needs keyboard access (WCAG 2.1.1). */
 .cmd {
   display: block;
   max-width: 100%;
   padding: 4px 8px;
-  overflow-x: auto;
   border: 1px solid var(--border-soft);
   border-radius: 3px;
   background: var(--panel-sunken);
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   user-select: all;
 }
 
