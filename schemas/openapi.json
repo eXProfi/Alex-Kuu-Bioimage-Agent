@@ -196,6 +196,268 @@
         "title": "ArtifactInfo",
         "type": "object"
       },
+      "AssistantContext": {
+        "additionalProperties": false,
+        "description": "What the Studio has open when the question is asked; given to the agent as context.",
+        "properties": {
+          "ref": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "title": "AssistantContext",
+        "type": "object"
+      },
+      "AssistantMessageRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "description": "The question; surrounding whitespace is removed and a blank question is rejected",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "AssistantMessageRequest",
+        "type": "object"
+      },
+      "AssistantStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "busy": {
+            "default": false,
+            "title": "Busy",
+            "type": "boolean"
+          },
+          "client": {
+            "title": "Client",
+            "type": "string"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "connected": {
+            "description": "The assistant's in-process MCP session is open",
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "endpoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Provider base URL (never a key)",
+            "title": "Endpoint"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How to configure the provider when it is not",
+            "title": "Hint"
+          },
+          "local": {
+            "default": false,
+            "description": "The provider runs on this machine (no cost)",
+            "title": "Local",
+            "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ollama",
+                  "anthropic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "configured",
+          "client",
+          "connected"
+        ],
+        "title": "AssistantStatus",
+        "type": "object"
+      },
+      "AssistantTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "answered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At"
+          },
+          "asked_at": {
+            "format": "date-time",
+            "title": "Asked At",
+            "type": "string"
+          },
+          "checks": {
+            "description": "Self-check notes the assistant sent back to the model before it answered",
+            "items": {
+              "type": "string"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "numbers": {
+            "items": {
+              "$ref": "#/components/schemas/NumberCheck"
+            },
+            "title": "Numbers",
+            "type": "array"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "answered",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tool_calls": {
+            "items": {
+              "$ref": "#/components/schemas/ToolCallCard"
+            },
+            "title": "Tool Calls",
+            "type": "array"
+          },
+          "turn_id": {
+            "title": "Turn Id",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TokenUsage"
+          }
+        },
+        "required": [
+          "turn_id",
+          "question",
+          "asked_at",
+          "state"
+        ],
+        "title": "AssistantTurn",
+        "type": "object"
+      },
       "BatchCounts": {
         "additionalProperties": false,
         "properties": {
@@ -802,6 +1064,193 @@
         "title": "ChannelInfo",
         "type": "object"
       },
+      "Citation": {
+        "additionalProperties": false,
+        "properties": {
+          "filter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kind filter: the measurements filter",
+            "title": "Filter"
+          },
+          "in_text": {
+            "description": "The answer text names it (run ID or filter)",
+            "title": "In Text",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "run",
+              "filter",
+              "manifest"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "measured": {
+            "default": true,
+            "description": "kind filter: a measurements call with this filter on this run exists in the conversation",
+            "title": "Measured",
+            "type": "boolean"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "uri": {
+            "description": "bia:// resource the citation points to",
+            "title": "Uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "run_id",
+          "uri",
+          "in_text"
+        ],
+        "title": "Citation",
+        "type": "object"
+      },
+      "ColdStartReceipt": {
+        "additionalProperties": false,
+        "description": "Sizes of a fresh MCP session measured by the server's own traffic recorder (Cold start receipt).",
+        "properties": {
+          "client": {
+            "title": "Client",
+            "type": "string"
+          },
+          "measured_at": {
+            "format": "date-time",
+            "title": "Measured At",
+            "type": "string"
+          },
+          "protocol_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol Version"
+          },
+          "resource_templates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Resource Templates",
+            "type": "array"
+          },
+          "server": {
+            "description": "serverInfo name/version",
+            "title": "Server",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ColdStartStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tools",
+            "type": "array"
+          },
+          "transport": {
+            "enum": [
+              "http",
+              "stdio",
+              "in-process"
+            ],
+            "title": "Transport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "measured_at",
+          "client",
+          "session_id",
+          "transport",
+          "server",
+          "steps",
+          "tools",
+          "resource_templates"
+        ],
+        "title": "ColdStartReceipt",
+        "type": "object"
+      },
+      "ColdStartStep": {
+        "additionalProperties": false,
+        "properties": {
+          "budget_bytes": {
+            "description": "Byte budget of this response",
+            "minimum": 1.0,
+            "title": "Budget Bytes",
+            "type": "integer"
+          },
+          "latency_ms": {
+            "minimum": 0.0,
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "method": {
+            "description": "initialize, tools/list or tools/call",
+            "title": "Method",
+            "type": "string"
+          },
+          "request_bytes": {
+            "minimum": 0.0,
+            "title": "Request Bytes",
+            "type": "integer"
+          },
+          "response_bytes": {
+            "minimum": 0.0,
+            "title": "Response Bytes",
+            "type": "integer"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          },
+          "within_budget": {
+            "title": "Within Budget",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "method",
+          "request_bytes",
+          "response_bytes",
+          "latency_ms",
+          "budget_bytes",
+          "within_budget"
+        ],
+        "title": "ColdStartStep",
+        "type": "object"
+      },
       "ColumnSummary": {
         "additionalProperties": false,
         "properties": {
@@ -1065,6 +1514,78 @@
           "unchanged_keys"
         ],
         "title": "CompareReport",
+        "type": "object"
+      },
+      "Conversation": {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "description": "MCP clientInfo name the assistant connects with",
+            "title": "Client",
+            "type": "string"
+          },
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "0 for a local provider; null when not computed",
+            "title": "Cost Usd"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "ollama",
+              "anthropic"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "idle",
+              "running"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/AssistantTurn"
+            },
+            "title": "Turns",
+            "type": "array"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TokenUsage"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "created_at",
+          "provider",
+          "model",
+          "client",
+          "state",
+          "cost_usd"
+        ],
+        "title": "Conversation",
         "type": "object"
       },
       "DiameterEstimate": {
@@ -3255,6 +3776,69 @@
         "title": "MatchStats",
         "type": "object"
       },
+      "McpBudgets": {
+        "additionalProperties": false,
+        "properties": {
+          "initialize": {
+            "title": "Initialize",
+            "type": "integer"
+          },
+          "inspect_image": {
+            "title": "Inspect Image",
+            "type": "integer"
+          },
+          "overlay_png": {
+            "title": "Overlay Png",
+            "type": "integer"
+          },
+          "overview": {
+            "title": "Overview",
+            "type": "integer"
+          },
+          "result": {
+            "title": "Result",
+            "type": "integer"
+          },
+          "tools_list": {
+            "title": "Tools List",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "initialize",
+          "tools_list",
+          "overview",
+          "inspect_image",
+          "result",
+          "overlay_png"
+        ],
+        "title": "McpBudgets",
+        "type": "object"
+      },
+      "McpCallDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "call": {
+            "$ref": "#/components/schemas/McpCallRecord"
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpExchange"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when the bodies are no longer kept"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "title": "McpCallDetail",
+        "type": "object"
+      },
       "McpCallRecord": {
         "additionalProperties": false,
         "properties": {
@@ -3285,6 +3869,18 @@
             ],
             "title": "Error Code"
           },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ErrorPayload message of a failed call",
+            "title": "Error Message"
+          },
           "job_id": {
             "anyOf": [
               {
@@ -3310,6 +3906,18 @@
             "title": "Ok",
             "type": "boolean"
           },
+          "recovery": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ErrorPayload recovery of a failed call",
+            "title": "Recovery"
+          },
           "request_bytes": {
             "minimum": 0.0,
             "title": "Request Bytes",
@@ -3331,6 +3939,18 @@
             ],
             "title": "Run Id"
           },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "MCP session that sent the request",
+            "title": "Session Id"
+          },
           "tool": {
             "anyOf": [
               {
@@ -3345,7 +3965,8 @@
           "transport": {
             "enum": [
               "http",
-              "stdio"
+              "stdio",
+              "in-process"
             ],
             "title": "Transport",
             "type": "string"
@@ -3405,7 +4026,8 @@
           "transport": {
             "enum": [
               "http",
-              "stdio"
+              "stdio",
+              "in-process"
             ],
             "title": "Transport",
             "type": "string"
@@ -3420,6 +4042,101 @@
           "calls"
         ],
         "title": "McpClientInfo",
+        "type": "object"
+      },
+      "McpExchange": {
+        "additionalProperties": false,
+        "description": "The complete JSON-RPC request and response of one recorded call, as compact JSON text.\n\nKept in memory for the most recent calls only (Tool call inspector); a text\nlonger than the kept limit is cut and flagged, its byte size stays in the record.",
+        "properties": {
+          "request": {
+            "title": "Request",
+            "type": "string"
+          },
+          "request_truncated": {
+            "default": false,
+            "title": "Request Truncated",
+            "type": "boolean"
+          },
+          "response": {
+            "title": "Response",
+            "type": "string"
+          },
+          "response_truncated": {
+            "default": false,
+            "title": "Response Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request",
+          "response"
+        ],
+        "title": "McpExchange",
+        "type": "object"
+      },
+      "McpLimits": {
+        "additionalProperties": false,
+        "description": "Security & limits: what an MCP or REST client may reach and how large answers may be.",
+        "properties": {
+          "allowed_hosts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Hosts",
+            "type": "array"
+          },
+          "bind": {
+            "description": "host:port the server listens on",
+            "title": "Bind",
+            "type": "string"
+          },
+          "budgets": {
+            "$ref": "#/components/schemas/McpBudgets"
+          },
+          "data_root": {
+            "title": "Data Root",
+            "type": "string"
+          },
+          "max_download_bytes": {
+            "minimum": 0.0,
+            "title": "Max Download Bytes",
+            "type": "integer"
+          },
+          "max_plane_side": {
+            "minimum": 0.0,
+            "title": "Max Plane Side",
+            "type": "integer"
+          },
+          "offline": {
+            "title": "Offline",
+            "type": "boolean"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/QueueStatus"
+          },
+          "runs_dir": {
+            "title": "Runs Dir",
+            "type": "string"
+          },
+          "token_required": {
+            "description": "Every API and MCP request needs the bearer token",
+            "title": "Token Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allowed_hosts",
+          "data_root",
+          "runs_dir",
+          "max_download_bytes",
+          "max_plane_side",
+          "queue",
+          "bind",
+          "token_required",
+          "offline",
+          "budgets"
+        ],
+        "title": "McpLimits",
         "type": "object"
       },
       "MeasurementsPage": {
@@ -3668,6 +4385,51 @@
           "available"
         ],
         "title": "NapariStatus",
+        "type": "object"
+      },
+      "NumberCheck": {
+        "additionalProperties": false,
+        "description": "A number in the answer: whether a tool call of the conversation holds it and whether the answer cites it.",
+        "properties": {
+          "cited": {
+            "default": true,
+            "description": "The answer names its source: a run ID the tools returned, or a Sources line when no run was used",
+            "title": "Cited",
+            "type": "boolean"
+          },
+          "end": {
+            "minimum": 0.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "grounded": {
+            "description": "A tool argument or tool result of the conversation contains this value",
+            "title": "Grounded",
+            "type": "boolean"
+          },
+          "in_question": {
+            "default": false,
+            "description": "Not grounded, but a question of the conversation holds it (the user's number, not a measurement)",
+            "title": "In Question",
+            "type": "boolean"
+          },
+          "start": {
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "start",
+          "end",
+          "grounded"
+        ],
+        "title": "NumberCheck",
         "type": "object"
       },
       "ObjectDetail": {
@@ -5042,6 +5804,105 @@
         "title": "TileProgress",
         "type": "object"
       },
+      "TokenUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "input_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Output Tokens",
+            "type": "integer"
+          }
+        },
+        "title": "TokenUsage",
+        "type": "object"
+      },
+      "ToolCallCard": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "title": "Arguments",
+            "type": "object"
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "index": {
+            "description": "1-based position within the turn",
+            "minimum": 1.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "latency_ms": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "request_bytes": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Request Bytes",
+            "type": "integer"
+          },
+          "response_bytes": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Response Bytes",
+            "type": "integer"
+          },
+          "result": {
+            "description": "Parsed JSON of the tool result text (text when not JSON)",
+            "title": "Result"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "ok",
+              "error"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "tool",
+          "arguments",
+          "state"
+        ],
+        "title": "ToolCallCard",
+        "type": "object"
+      },
       "TrackingRecord": {
         "additionalProperties": false,
         "properties": {
@@ -5253,6 +6114,194 @@
         ],
         "title": "TrackingStatus",
         "type": "object"
+      },
+      "Transcript": {
+        "additionalProperties": false,
+        "description": "Exported assistant conversation (``bia.transcript/1``): the JSON receipt beside the Markdown.",
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "exported_at": {
+            "format": "date-time",
+            "title": "Exported At",
+            "type": "string"
+          },
+          "mcp_client": {
+            "title": "Mcp Client",
+            "type": "string"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/TranscriptProvider"
+          },
+          "schema": {
+            "const": "bia.transcript/1",
+            "default": "bia.transcript/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TranscriptTotals"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/AssistantTurn"
+            },
+            "title": "Turns",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "created_at",
+          "exported_at",
+          "product",
+          "version",
+          "mcp_client",
+          "provider",
+          "turns",
+          "totals"
+        ],
+        "title": "Transcript",
+        "type": "object"
+      },
+      "TranscriptProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "endpoint": {
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "input_tokens": {
+            "minimum": 0.0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "local": {
+            "title": "Local",
+            "type": "boolean"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "ollama",
+              "anthropic"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "output_tokens": {
+            "minimum": 0.0,
+            "title": "Output Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "model",
+          "endpoint",
+          "local",
+          "cost_usd",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "title": "TranscriptProvider",
+        "type": "object"
+      },
+      "TranscriptTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "failed_calls": {
+            "minimum": 0.0,
+            "title": "Failed Calls",
+            "type": "integer"
+          },
+          "request_bytes": {
+            "minimum": 0.0,
+            "title": "Request Bytes",
+            "type": "integer"
+          },
+          "response_bytes": {
+            "minimum": 0.0,
+            "title": "Response Bytes",
+            "type": "integer"
+          },
+          "self_checks": {
+            "default": 0,
+            "description": "Answers sent back to the model by the self-check",
+            "minimum": 0.0,
+            "title": "Self Checks",
+            "type": "integer"
+          },
+          "tool_calls": {
+            "minimum": 0.0,
+            "title": "Tool Calls",
+            "type": "integer"
+          },
+          "turns": {
+            "minimum": 0.0,
+            "title": "Turns",
+            "type": "integer"
+          },
+          "uncited_numbers": {
+            "description": "Answer numbers in answers that cite no run or Sources line",
+            "minimum": 0.0,
+            "title": "Uncited Numbers",
+            "type": "integer"
+          },
+          "ungrounded_numbers": {
+            "description": "Answer numbers that no tool argument or result contains",
+            "minimum": 0.0,
+            "title": "Ungrounded Numbers",
+            "type": "integer"
+          },
+          "unmeasured_filters": {
+            "default": 0,
+            "description": "Cited filters that no measurements call applied to the cited run",
+            "minimum": 0.0,
+            "title": "Unmeasured Filters",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turns",
+          "tool_calls",
+          "failed_calls",
+          "request_bytes",
+          "response_bytes",
+          "ungrounded_numbers",
+          "uncited_numbers"
+        ],
+        "title": "TranscriptTotals",
+        "type": "object"
       }
     }
   },
@@ -5263,6 +6312,255 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/assistant": {
+      "get": {
+        "operationId": "assistant_status_api_assistant_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Assistant Status",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/assistant/conversations": {
+      "post": {
+        "operationId": "create_conversation_api_assistant_conversations_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Create Conversation",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/assistant/conversations/{conversation_id}": {
+      "get": {
+        "operationId": "get_conversation_api_assistant_conversations__conversation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Get Conversation",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/assistant/conversations/{conversation_id}/messages": {
+      "post": {
+        "description": "Register the question and answer it in the background; poll the conversation until it is idle.",
+        "operationId": "ask_api_assistant_conversations__conversation_id__messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantMessageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Ask",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/assistant/conversations/{conversation_id}/transcript.json": {
+      "get": {
+        "operationId": "transcript_json_api_assistant_conversations__conversation_id__transcript_json_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcript"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Transcript Json",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/assistant/conversations/{conversation_id}/transcript.md": {
+      "get": {
+        "operationId": "transcript_markdown_api_assistant_conversations__conversation_id__transcript_md_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/markdown": {}
+            },
+            "description": "Markdown transcript"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Transcript Markdown",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
     "/api/batches": {
       "get": {
         "operationId": "list_batches_api_batches_get",
@@ -6376,6 +7674,50 @@
         ]
       }
     },
+    "/api/mcp/calls/{call_id}": {
+      "get": {
+        "operationId": "mcp_call_detail_api_mcp_calls__call_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "call_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Call Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpCallDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Mcp Call Detail",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
     "/api/mcp/clients": {
       "get": {
         "operationId": "mcp_clients_api_mcp_clients_get",
@@ -6406,6 +7748,107 @@
           }
         },
         "summary": "Mcp Clients",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/mcp/cold-start": {
+      "get": {
+        "description": "The most recent receipt of this server process, ``null`` before the first measurement.",
+        "operationId": "last_cold_start_api_mcp_cold_start_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ColdStartReceipt"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Last Cold Start Api Mcp Cold Start Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Last Cold Start",
+        "tags": [
+          "mcp"
+        ]
+      },
+      "post": {
+        "description": "Open a fresh in-process MCP session and record initialize, tools/list and overview sizes.",
+        "operationId": "measure_cold_start_api_mcp_cold_start_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColdStartReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Measure Cold Start",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/mcp/limits": {
+      "get": {
+        "operationId": "mcp_limits_api_mcp_limits_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpLimits"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Mcp Limits",
         "tags": [
           "mcp"
         ]

@@ -26,6 +26,7 @@ from bioimage_agent.api.schema_export import export_schemas, run_schema
 from bioimage_agent.domain.errors import HTTP_STATUS, BiaError, ErrorCode
 from bioimage_agent.domain.types import (
     ArtifactInfo,
+    AssistantStatus,
     ChannelRender,
     ColumnSummary,
     EngineDescriptor,
@@ -112,6 +113,12 @@ class FakeApp:
         self.calls.append((name, args, kwargs))
         if name in self.fail:
             raise self.fail[name]
+
+    def assistant_status(self) -> AssistantStatus:
+        self._enter("assistant_status")
+        return AssistantStatus(
+            configured=False, hint="Set BIA_AGENT_PROVIDER.", client="studio-assistant", connected=False
+        )
 
     def status(self) -> StatusInfo:
         self._enter("status")

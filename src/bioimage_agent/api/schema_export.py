@@ -5,6 +5,7 @@
 * ``eval.schema.json`` — JSON Schema of an evaluation report (``bia.eval/1``).
 * ``compare.schema.json`` — JSON Schema of a run comparison (``bia.compare/1``).
 * ``batch.schema.json`` — JSON Schema of a batch summary (``bia.batch/1``).
+* ``transcript.schema.json`` — JSON Schema of an assistant transcript receipt (``bia.transcript/1``).
 * ``openapi.json`` — the REST API document.
 
 Output is deterministic (sorted keys, two-space indent, LF, trailing newline) so
@@ -30,11 +31,13 @@ from bioimage_agent.domain.types import (
     EVENTS_SCHEMA,
     MEASUREMENT_COLUMNS,
     RUN_SCHEMA,
+    TRANSCRIPT_SCHEMA,
     BatchInfo,
     CompareReport,
     EvalReport,
     Event,
     RunManifest,
+    Transcript,
 )
 
 __all__ = [
@@ -51,6 +54,7 @@ __all__ = [
     "missing_measurement_columns",
     "render",
     "run_schema",
+    "transcript_schema",
 ]
 
 JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
@@ -87,6 +91,10 @@ def batch_schema() -> dict[str, Any]:
     return _model_schema(BatchInfo, f"urn:bioimage-agent:schema:{BATCH_SCHEMA}", BATCH_SCHEMA)
 
 
+def transcript_schema() -> dict[str, Any]:
+    return _model_schema(Transcript, f"urn:bioimage-agent:schema:{TRANSCRIPT_SCHEMA}", TRANSCRIPT_SCHEMA)
+
+
 def render(document: dict[str, Any]) -> str:
     return json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
@@ -101,6 +109,7 @@ def generate() -> dict[str, str]:
         "eval.schema.json": render(eval_schema()),
         "compare.schema.json": render(compare_schema()),
         "batch.schema.json": render(batch_schema()),
+        "transcript.schema.json": render(transcript_schema()),
         "openapi.json": render(openapi_document()),
     }
 

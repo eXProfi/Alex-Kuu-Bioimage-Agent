@@ -6,12 +6,16 @@
 
 import { encodeChannels } from '../lib/tileGeometry';
 import type {
+  AssistantMessageRequest,
+  AssistantStatus,
   BatchInfo,
   BatchRequest,
   BatchSummary,
   ChannelRender,
+  ColdStartReceipt,
   CompareObjects,
   CompareReport,
+  Conversation,
   DiameterEstimate,
   DiameterRequest,
   EditSummary,
@@ -28,8 +32,10 @@ import type {
   LabelAt,
   LabelTileMode,
   Lineage,
+  McpCallDetail,
   McpCallRecord,
   McpClientInfo,
+  McpLimits,
   MeasurementsPage,
   NapariLaunch,
   ObjectDetail,
@@ -244,6 +250,14 @@ export const api = {
   mcpCalls: (limit: number, signal?: AbortSignal) =>
     request<McpCallRecord[]>('GET', '/api/mcp/calls', { query: { limit }, signal }),
   mcpClients: (signal?: AbortSignal) => request<McpClientInfo[]>('GET', '/api/mcp/clients', { signal }),
+  mcpCall: (callId: string, signal?: AbortSignal) => request<McpCallDetail>('GET', `/api/mcp/calls/${enc(callId)}`, { signal }),
+  mcpLimits: (signal?: AbortSignal) => request<McpLimits>('GET', '/api/mcp/limits', { signal }),
+  coldStart: (signal?: AbortSignal) => request<ColdStartReceipt | null>('GET', '/api/mcp/cold-start', { signal }),
+  measureColdStart: () => request<ColdStartReceipt>('POST', '/api/mcp/cold-start'),
+  assistant: (signal?: AbortSignal) => request<AssistantStatus>('GET', '/api/assistant', { signal }),
+  createConversation: () => request<Conversation>('POST', '/api/assistant/conversations'),
+  conversation: (id: string, signal?: AbortSignal) => request<Conversation>('GET', `/api/assistant/conversations/${enc(id)}`, { signal }),
+  ask: (id: string, body: AssistantMessageRequest) => request<Conversation>('POST', `/api/assistant/conversations/${enc(id)}/messages`, { body }),
   runHistory: (limit: number, signal?: AbortSignal) =>
     request<RunHistoryItem[]>('GET', '/api/runs/history', { query: { limit }, signal }),
   compareRuns: (a: string, b: string, signal?: AbortSignal) =>
@@ -285,6 +299,7 @@ export const urls = {
   qcThumbnail: (runId: string, index: number): string => `/api/runs/${enc(runId)}/qc/${index}/thumbnail`,
   evalArtifact: (evalId: string, name: string): string => `/api/evaluations/${enc(evalId)}/artifacts/${enc(name)}`,
   batchSummaryCsv: (batchId: string): string => `/api/batches/${enc(batchId)}/summary.csv`,
+  transcript: (conversationId: string, format: 'md' | 'json'): string => `/api/assistant/conversations/${enc(conversationId)}/transcript.${format}`,
   /** Event stream URL: live events only without `since`; buffered events after `since` first otherwise. */
   events: (since: number | null): string => {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

@@ -58,6 +58,8 @@ interface SessionState {
   paletteOpen: boolean;
   /** Live log lines per job ID, oldest first, derived from job events seen by this page. */
   jobLog: Record<string, JobLogLine[]>;
+  /** MCP call shown in the Tool call inspector; null follows the newest tool call. */
+  inspectCallId: string | null;
   addActivity: (entry: ActivityEntry, notify: boolean) => void;
   markAllRead: () => void;
   setConnection: (state: ConnectionState) => void;
@@ -65,6 +67,7 @@ interface SessionState {
   requestFocus: (rect: Omit<FocusRequest, 'nonce'>) => void;
   setPaletteOpen: (open: boolean) => void;
   appendJobLog: (jobId: string, lines: JobLogLine[]) => void;
+  setInspectCallId: (callId: string | null) => void;
 }
 
 export const useSession = create<SessionState>()((set) => ({
@@ -75,6 +78,8 @@ export const useSession = create<SessionState>()((set) => ({
   focusRequest: null,
   paletteOpen: false,
   jobLog: {},
+  inspectCallId: null,
+  setInspectCallId: (inspectCallId) => set({ inspectCallId }),
   addActivity: (entry, notify) =>
     set((s) => {
       if (s.activity.some((a) => a.id === entry.id)) return {};

@@ -15,6 +15,7 @@ import {
 import { ApiError, api, type MeasurementsQuery } from './client';
 import { parseNpy } from '../lib/npy';
 import type {
+  AssistantContext,
   BatchInfo,
   BatchRequest,
   DiameterRequest,
@@ -48,6 +49,11 @@ export const qk = {
   jobs: ['jobs'] as const,
   mcpCalls: ['mcp', 'calls'] as const,
   mcpClients: ['mcp', 'clients'] as const,
+  mcpCall: (callId: string) => ['mcp', 'call', callId] as const,
+  mcpLimits: ['mcp', 'limits'] as const,
+  coldStart: ['mcp', 'cold-start'] as const,
+  assistant: ['assistant', 'status'] as const,
+  conversation: (id: string) => ['assistant', 'conversation', id] as const,
   images: (query: string) => ['images', query] as const,
   browse: (query: string, folder: string) => ['browse', query, folder] as const,
   batches: ['batches'] as const,
@@ -419,6 +425,67 @@ export function useSaveLabels() {
     onSuccess: (manifest) => {
       client.setQueryData(qk.run(manifest.run_id), manifest);
       void client.invalidateQueries({ queryKey: qk.runs });
+    },
+  });
+}
+
+// ----------------------------------------------------------------------------- MCP Console and assistant (task_0009)
+
+/** One recorded MCP call with its request and response bodies (Tool call inspector). */
+export function useMcpCall(callId: string | null) {
+  return useQuery({
+    queryKey: qk.mcpCall(callId ?? ''),
+    queryFn: ({ signal }) => api.mcpCall(callId as string, signal),
+    enabled: callId !== null,
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
+export function useMcpLimits() {
+  return useQuery({ queryKey: qk.mcpLimits, queryFn: ({ signal }) => api.mcpLimits(signal) });
+}
+
+export function useColdStart() {
+  return useQuery({ queryKey: qk.coldStart, queryFn: ({ signal }) => api.coldStart(signal), staleTime: Infinity });
+}
+
+export function useMeasureColdStart() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.measureColdStart(),
+    onSuccess: (receipt) => client.setQueryData(qk.coldStart, receipt),
+  });
+}
+
+export function useAssistantStatus() {
+  return useQuery({ queryKey: qk.assistant, queryFn: ({ signal }) => api.assistant(signal) });
+}
+
+/** Poll interval while the assistant answers (tool-call cards appear as they finish). */
+export const CONVERSATION_POLL_MS = 1000;
+
+export function useConversation(id: string | null) {
+  return useQuery({
+    queryKey: qk.conversation(id ?? ''),
+    queryFn: ({ signal }) => api.conversation(id as string, signal),
+    enabled: id !== null,
+    retry: false,
+    refetchInterval: (query) => (query.state.data?.state === 'running' ? CONVERSATION_POLL_MS : false),
+  });
+}
+
+/** Asks a question, creating the conversation first when there is none. Resolves with the conversation. */
+export function useAsk() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (args: { conversationId: string | null; text: string; context: AssistantContext | null }) => {
+      const id = args.conversationId ?? (await api.createConversation()).conversation_id;
+      return api.ask(id, { text: args.text, context: args.context });
+    },
+    onSuccess: (conversation) => {
+      client.setQueryData(qk.conversation(conversation.conversation_id), conversation);
+      void client.invalidateQueries({ queryKey: qk.assistant });
     },
   });
 }

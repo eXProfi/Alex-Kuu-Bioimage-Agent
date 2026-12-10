@@ -59,6 +59,8 @@ from bioimage_agent.domain.types import (
     ManifestChange,
     MatchStats,
     McpCallRecord,
+    McpExchange,
+    McpTransport,
     MeasurementsPage,
     Overview,
     PixelSize,
@@ -140,6 +142,7 @@ class FakeApp:
     """Implements the App methods the MCP surface calls, with inspectable side effects."""
 
     def __init__(self, settings: Settings, *, recent_runs: int = 20, channels: int = 2) -> None:
+        self.exchanges: dict[str, McpExchange] = {}
         self.settings = settings
         self.calls: list[McpCallRecord] = []
         self.seen: list[tuple[str, str | None, str]] = []
@@ -341,10 +344,15 @@ class FakeApp:
             raise BiaError(ErrorCode.RUN_NOT_FOUND, f"Run {run_id} does not exist.", field="run_id")
         return self.csv_path
 
-    def record_mcp_call(self, record: McpCallRecord) -> None:
+    def record_mcp_call(self, record: McpCallRecord, exchange: McpExchange | None = None) -> None:
         self.calls.append(record)
+        if exchange is not None:
+            self.exchanges[record.call_id] = exchange
 
-    def mcp_client_seen(self, session_id: str, client: str | None, transport: Literal["http", "stdio"]) -> None:
+    def mcp_calls(self, limit: int = 200) -> list[McpCallRecord]:
+        return list(reversed(self.calls))[:limit]
+
+    def mcp_client_seen(self, session_id: str, client: str | None, transport: McpTransport) -> None:
         self.seen.append((session_id, client, transport))
 
     def mcp_client_gone(self, session_id: str) -> None:

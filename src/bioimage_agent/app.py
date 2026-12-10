@@ -37,15 +37,18 @@ import numpy as np
 import pandas as pd
 
 from . import __version__, edits, evaluation, fixtures, groundtruth, labels_io, qc
+from .agent import Assistant, build_provider, build_transcript, configuration_hint, render_markdown
 from .batches import BatchHooks, BatchManager, new_idempotency_key, summary_csv
 from .domain.errors import BiaError, ErrorCode, label_file_too_large
 from .domain.ports import (
+    AgentProvider,
     CancelToken,
     DiameterEstimator,
     ImageSource,
     PinnedModelProvider,
     ProgressFn,
     SegmentationEngine,
+    ToolCaller,
     Tracker,
 )
 from .domain.types import (
@@ -55,6 +58,8 @@ from .domain.types import (
     IOU_THRESHOLDS,
     MEASUREMENT_COLUMNS,
     AreaBox,
+    AssistantMessageRequest,
+    AssistantStatus,
     BatchInfo,
     BatchRequest,
     BatchSummary,
@@ -62,6 +67,7 @@ from .domain.types import (
     ColumnSummary,
     CompareObjects,
     CompareReport,
+    Conversation,
     DiameterEstimate,
     DiameterRequest,
     EditSummary,
@@ -83,8 +89,11 @@ from .domain.types import (
     Lineage,
     LineageEdge,
     ManifestChange,
+    McpCallDetail,
     McpCallRecord,
     McpClientInfo,
+    McpExchange,
+    McpTransport,
     MeasurementsPage,
     MergeGroup,
     ModelPullReport,
@@ -108,6 +117,7 @@ from .domain.types import (
     StatusInfo,
     ThresholdMetrics,
     TrackingStatus,
+    Transcript,
 )
 from .environment import environment_record
 from .events import EventBus
@@ -154,6 +164,7 @@ COMPARE_CACHE_OBJECTS = 400_000
 MAX_EDIT_SIDE_PX = 4096
 MCP_CALLS_KEPT = 1000
 MCP_SESSIONS_KEPT = 256
+MCP_EXCHANGES_KEPT = 200  # complete request/response bodies kept for the Tool call inspector
 MAX_FIND_LIMIT = 200
 MAX_RUNS_LIMIT = 500
 MAX_MEASUREMENTS_LIMIT = 5000
@@ -364,6 +375,8 @@ class App:
         tracker: Tracker,
         start_worker: bool = True,
         watch_store: bool = False,
+        agent_provider: AgentProvider | None = None,
+        agent_hint: str | None = None,
     ) -> None:
         settings.ensure_dirs()
         self.settings = settings
@@ -382,6 +395,8 @@ class App:
         self._mcp_lock = threading.Lock()
         self._mcp_calls: deque[McpCallRecord] = deque(maxlen=MCP_CALLS_KEPT)
         self._mcp_sessions: OrderedDict[str, McpClientInfo] = OrderedDict()
+        self._mcp_exchanges: OrderedDict[str, McpExchange] = OrderedDict()
+        self.assistant = Assistant(agent_provider, hint=agent_hint)
         self._demo_lock = threading.Lock()
         self._ground_truth_lock = threading.Lock()
         self._import_lock = threading.Lock()  # one manual-edit import at a time: replays find the first child
@@ -1559,12 +1574,30 @@ class App:
 
     # -- MCP traffic ------------------------------------------------------------------------
 
-    def record_mcp_call(self, record: McpCallRecord) -> None:
+    def record_mcp_call(self, record: McpCallRecord, exchange: McpExchange | None = None) -> None:
         with self._mcp_lock:
             self._mcp_calls.append(record)
+            if exchange is not None:
+                self._mcp_exchanges[record.call_id] = exchange
+                while len(self._mcp_exchanges) > MCP_EXCHANGES_KEPT:
+                    self._mcp_exchanges.popitem(last=False)
         self.events.publish("mcp.call", record)
 
-    def mcp_client_seen(self, session_id: str, client: str | None, transport: Literal["http", "stdio"]) -> None:
+    def mcp_call_detail(self, call_id: str) -> McpCallDetail:
+        """One recorded call with its request and response bodies while they are kept (Tool call inspector)."""
+        with self._mcp_lock:
+            record = next((c for c in reversed(self._mcp_calls) if c.call_id == call_id), None)
+            exchange = self._mcp_exchanges.get(call_id)
+        if record is None:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Call {call_id!r} is not in the MCP traffic log.",
+                field="call_id",
+                recovery=f"Choose one of the last {MCP_CALLS_KEPT} calls from GET /api/mcp/calls.",
+            )
+        return McpCallDetail(call=record, exchange=exchange)
+
+    def mcp_client_seen(self, session_id: str, client: str | None, transport: McpTransport) -> None:
         """Register one request of an MCP session; the first sighting creates the session.
 
         ``calls`` counts the requests reported through this method. ``mcp.client``
@@ -1611,6 +1644,47 @@ class App:
         """Connected MCP sessions, most recently active first."""
         with self._mcp_lock:
             return list(reversed(self._mcp_sessions.values()))
+
+    # -- built-in assistant (task_0009) ----------------------------------------------------
+
+    async def attach_assistant_tools(self, caller: ToolCaller) -> None:
+        """Give the assistant its MCP session (opened by the HTTP interface on the product MCP server)."""
+        await self.assistant.attach(caller)
+
+    def detach_assistant_tools(self) -> None:
+        """Forget the assistant's MCP session (the server is stopping)."""
+        self.assistant.detach()
+
+    async def run_assistant_turn(self, conversation_id: str, turn_id: str) -> None:
+        """Answer a registered question (tool calls through the MCP session); never raises."""
+        await self.assistant.run_turn(conversation_id, turn_id)
+
+    def assistant_status(self) -> AssistantStatus:
+        return self.assistant.status()
+
+    def create_conversation(self) -> Conversation:
+        return self.assistant.create()
+
+    def conversation(self, conversation_id: str) -> Conversation:
+        return self.assistant.get(conversation_id)
+
+    def ask(self, conversation_id: str, request: AssistantMessageRequest) -> tuple[Conversation, str]:
+        """Register a question; the caller runs ``run_assistant_turn(conversation_id, turn_id)`` on its event loop."""
+        return self.assistant.begin_turn(conversation_id, request)
+
+    def transcript(self, conversation_id: str) -> Transcript:
+        conversation = self.assistant.get(conversation_id)
+        provider = self.assistant.provider
+        return build_transcript(
+            conversation,
+            product=PRODUCT_NAME,
+            version=__version__,
+            endpoint=provider.endpoint if provider is not None else "",
+            local=provider.local if provider is not None else False,
+        )
+
+    def transcript_markdown(self, conversation_id: str) -> str:
+        return render_markdown(self.transcript(conversation_id))
 
     # -- internals ----------------------------------------------------------------------------
 
@@ -1789,9 +1863,14 @@ def build_app(
     engines: Mapping[str, SegmentationEngine] | None = None,
     renderer: Renderer | None = None,
     tracker: Tracker | None = None,
+    agent_provider: AgentProvider | None = None,
 ) -> App:
     """Build the process's App. Collaborators default to the production modules."""
     settings = settings or Settings()
+    agent_hint = None
+    if agent_provider is None:
+        agent_hint = configuration_hint(settings)
+        agent_provider = build_provider(settings)
     if source_resolver is None or image_finder is None:
         from . import sources  # outer module, bound here at composition time
 
@@ -1814,6 +1893,8 @@ def build_app(
         tracker=tracker,
         start_worker=start_worker,
         watch_store=watch_store,
+        agent_provider=agent_provider,
+        agent_hint=agent_hint,
     )
 
 

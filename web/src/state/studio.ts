@@ -66,6 +66,8 @@ export interface StudioState {
   jobFilter: JobFilter;
   mcpFilter: { text: string; errorsOnly: boolean };
   recentRefs: string[];
+  /** Assistant conversation shown in the Assistant tab and exported from the MCP Console (server keeps it in memory). */
+  conversationId: string | null;
   /** Run opened in this session whose plane the viewer has not moved to yet (not persisted). */
   runToAlign: string | null;
 
@@ -96,6 +98,7 @@ export interface StudioState {
   setAnalysis: (patch: Partial<StudioState['analysis']>) => void;
   setJobFilter: (filter: JobFilter) => void;
   setMcpFilter: (patch: Partial<StudioState['mcpFilter']>) => void;
+  setConversationId: (id: string | null) => void;
 }
 
 type PersistedStudio = Omit<
@@ -121,6 +124,7 @@ type PersistedStudio = Omit<
   | 'setAnalysis'
   | 'setJobFilter'
   | 'setMcpFilter'
+  | 'setConversationId'
 >;
 
 export const DEFAULT_STUDIO: PersistedStudio = {
@@ -141,6 +145,7 @@ export const DEFAULT_STUDIO: PersistedStudio = {
   jobFilter: 'all',
   mcpFilter: { text: '', errorsOnly: false },
   recentRefs: [],
+  conversationId: null,
 };
 
 export function clampInspectorWidth(width: number): number {
@@ -213,6 +218,7 @@ export function sanitizePersisted(raw: unknown): PersistedStudio {
       errorsOnly: mcpFilter.errorsOnly === true,
     },
     recentRefs: Array.isArray(s.recentRefs) ? s.recentRefs.filter((r): r is string => typeof r === 'string').slice(0, 8) : [],
+    conversationId: typeof s.conversationId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(s.conversationId) ? s.conversationId : null,
   };
 }
 
@@ -277,6 +283,7 @@ export const useStudio = create<StudioState>()(
       setAnalysis: (patch) => set((s) => ({ analysis: { ...s.analysis, ...patch } })),
       setJobFilter: (jobFilter) => set({ jobFilter }),
       setMcpFilter: (patch) => set((s) => ({ mcpFilter: { ...s.mcpFilter, ...patch } })),
+      setConversationId: (conversationId) => set({ conversationId }),
     }),
     {
       name: STUDIO_STORAGE_KEY,
@@ -300,6 +307,7 @@ export const useStudio = create<StudioState>()(
         jobFilter: s.jobFilter,
         mcpFilter: s.mcpFilter,
         recentRefs: s.recentRefs,
+        conversationId: s.conversationId,
       }),
       merge: (persisted, current) => ({ ...current, ...sanitizePersisted(persisted) }),
     },

@@ -17,7 +17,8 @@ leaf                   ``sources``, ``engines``, ``measure``, ``qc``,       doma
                        ``evaluation``, ``groundtruth``, ``tracking``
 service                ``store``, ``jobs``, ``batches``, ``events``,        leaf, service, domain,
                        ``pipeline``, ``paging``, ``filters``,               settings, root
-                       ``environment``, ``edits``, ``launcher``
+                       ``environment``, ``edits``, ``launcher``,
+                       ``agent``
 app                    ``app``                                              service, leaf, domain,
                                                                             settings, root
 interface              ``api``, ``mcp_server``, ``cli``, ``__main__``,      app, interface, domain,
@@ -78,6 +79,7 @@ LAYER_PARTS: dict[str, frozenset[str]] = {
             "environment",
             "edits",
             "launcher",
+            "agent",
         }
     ),
     "app": frozenset({"app"}),

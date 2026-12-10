@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from platformdirs import user_data_path
-from pydantic import Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEFAULT_ALLOWED_HOSTS: tuple[str, ...] = (
@@ -69,6 +69,18 @@ class Settings(BaseSettings):
         description="MLflow tracking URI (e.g. sqlite:///C:/bia/mlflow.db or http://127.0.0.1:5000); unset = off",
     )
     mlflow_ui_url: str | None = Field(default=None, description="MLflow UI base URL for links from the Studio")
+
+    # Built-in assistant (task_0009). No provider = the Studio conversation input stays disabled.
+    agent_provider: Literal["ollama", "anthropic"] | None = Field(
+        default=None, description="Language model provider of the Studio assistant"
+    )
+    agent_model: str | None = Field(default=None, min_length=1, description="Model name, e.g. qwen2.5:3b for Ollama")
+    agent_ollama_url: str = Field(default="http://127.0.0.1:11434", description="Ollama HTTP API base URL")
+    anthropic_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("anthropic_api_key", "BIA_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
+        description="Anthropic API key (ANTHROPIC_API_KEY); used only in the provider's request header",
+    )
 
     @field_validator("allowed_hosts", mode="before")
     @classmethod

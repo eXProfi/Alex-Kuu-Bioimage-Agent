@@ -312,6 +312,8 @@ All settings are `BIA_*` environment variables (see
 | `BIA_DEVICE` | `cpu` | `cpu`, `cuda` or `auto`; the device of segmentation requests that name none |
 | `BIA_LOG_LEVEL` | `INFO` | Log level |
 | `BIA_WEB_DIR` | packaged or repository `web/dist` | Built web client |
+| `BIA_AGENT_PROVIDER`, `BIA_AGENT_MODEL` | unset | Built-in assistant (Assistant tab): `ollama` (local, free; e.g. a tool-calling model pulled with `ollama pull`) or `anthropic` (paid Messages API, key from `ANTHROPIC_API_KEY`, never stored or logged). Unset: the input is disabled with a hint; the MCP Console works |
+| `BIA_AGENT_OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama server of the `ollama` provider |
 | `BIA_MODELS_DIR` | `<cache_dir>/models` | Pinned bioimage.io model files (`/opt/bia-models` in the image); in a checkout the test suite uses the git-ignored `.cache/models` unless `BIA_MODELS_DIR` or `BIA_CACHE_DIR` is set; set `BIA_MODELS_DIR=.cache/models` to share it with the CLI and server |
 | `CELLPOSE_LOCAL_MODELS_PATH` | `~/.cellpose/models` | Cellpose weight directory (`/opt/cellpose-models` in the image) |
 

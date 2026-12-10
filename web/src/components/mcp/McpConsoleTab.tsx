@@ -1,7 +1,10 @@
 /**
- * MCP Console tab (task_0002 scope): the call log list only — time, client,
- * transport, method/tool, request and response bytes, latency, status or error
- * code — fed by `GET /api/mcp/calls` and live `mcp.call` events. Virtualised.
+ * MCP Console tab (engineering group): the call log — time, client, transport,
+ * method/tool, request and response bytes, latency, status or error code — fed
+ * by `GET /api/mcp/calls` and live `mcp.call` events (virtualised; a row opens
+ * the call in the Tool call inspector), plus the task_0009 regions of
+ * `panel_agent_mcp_v1.png`: inspector, cold start receipt, connected clients,
+ * errors and recovery, security and limits, byte budget chart and transcript export.
  */
 
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
@@ -10,12 +13,14 @@ import { CircleCheck, CircleX } from 'lucide-react';
 import { useId, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toErrorPayload, urls } from '../../api/client';
-import { useMcpCalls } from '../../api/queries';
+import { useMcpCalls, useMcpLimits } from '../../api/queries';
 import type { McpCallRecord } from '../../api/types';
 import { formatBytes, formatNumber, formatTimeUtc } from '../../lib/format';
 import { filterCalls } from '../../lib/mcpCalls';
+import { useSession } from '../../state/session';
 import { useStudio } from '../../state/studio';
 import { ErrorNote, Panel } from '../ui';
+import { BudgetChartPanel, ClientsPanel, ColdStartPanel, ErrorsPanel, InspectorPanel, LimitsPanel, TranscriptPanel } from './ConsolePanels';
 
 const ROW_HEIGHT = 22;
 const features = tableFeatures({});
@@ -29,6 +34,9 @@ export function McpConsoleTab() {
   const setFilter = useStudio((s) => s.setMcpFilter);
   const scrollRef = useRef<HTMLDivElement>(null);
   const filterId = useId();
+  const limits = useMcpLimits();
+  const inspected = useSession((s) => s.inspectCallId);
+  const setInspected = useSession((s) => s.setInspectCallId);
   const all = useMemo(() => calls.data ?? [], [calls.data]);
   const shown = useMemo(() => filterCalls(all, filter.text, filter.errorsOnly), [all, filter.text, filter.errorsOnly]);
 
@@ -120,8 +128,10 @@ export function McpConsoleTab() {
                     key={row.id}
                     role="row"
                     aria-rowindex={item.index + 2}
-                    className={`ctable-row${row.original.ok ? '' : ' failed'}`}
+                    aria-selected={row.original.call_id === inspected}
+                    className={`ctable-row selectable${row.original.ok ? '' : ' failed'}${row.original.call_id === inspected ? ' selected' : ''}`}
                     style={{ transform: `translateY(${item.start}px)`, height: ROW_HEIGHT }}
+                    onClick={() => setInspected(row.original.call_id)}
                   >
                     {row.getAllCells().map((cell) => (
                       <div key={cell.id} role="cell" className={`ctable-cell mono col-${cell.column.id}`}>
@@ -134,8 +144,15 @@ export function McpConsoleTab() {
             </div>
           </div>
         </div>
-        <p className="muted small mcp-planned">{t('mcp.moreTabs')}</p>
+        <p className="muted small mcp-planned">{t('mcp.selectHint')}</p>
       </Panel>
+      {limits.data ? <InspectorPanel calls={all} budgets={limits.data.budgets} /> : <Panel title={t('console.inspector')}>{limits.error ? <ErrorNote error={toErrorPayload(limits.error)} compact /> : null}</Panel>}
+      <ColdStartPanel />
+      <ClientsPanel calls={all} />
+      <ErrorsPanel calls={all} />
+      <LimitsPanel />
+      {limits.data ? <BudgetChartPanel calls={all} budgets={limits.data.budgets} /> : <Panel title={t('console.byteBudget')}>{null}</Panel>}
+      <TranscriptPanel />
     </div>
   );
 }

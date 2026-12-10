@@ -1,0 +1,34 @@
+{
+  "client_call": {
+    "tool": "inspect_image",
+    "arguments": {
+      "ref": "zarr:https://example.org/a.zarr"
+    },
+    "transport": "streamable HTTP /mcp",
+    "isError": true,
+    "result_text": {
+      "code": "SOURCE_FORBIDDEN",
+      "message": "The remote source host is not allowed.",
+      "field": "ref",
+      "recovery": "Use idr:<image id>, a zarr: URL on an allow-listed host, or file:<path> inside the data root."
+    }
+  },
+  "recorded_call": {
+    "call_id": "539dbb6b97ac4616b25a8b74594e28aa",
+    "ts": "2026-12-10T12:31:20.773060Z",
+    "client": "bia-forced-check/1.0",
+    "transport": "http",
+    "session_id": "597e3f8c88754b978235a7639cebfd7b",
+    "method": "tools/call",
+    "tool": "inspect_image",
+    "request_bytes": 134,
+    "response_bytes": 303,
+    "latency_ms": 1.765,
+    "ok": false,
+    "error_code": "SOURCE_FORBIDDEN",
+    "error_message": "The remote source host is not allowed.",
+    "recovery": "Use idr:<image id>, a zarr: URL on an allow-listed host, or file:<path> inside the data root.",
+    "run_id": null,
+    "job_id": null
+  }
+}

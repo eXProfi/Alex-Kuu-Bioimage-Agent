@@ -1,19 +1,23 @@
 """Ports: the narrow interfaces the App composes. Implementations live in
-``sources``, ``engines``, ``store`` and ``tracking``; interfaces (api, mcp_server, cli) never
+``sources``, ``engines``, ``store``, ``tracking`` and ``agent`` (the
+``ToolCaller`` in ``mcp_server``); interfaces (api, mcp_server, cli) never
 import those implementations directly, only the App.
 """
 
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Literal, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, runtime_checkable
 
 import numpy as np
 
 from .errors import BiaError, ErrorCode
 from .types import (
+    AgentMessage,
+    AgentProviderName,
+    AgentReply,
     EngineDescriptor,
     EvalReport,
     ImageMetadata,
@@ -23,6 +27,8 @@ from .types import (
     SegmentationOutput,
     SegmentationParams,
     TileProgress,
+    ToolCallOutcome,
+    ToolDefinition,
     TrackingRecord,
     TrackingStatus,
 )
@@ -149,3 +155,48 @@ class DiameterEstimator(Protocol):
     """
 
     def estimate_diameter(self, image: np.ndarray, cancel: CancelToken) -> tuple[float, tuple[int, int, int, int]]: ...
+
+
+@runtime_checkable
+class AgentProvider(Protocol):
+    """A language model that answers with text or asks for tool calls (built-in assistant, task_0009).
+
+    ``complete`` sends the whole provider-neutral conversation each time and
+    returns one reply; it raises ``BiaError`` ``MODEL_UNAVAILABLE`` when the
+    provider cannot be reached or rejects the request. Credentials stay inside
+    the implementation and never appear in messages, errors or logs.
+    """
+
+    @property
+    def name(self) -> AgentProviderName: ...
+
+    @property
+    def model(self) -> str: ...
+
+    @property
+    def endpoint(self) -> str: ...
+
+    @property
+    def local(self) -> bool:
+        """True when the model runs on this machine (no per-token cost)."""
+        ...
+
+    async def complete(
+        self, system: str, messages: Sequence[AgentMessage], tools: Sequence[ToolDefinition]
+    ) -> AgentReply: ...
+
+
+@runtime_checkable
+class ToolCaller(Protocol):
+    """Tool access of the built-in assistant: an MCP client session on the product MCP server.
+
+    Calls go through the same handlers, recorder and traffic log as any other
+    MCP client; ``list_tools`` returns the server's ``tools/list`` catalog.
+    """
+
+    @property
+    def client(self) -> str: ...
+
+    async def list_tools(self) -> list[ToolDefinition]: ...
+
+    async def call(self, name: str, arguments: dict[str, Any]) -> ToolCallOutcome: ...

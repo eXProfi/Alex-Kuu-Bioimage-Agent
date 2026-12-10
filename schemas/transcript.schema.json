@@ -1,0 +1,617 @@
+{
+  "$defs": {
+    "AssistantContext": {
+      "additionalProperties": false,
+      "description": "What the Studio has open when the question is asked; given to the agent as context.",
+      "properties": {
+        "ref": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        }
+      },
+      "title": "AssistantContext",
+      "type": "object"
+    },
+    "AssistantTurn": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Answer"
+        },
+        "answered_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Answered At"
+        },
+        "asked_at": {
+          "format": "date-time",
+          "title": "Asked At",
+          "type": "string"
+        },
+        "checks": {
+          "description": "Self-check notes the assistant sent back to the model before it answered",
+          "items": {
+            "type": "string"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "citations": {
+          "items": {
+            "$ref": "#/$defs/Citation"
+          },
+          "title": "Citations",
+          "type": "array"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssistantContext"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorPayload"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "numbers": {
+          "items": {
+            "$ref": "#/$defs/NumberCheck"
+          },
+          "title": "Numbers",
+          "type": "array"
+        },
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "answered",
+            "failed"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "tool_calls": {
+          "items": {
+            "$ref": "#/$defs/ToolCallCard"
+          },
+          "title": "Tool Calls",
+          "type": "array"
+        },
+        "turn_id": {
+          "title": "Turn Id",
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "turn_id",
+        "question",
+        "asked_at",
+        "state"
+      ],
+      "title": "AssistantTurn",
+      "type": "object"
+    },
+    "Citation": {
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "kind filter: the measurements filter",
+          "title": "Filter"
+        },
+        "in_text": {
+          "description": "The answer text names it (run ID or filter)",
+          "title": "In Text",
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "run",
+            "filter",
+            "manifest"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "measured": {
+          "default": true,
+          "description": "kind filter: a measurements call with this filter on this run exists in the conversation",
+          "title": "Measured",
+          "type": "boolean"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "uri": {
+          "description": "bia:// resource the citation points to",
+          "title": "Uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "run_id",
+        "uri",
+        "in_text"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "ErrorCode": {
+      "enum": [
+        "INVALID_ARGUMENT",
+        "SOURCE_FORBIDDEN",
+        "SOURCE_UNREACHABLE",
+        "SOURCE_INVALID",
+        "INPUT_TOO_LARGE",
+        "UNITS_UNAVAILABLE",
+        "MODEL_UNAVAILABLE",
+        "MODEL_INVALID",
+        "BUSY",
+        "JOB_NOT_FOUND",
+        "RUN_NOT_FOUND",
+        "CURSOR_EXPIRED",
+        "CANCELLED",
+        "UNAUTHORIZED",
+        "INTERNAL"
+      ],
+      "title": "ErrorCode",
+      "type": "string"
+    },
+    "ErrorPayload": {
+      "description": "Public JSON form of an error (REST body, MCP tool-error text, job/run error field).",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "recovery": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recovery"
+        },
+        "retry_after_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry After S"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ErrorPayload",
+      "type": "object"
+    },
+    "NumberCheck": {
+      "additionalProperties": false,
+      "description": "A number in the answer: whether a tool call of the conversation holds it and whether the answer cites it.",
+      "properties": {
+        "cited": {
+          "default": true,
+          "description": "The answer names its source: a run ID the tools returned, or a Sources line when no run was used",
+          "title": "Cited",
+          "type": "boolean"
+        },
+        "end": {
+          "minimum": 0,
+          "title": "End",
+          "type": "integer"
+        },
+        "grounded": {
+          "description": "A tool argument or tool result of the conversation contains this value",
+          "title": "Grounded",
+          "type": "boolean"
+        },
+        "in_question": {
+          "default": false,
+          "description": "Not grounded, but a question of the conversation holds it (the user's number, not a measurement)",
+          "title": "In Question",
+          "type": "boolean"
+        },
+        "start": {
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "start",
+        "end",
+        "grounded"
+      ],
+      "title": "NumberCheck",
+      "type": "object"
+    },
+    "TokenUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "input_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "TokenUsage",
+      "type": "object"
+    },
+    "ToolCallCard": {
+      "additionalProperties": false,
+      "properties": {
+        "arguments": {
+          "additionalProperties": true,
+          "title": "Arguments",
+          "type": "object"
+        },
+        "call_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Call Id"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorPayload"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "index": {
+          "description": "1-based position within the turn",
+          "minimum": 1,
+          "title": "Index",
+          "type": "integer"
+        },
+        "latency_ms": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Latency Ms",
+          "type": "number"
+        },
+        "request_bytes": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Request Bytes",
+          "type": "integer"
+        },
+        "response_bytes": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Response Bytes",
+          "type": "integer"
+        },
+        "result": {
+          "default": null,
+          "description": "Parsed JSON of the tool result text (text when not JSON)",
+          "title": "Result"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "ok",
+            "error"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "tool",
+        "arguments",
+        "state"
+      ],
+      "title": "ToolCallCard",
+      "type": "object"
+    },
+    "TranscriptProvider": {
+      "additionalProperties": false,
+      "properties": {
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cost Usd"
+        },
+        "endpoint": {
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "input_tokens": {
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "local": {
+          "title": "Local",
+          "type": "boolean"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "name": {
+          "enum": [
+            "ollama",
+            "anthropic"
+          ],
+          "title": "Name",
+          "type": "string"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "model",
+        "endpoint",
+        "local",
+        "cost_usd",
+        "input_tokens",
+        "output_tokens"
+      ],
+      "title": "TranscriptProvider",
+      "type": "object"
+    },
+    "TranscriptTotals": {
+      "additionalProperties": false,
+      "properties": {
+        "failed_calls": {
+          "minimum": 0,
+          "title": "Failed Calls",
+          "type": "integer"
+        },
+        "request_bytes": {
+          "minimum": 0,
+          "title": "Request Bytes",
+          "type": "integer"
+        },
+        "response_bytes": {
+          "minimum": 0,
+          "title": "Response Bytes",
+          "type": "integer"
+        },
+        "self_checks": {
+          "default": 0,
+          "description": "Answers sent back to the model by the self-check",
+          "minimum": 0,
+          "title": "Self Checks",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "turns": {
+          "minimum": 0,
+          "title": "Turns",
+          "type": "integer"
+        },
+        "uncited_numbers": {
+          "description": "Answer numbers in answers that cite no run or Sources line",
+          "minimum": 0,
+          "title": "Uncited Numbers",
+          "type": "integer"
+        },
+        "ungrounded_numbers": {
+          "description": "Answer numbers that no tool argument or result contains",
+          "minimum": 0,
+          "title": "Ungrounded Numbers",
+          "type": "integer"
+        },
+        "unmeasured_filters": {
+          "default": 0,
+          "description": "Cited filters that no measurements call applied to the cited run",
+          "minimum": 0,
+          "title": "Unmeasured Filters",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turns",
+        "tool_calls",
+        "failed_calls",
+        "request_bytes",
+        "response_bytes",
+        "ungrounded_numbers",
+        "uncited_numbers"
+      ],
+      "title": "TranscriptTotals",
+      "type": "object"
+    }
+  },
+  "$id": "urn:bioimage-agent:schema:bia.transcript/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Exported assistant conversation (``bia.transcript/1``): the JSON receipt beside the Markdown.",
+  "properties": {
+    "conversation_id": {
+      "title": "Conversation Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "exported_at": {
+      "format": "date-time",
+      "title": "Exported At",
+      "type": "string"
+    },
+    "mcp_client": {
+      "title": "Mcp Client",
+      "type": "string"
+    },
+    "product": {
+      "title": "Product",
+      "type": "string"
+    },
+    "provider": {
+      "$ref": "#/$defs/TranscriptProvider"
+    },
+    "schema": {
+      "const": "bia.transcript/1",
+      "default": "bia.transcript/1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "totals": {
+      "$ref": "#/$defs/TranscriptTotals"
+    },
+    "turns": {
+      "items": {
+        "$ref": "#/$defs/AssistantTurn"
+      },
+      "title": "Turns",
+      "type": "array"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "conversation_id",
+    "created_at",
+    "exported_at",
+    "product",
+    "version",
+    "mcp_client",
+    "provider",
+    "turns",
+    "totals"
+  ],
+  "title": "bia.transcript/1",
+  "type": "object"
+}

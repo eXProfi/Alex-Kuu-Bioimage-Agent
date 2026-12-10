@@ -21,7 +21,16 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    WithJsonSchema,
+    field_validator,
+    model_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from .errors import ErrorPayload
@@ -959,11 +968,16 @@ class ObjectDetail(_Model):
 # --------------------------------------------------------------------------- MCP traffic
 
 
+McpTransport = Literal["http", "stdio", "in-process"]
+"""How an MCP session reaches the server; ``in-process`` is the Studio's built-in assistant (task_0009)."""
+
+
 class McpCallRecord(_Model):
     call_id: str
     ts: datetime
     client: str | None = Field(default=None, description="clientInfo name and version from initialize")
-    transport: Literal["http", "stdio"]
+    transport: McpTransport
+    session_id: str | None = Field(default=None, description="MCP session that sent the request")
     method: str = Field(description="JSON-RPC method, e.g. tools/call")
     tool: str | None = None
     request_bytes: int = Field(ge=0)
@@ -971,14 +985,34 @@ class McpCallRecord(_Model):
     latency_ms: float = Field(ge=0)
     ok: bool
     error_code: str | None = None
+    error_message: str | None = Field(default=None, description="ErrorPayload message of a failed call")
+    recovery: str | None = Field(default=None, description="ErrorPayload recovery of a failed call")
     run_id: str | None = None
     job_id: str | None = None
+
+
+class McpExchange(_Model):
+    """The complete JSON-RPC request and response of one recorded call, as compact JSON text.
+
+    Kept in memory for the most recent calls only (Tool call inspector); a text
+    longer than the kept limit is cut and flagged, its byte size stays in the record.
+    """
+
+    request: str
+    response: str
+    request_truncated: bool = False
+    response_truncated: bool = False
+
+
+class McpCallDetail(_Model):
+    call: McpCallRecord
+    exchange: McpExchange | None = Field(default=None, description="null when the bodies are no longer kept")
 
 
 class McpClientInfo(_Model):
     session_id: str
     client: str | None
-    transport: Literal["http", "stdio"]
+    transport: McpTransport
     connected_at: datetime
     last_seen: datetime
     calls: int = Field(ge=0)
@@ -1179,3 +1213,253 @@ class Event(_Model):
         if not isinstance(v, dict):
             raise ValueError("data must be an object")
         return v
+
+
+# ------------------------------------------------------------------- MCP Console and assistant (task_0009)
+
+TRANSCRIPT_SCHEMA = "bia.transcript/1"
+AgentProviderName = Literal["ollama", "anthropic"]
+
+
+class ColdStartStep(_Model):
+    method: str = Field(description="initialize, tools/list or tools/call")
+    tool: str | None = None
+    request_bytes: int = Field(ge=0)
+    response_bytes: int = Field(ge=0)
+    latency_ms: float = Field(ge=0)
+    budget_bytes: int = Field(ge=1, description="Byte budget of this response")
+    within_budget: bool
+
+
+class ColdStartReceipt(_Model):
+    """Sizes of a fresh MCP session measured by the server's own traffic recorder (Cold start receipt)."""
+
+    measured_at: datetime
+    client: str
+    session_id: str
+    transport: McpTransport
+    protocol_version: str | None = None
+    server: str = Field(description="serverInfo name/version")
+    steps: list[ColdStartStep]
+    tools: list[str]
+    resource_templates: list[str]
+
+
+class McpBudgets(_Model):
+    initialize: int
+    tools_list: int
+    overview: int
+    inspect_image: int
+    result: int
+    overlay_png: int
+
+
+class McpLimits(_Model):
+    """Security & limits: what an MCP or REST client may reach and how large answers may be."""
+
+    allowed_hosts: list[str]
+    data_root: str
+    runs_dir: str
+    max_download_bytes: int = Field(ge=0)
+    max_plane_side: int = Field(ge=0)
+    queue: QueueStatus
+    bind: str = Field(description="host:port the server listens on")
+    token_required: bool = Field(description="Every API and MCP request needs the bearer token")
+    offline: bool
+    budgets: McpBudgets
+
+
+class TokenUsage(_Model):
+    input_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+
+
+class ToolDefinition(_Model):
+    """One tool as an agent provider receives it: copied from the MCP ``tools/list`` result."""
+
+    name: str
+    description: str
+    input_schema: dict[str, Any]
+
+
+class AgentToolUse(_Model):
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+class AgentMessage(_Model):
+    """Provider-neutral conversation message; providers translate it to their wire format."""
+
+    role: Literal["user", "assistant", "tool"]
+    text: str = ""
+    tool_uses: list[AgentToolUse] = Field(default_factory=list, description="assistant: tools it asked for")
+    tool_use_id: str | None = Field(default=None, description="tool: the request this result answers")
+    tool_name: str | None = None
+    is_error: bool = False
+
+
+class AgentReply(_Model):
+    text: str = ""
+    tool_uses: list[AgentToolUse] = Field(default_factory=list)
+    usage: TokenUsage = Field(default_factory=TokenUsage)
+    stop_reason: str | None = None
+
+
+class ToolCallOutcome(_Model):
+    """Result of one tool call made through the product MCP server (ToolCaller port)."""
+
+    text: str = Field(description="Text content of the tool result (compact JSON)")
+    is_error: bool
+    error: ErrorPayload | None = None
+    call_id: str | None = Field(default=None, description="McpCallRecord of this call in the traffic log")
+    request_bytes: int = Field(default=0, ge=0)
+    response_bytes: int = Field(default=0, ge=0)
+    latency_ms: float = Field(default=0.0, ge=0)
+
+
+class AssistantContext(_Model):
+    """What the Studio has open when the question is asked; given to the agent as context."""
+
+    ref: str | None = Field(default=None, max_length=2048)
+    run_id: str | None = Field(default=None, max_length=128)
+
+
+class AssistantMessageRequest(_Model):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)] = Field(
+        description="The question; surrounding whitespace is removed and a blank question is rejected"
+    )
+    context: AssistantContext | None = None
+
+
+ToolCallState = Literal["running", "ok", "error"]
+
+
+class ToolCallCard(_Model):
+    index: int = Field(ge=1, description="1-based position within the turn")
+    tool: str
+    arguments: dict[str, Any]
+    state: ToolCallState
+    call_id: str | None = None
+    request_bytes: int = Field(default=0, ge=0)
+    response_bytes: int = Field(default=0, ge=0)
+    latency_ms: float = Field(default=0.0, ge=0)
+    error: ErrorPayload | None = None
+    result: Any = Field(default=None, description="Parsed JSON of the tool result text (text when not JSON)")
+
+
+CitationKind = Literal["run", "filter", "manifest"]
+
+
+class Citation(_Model):
+    kind: CitationKind
+    run_id: str
+    filter: str | None = Field(default=None, description="kind filter: the measurements filter")
+    uri: str = Field(description="bia:// resource the citation points to")
+    in_text: bool = Field(description="The answer text names it (run ID or filter)")
+    measured: bool = Field(
+        default=True,
+        description="kind filter: a measurements call with this filter on this run exists in the conversation",
+    )
+
+
+class NumberCheck(_Model):
+    """A number in the answer: whether a tool call of the conversation holds it and whether the answer cites it."""
+
+    text: str
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+    grounded: bool = Field(description="A tool argument or tool result of the conversation contains this value")
+    in_question: bool = Field(
+        default=False,
+        description="Not grounded, but a question of the conversation holds it (the user's number, not a measurement)",
+    )
+    cited: bool = Field(
+        default=True,
+        description="The answer names its source: a run ID the tools returned, or a Sources line when no run was used",
+    )
+
+
+TurnState = Literal["running", "answered", "failed"]
+
+
+class AssistantTurn(_Model):
+    turn_id: str
+    question: str
+    context: AssistantContext | None = None
+    asked_at: datetime
+    state: TurnState
+    tool_calls: list[ToolCallCard] = Field(default_factory=list)
+    answer: str | None = None
+    answered_at: datetime | None = None
+    citations: list[Citation] = Field(default_factory=list)
+    numbers: list[NumberCheck] = Field(default_factory=list)
+    checks: list[str] = Field(
+        default_factory=list, description="Self-check notes the assistant sent back to the model before it answered"
+    )
+    error: ErrorPayload | None = None
+    usage: TokenUsage = Field(default_factory=TokenUsage)
+
+
+class Conversation(_Model):
+    conversation_id: str
+    created_at: datetime
+    provider: AgentProviderName
+    model: str
+    client: str = Field(description="MCP clientInfo name the assistant connects with")
+    state: Literal["idle", "running"]
+    turns: list[AssistantTurn] = Field(default_factory=list)
+    usage: TokenUsage = Field(default_factory=TokenUsage)
+    cost_usd: float | None = Field(description="0 for a local provider; null when not computed")
+
+
+class AssistantStatus(_Model):
+    configured: bool
+    provider: AgentProviderName | None = None
+    model: str | None = None
+    endpoint: str | None = Field(default=None, description="Provider base URL (never a key)")
+    local: bool = Field(default=False, description="The provider runs on this machine (no cost)")
+    hint: str | None = Field(default=None, description="How to configure the provider when it is not")
+    client: str
+    connected: bool = Field(description="The assistant's in-process MCP session is open")
+    tools: list[str] = Field(default_factory=list)
+    busy: bool = False
+
+
+class TranscriptProvider(_Model):
+    name: AgentProviderName
+    model: str
+    endpoint: str
+    local: bool
+    cost_usd: float | None
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+
+
+class TranscriptTotals(_Model):
+    turns: int = Field(ge=0)
+    tool_calls: int = Field(ge=0)
+    failed_calls: int = Field(ge=0)
+    request_bytes: int = Field(ge=0)
+    response_bytes: int = Field(ge=0)
+    ungrounded_numbers: int = Field(ge=0, description="Answer numbers that no tool argument or result contains")
+    uncited_numbers: int = Field(ge=0, description="Answer numbers in answers that cite no run or Sources line")
+    unmeasured_filters: int = Field(
+        default=0, ge=0, description="Cited filters that no measurements call applied to the cited run"
+    )
+    self_checks: int = Field(default=0, ge=0, description="Answers sent back to the model by the self-check")
+
+
+class Transcript(_Model):
+    """Exported assistant conversation (``bia.transcript/1``): the JSON receipt beside the Markdown."""
+
+    schema_: Literal["bia.transcript/1"] = Field(default=TRANSCRIPT_SCHEMA, alias="schema")
+    conversation_id: str
+    created_at: datetime
+    exported_at: datetime
+    product: str
+    version: str
+    mcp_client: str
+    provider: TranscriptProvider
+    turns: list[AssistantTurn]
+    totals: TranscriptTotals
