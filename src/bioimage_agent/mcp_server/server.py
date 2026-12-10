@@ -50,7 +50,7 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from bioimage_agent import __version__
-from bioimage_agent.domain.errors import BiaError, ErrorCode
+from bioimage_agent.domain.errors import BiaError, ErrorCode, invalid_value_message
 from bioimage_agent.domain.types import (
     BatchInfo,
     BatchRequest,
@@ -466,12 +466,7 @@ def _argument_name(loc: Sequence[int | str], *, domain: bool) -> str | None:
 def _invalid_argument(exc: ValidationError, *, domain: bool = False) -> BiaError:
     first = exc.errors(include_url=False)[0]
     name = _argument_name(first["loc"], domain=domain)
-    if first["type"] == "extra_forbidden":
-        message = f"Unknown argument {name!r}."
-    elif first["type"] == "missing":
-        message = f"Missing required argument {name!r}."
-    else:
-        message = f"Invalid {name or 'arguments'}: {first['msg']}."
+    message = invalid_value_message(first["type"], name, first["msg"])
     return BiaError(ErrorCode.INVALID_ARGUMENT, message, field=name)
 
 

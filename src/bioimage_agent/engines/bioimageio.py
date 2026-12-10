@@ -73,7 +73,7 @@ from typing import Any, Literal
 import numpy as np
 
 from ..domain.errors import BiaError, ErrorCode
-from ..domain.ports import CancelToken, ProgressFn
+from ..domain.ports import CancelToken, ProgressFn, TileFn
 from ..domain.types import (
     EngineDescriptor,
     ModelIdentity,
@@ -213,6 +213,10 @@ def seeded_watershed(foreground: np.ndarray, boundary: np.ndarray, post: Postpro
     return np.ascontiguousarray(labels, dtype=np.uint32)
 
 
+def _weights_text(model: PinnedModel) -> str:
+    return f"{model.rdf_id} {model.version} {model.weights_format} (sha256 {model.weights.sha256[:8]}…)"
+
+
 class BioimageioEngine:
     """Pinned bioimage.io models through ``bioimageio.core``; implements ``SegmentationEngine``
     and ``PinnedModelProvider``.
@@ -255,6 +259,8 @@ class BioimageioEngine:
                 reason="bioimageio.core or PyTorch is not installed.",
                 weights_cached=False,
                 devices=devices,
+                weights=_weights_text(DEFAULT_MODEL),
+                licence=DEFAULT_MODEL.licence,
             )
         if self._torch is not None and self._torch.cuda.is_available():
             devices.append("cuda")
@@ -273,6 +279,8 @@ class BioimageioEngine:
             ),
             weights_cached=cached,
             devices=devices,
+            weights=_weights_text(DEFAULT_MODEL),
+            licence=DEFAULT_MODEL.licence,
         )
 
     def pinned_models(self) -> list[PinnedModelInfo]:
@@ -319,6 +327,7 @@ class BioimageioEngine:
         params: SegmentationParams,
         cancel: CancelToken,
         progress: ProgressFn,
+        tiles: TileFn | None = None,  # bioimageio.core tiles internally without per-tile callbacks
     ) -> SegmentationOutput:
         plane = validate_plane(image)
         model = DEFAULT_MODEL if params.model == GENERIC_MODEL else _pinned(params.model, field="params.model")

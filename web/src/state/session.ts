@@ -5,6 +5,7 @@
  */
 
 import { create } from 'zustand';
+import type { JobLogLine } from '../lib/jobLog';
 
 export type ActivityKind =
   | 'job.created'
@@ -44,6 +45,9 @@ export interface FocusRequest {
 
 const ACTIVITY_LIMIT = 200;
 const NOTIFICATION_LIMIT = 30;
+/** Live log lines kept per job, and jobs kept (Segmentation workbench Log). */
+const JOB_LOG_LINES = 200;
+const JOB_LOG_JOBS = 20;
 
 interface SessionState {
   activity: ActivityEntry[];
@@ -52,12 +56,15 @@ interface SessionState {
   lastSeq: number;
   focusRequest: FocusRequest | null;
   paletteOpen: boolean;
+  /** Live log lines per job ID, oldest first, derived from job events seen by this page. */
+  jobLog: Record<string, JobLogLine[]>;
   addActivity: (entry: ActivityEntry, notify: boolean) => void;
   markAllRead: () => void;
   setConnection: (state: ConnectionState) => void;
   setLastSeq: (seq: number) => void;
   requestFocus: (rect: Omit<FocusRequest, 'nonce'>) => void;
   setPaletteOpen: (open: boolean) => void;
+  appendJobLog: (jobId: string, lines: JobLogLine[]) => void;
 }
 
 export const useSession = create<SessionState>()((set) => ({
@@ -67,6 +74,7 @@ export const useSession = create<SessionState>()((set) => ({
   lastSeq: 0,
   focusRequest: null,
   paletteOpen: false,
+  jobLog: {},
   addActivity: (entry, notify) =>
     set((s) => {
       if (s.activity.some((a) => a.id === entry.id)) return {};
@@ -83,4 +91,15 @@ export const useSession = create<SessionState>()((set) => ({
   setLastSeq: (lastSeq) => set({ lastSeq }),
   requestFocus: (rect) => set((s) => ({ focusRequest: { ...rect, nonce: (s.focusRequest?.nonce ?? 0) + 1 } })),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+  appendJobLog: (jobId, lines) =>
+    set((s) => {
+      if (lines.length === 0) return {};
+      const merged = [...(s.jobLog[jobId] ?? []), ...lines].slice(-JOB_LOG_LINES);
+      const others = Object.keys(s.jobLog).filter((id) => id !== jobId);
+      const kept = others.slice(-(JOB_LOG_JOBS - 1));
+      const jobLog: Record<string, JobLogLine[]> = {};
+      for (const id of kept) jobLog[id] = s.jobLog[id]!;
+      jobLog[jobId] = merged;
+      return { jobLog };
+    }),
 }));

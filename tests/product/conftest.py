@@ -39,6 +39,7 @@ from bioimage_agent.domain.types import (
 )
 from bioimage_agent.environment import environment_record
 from bioimage_agent.fixtures import F2_PIXEL_SIZE_UM, synthetic_nuclei
+from bioimage_agent.render import display_window, render_crop, render_plane
 from bioimage_agent.settings import Settings
 from bioimage_agent.store import FsRunStore
 
@@ -198,7 +199,14 @@ def fake_overlay(
     return _png(rgb)
 
 
-FAKE_RENDERER = Renderer(image_tile=fake_image_tile, label_tile=fake_label_tile, overlay=fake_overlay)
+FAKE_RENDERER = Renderer(
+    image_tile=fake_image_tile,
+    label_tile=fake_label_tile,
+    overlay=fake_overlay,
+    plane=render_plane,
+    crop=render_crop,
+    window=display_window,
+)
 
 
 # --------------------------------------------------------------------------- run helpers

@@ -150,3 +150,39 @@ def test_table_without_required_columns_is_rejected():
         qc_findings(labels, pd.DataFrame({"label": [1]}), downsample=1.0)
     assert err.value.code is ErrorCode.INVALID_ARGUMENT
     assert err.value.field == "table"
+
+
+def _normal_disks(shape: tuple[int, int]) -> np.ndarray:
+    labels = np.zeros(shape, dtype=np.uint16)
+    for label, center in zip(NORMAL, [(30, 30), (30, 70), (30, 110), (70, 30), (70, 70), (70, 110)], strict=True):
+        labels[disk(center, 8, shape=shape)] = label
+    return labels
+
+
+def test_fragment_inside_an_over_split_cluster_is_merged_not_deleted():
+    """A thin middle band of a cut nucleus is tiny, but deleting it would cut a gap through the nucleus."""
+    labels = _normal_disks((200, 240))
+    rr, cc = disk((130, 80), 8, shape=labels.shape)
+    labels[rr, cc] = np.select([cc < 79, cc < 81], [20, 21], 22)
+    table = measure(labels, labels, None)
+    area = table.set_index("label")["area_px"]
+    assert area[21] < 0.25 * np.median(table["area_px"])  # the band alone would be a tiny finding
+
+    findings = qc_findings(labels, table, downsample=1.0)
+    assert _by_flag(findings)["over_split_candidate"] == [[20, 21, 22]]
+    assert not [f for f in findings if f.action == "delete" and set(f.labels) & {20, 21, 22}]
+    assert object_flags(findings)[21] == ["over_split_candidate"]
+
+
+def test_chain_of_convex_pairs_that_bends_is_not_one_convex_cluster():
+    """An L of three squares: each neighbouring pair is a rectangle, the whole L has solidity about 0.86."""
+    labels = _normal_disks((200, 240))
+    labels[100:110, 100:110] = 30
+    labels[100:110, 110:120] = 31
+    labels[110:120, 110:120] = 32
+    findings = qc_findings(labels, measure(labels, labels, None), downsample=1.0)
+    clusters = [f for f in findings if f.flag == "over_split_candidate"]
+    assert [f.labels for f in clusters] == [[30, 31]]
+    for finding in clusters:
+        solidity = float(finding.message.rsplit("solidity ", 1)[1].rstrip(").").strip())
+        assert solidity >= 0.9

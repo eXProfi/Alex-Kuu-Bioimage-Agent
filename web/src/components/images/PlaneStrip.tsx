@@ -436,7 +436,7 @@ function AnalysisControls({ workspace }: { workspace: Workspace }) {
         onClick={() => void trigger()}
       >
         {t('analysis.run')}
-        <kbd className="kbd-inline">{t('analysis.shortcut')}</kbd>
+        <kbd className="kbd-inline" aria-hidden="true">{t('analysis.shortcut')}</kbd>
       </Button>
       {reason && !diameterInvalid ? <p className="muted small">{reason}</p> : null}
       <p className="small c-green" role="status">

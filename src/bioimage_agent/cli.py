@@ -35,12 +35,21 @@ from pydantic import BaseModel, SecretStr, ValidationError
 from typer.exceptions import TyperException
 
 from bioimage_agent import __version__
-from bioimage_agent.domain.errors import EXIT_CODE, BiaError, ErrorCode, ErrorPayload, label_file_too_large
+from bioimage_agent.domain.errors import (
+    EXIT_CODE,
+    BiaError,
+    ErrorCode,
+    ErrorPayload,
+    invalid_value_message,
+    label_file_too_large,
+)
 from bioimage_agent.domain.types import (
     BatchInfo,
     BatchRequest,
     BatchSummary,
     CompareReport,
+    DiameterEstimate,
+    DiameterRequest,
     EvalReport,
     EvalSummary,
     EvaluateRequest,
@@ -183,7 +192,7 @@ def _cli_errors(as_json: bool) -> Iterator[None]:
     except ValidationError as exc:
         first = exc.errors()[0]
         name = ".".join(str(p) for p in first.get("loc", ())) or None
-        message = f"{name}: {first.get('msg')}" if name else str(first.get("msg"))
+        message = invalid_value_message(str(first.get("type", "")), name, str(first.get("msg")))
         _fail(BiaError(ErrorCode.INVALID_ARGUMENT, message, field=name).payload(), as_json)
     except Exception as exc:
         logger.exception("command failed")
@@ -536,6 +545,32 @@ def segment(
         elif not json_out:
             _report_job_failure(job)
     raise typer.Exit(_job_exit_code(job))
+
+
+def _print_diameter(estimate: DiameterEstimate) -> None:
+    um = f" ({estimate.diameter_um:g} µm)" if estimate.diameter_um is not None else ""
+    typer.echo(f"diameter: {estimate.diameter_px:g} px{um} by {estimate.method}")
+    y0, x0, y1, x1 = estimate.region
+    size = f"{estimate.shape[1]} × {estimate.shape[0]} px"
+    typer.echo(f"plane: z {estimate.z_resolved}, {size}; window y {y0}:{y1}, x {x0}:{x1}")
+    typer.echo(f"suggested --diameter {estimate.suggested_px:g}  ({estimate.seconds:g} s)")
+
+
+@cli.command("estimate-diameter")
+def estimate_diameter(
+    ref: Annotated[str, typer.Argument(help="Image reference.")],
+    channel: Annotated[int, typer.Option(min=0, help="Channel (nuclear stain).")] = 0,
+    z: Annotated[str, typer.Option(help="Z index, 'mid' (middle plane) or 'max' (projection).")] = "mid",
+    t: Annotated[int, typer.Option(min=0)] = 0,
+    level: Annotated[int, typer.Option(min=0, help="Pyramid level to analyse.")] = 0,
+    json_out: JsonFlag = False,
+) -> None:
+    """Estimate the object diameter of one plane (Cellpose size model; Otsu components without Cellpose)."""
+    with _embedded_app(json_out) as bia:
+        request = DiameterRequest.model_validate(
+            {"ref": ref, "plane": {"t": t, "c": channel, "z": parse_z(z), "level": level}}
+        )
+        _output(bia.estimate_diameter(request), json_out, _print_diameter)
 
 
 @cli.command()
@@ -1001,6 +1036,7 @@ def _print_compare(report: CompareReport) -> None:
             f"matched at IoU {m.iou_threshold}: {m.matched}; only in A {m.only_a}; only in B {m.only_b}; "
             f"mean IoU {m.mean_iou}; F1 {m.f1}"
         )
+        typer.echo(f"difference: added {m.added}, removed {m.removed}, merged {m.merged}, split {m.split}")
     if report.manifest_diff:
         typer.echo(_table(("key", "A", "B"), [(c.key, c.a, c.b) for c in report.manifest_diff]))
     typer.echo(f"unchanged keys: {report.unchanged_keys}" + ("; diff truncated" if report.diff_truncated else ""))

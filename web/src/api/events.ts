@@ -20,6 +20,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { shortJobId, shortRunId } from '../lib/format';
+import { jobLogLines } from '../lib/jobLog';
 import { useSession } from '../state/session';
 import { useStudio } from '../state/studio';
 import { urls } from './client';
@@ -91,6 +92,8 @@ function applyEvent(event: BiaEvent, client: QueryClient): void {
     case 'job.updated':
     case 'job.finished': {
       const job = event.data as unknown as JobInfo;
+      const previous = client.getQueryData<JobInfo[]>(qk.jobs)?.find((j) => j.job_id === job.job_id);
+      session.appendJobLog(job.job_id, jobLogLines(previous, job, event.ts));
       upsertJob(client, job);
       if (event.type === 'job.updated') break;
       void client.invalidateQueries({ queryKey: qk.status });

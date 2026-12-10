@@ -8,9 +8,12 @@ start-up, unfinished records whose owner process is gone become ``cancelled``
 with the message "server restart".
 
 Events (through the ``publish`` callback): ``job.created`` on submit,
-``job.updated`` on start, stage changes, cancel requests, queue movement and
-progress (progress at most every ``progress_interval_s``), ``job.finished``
-on every terminal state.
+``job.updated`` on start, stage changes, every finished stage (its timing),
+cancel requests, queue movement, progress and tile progress (at most every
+``progress_interval_s``; the first and the last tile report of a grid always),
+``job.finished`` on every terminal state. While a tile grid is in progress the
+tile reports carry the progress, so each event pairs the tile count with the
+progress reported for it.
 """
 
 from __future__ import annotations
@@ -32,7 +35,17 @@ from pydantic import ValidationError
 
 from .domain.errors import BiaError, ErrorCode, ErrorPayload
 from .domain.ports import CancelToken
-from .domain.types import STAGES, EventType, JobInfo, JobState, QueueStatus, SegmentRequest, Stage
+from .domain.types import (
+    STAGES,
+    EventType,
+    JobInfo,
+    JobState,
+    QueueStatus,
+    SegmentRequest,
+    Stage,
+    StageTiming,
+    TileProgress,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +115,8 @@ class _Job:
     error: ErrorPayload | None = None
     token: CancelToken = field(default_factory=CancelToken)
     last_publish: float = 0.0
+    timings: list[StageTiming] = field(default_factory=list)
+    tiles: TileProgress | None = None
 
 
 class JobContext:
@@ -138,6 +153,13 @@ class JobContext:
     def report(self, stage: Stage, fraction: float = 0.0) -> None:
         """Report entry into ``stage`` or progress ``fraction`` within it."""
         self._manager._report(self._job, stage, fraction)
+
+    def record_timing(self, timing: StageTiming) -> None:
+        """A stage finished (published at once; the run manifest records the same timing)."""
+        self._manager._record_timing(self._job, timing)
+
+    def report_tiles(self, tiles: TileProgress) -> None:
+        self._manager._report_tiles(self._job, tiles)
 
 
 Runner = Callable[[JobContext], JobOutcome]
@@ -372,8 +394,30 @@ class JobManager:
             stage_changed = stage != job.stage
             job.stage = stage
             job.progress = min(1.0, max(job.progress, overall))
-            now = time.monotonic()
-            if stage_changed or now - job.last_publish >= self._progress_interval_s:
+            if stage_changed:
+                self._publish("job.updated", job)
+                return
+            if job.tiles is not None and job.tiles.done < job.tiles.total:
+                return  # the next tile report publishes this progress with its tile count
+            if time.monotonic() - job.last_publish >= self._progress_interval_s:
+                self._publish("job.updated", job)
+
+    def _record_timing(self, job: _Job, timing: StageTiming) -> None:
+        with self._cond:
+            if job.state != "running":
+                return
+            job.timings.append(timing.model_copy())
+            self._publish("job.updated", job)
+
+    def _report_tiles(self, job: _Job, tiles: TileProgress) -> None:
+        with self._cond:
+            if job.state != "running":
+                return
+            previous = job.tiles
+            first = tiles.done == 0 or previous is None or (previous.rows, previous.cols) != (tiles.rows, tiles.cols)
+            job.tiles = tiles.model_copy()
+            last = tiles.done >= tiles.total
+            if first or last or time.monotonic() - job.last_publish >= self._progress_interval_s:
                 self._publish("job.updated", job)
 
     def _finish(
@@ -438,6 +482,8 @@ class JobManager:
             cancel_requested=job.cancel_requested,
             object_count=job.object_count,
             error=job.error,
+            timings=[t.model_copy() for t in job.timings],
+            tiles=job.tiles.model_copy() if job.tiles is not None else None,
         )
 
     def _require(self, job_id: str) -> _Job:
@@ -562,6 +608,8 @@ class JobManager:
             cancel_requested=info.cancel_requested,
             object_count=info.object_count,
             error=info.error,
+            timings=list(info.timings),
+            tiles=info.tiles,
         )
 
 

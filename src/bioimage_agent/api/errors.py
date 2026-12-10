@@ -2,7 +2,8 @@
 
 * :class:`BiaError` → status from ``HTTP_STATUS`` and its payload.
 * Request validation → ``INVALID_ARGUMENT`` naming the first failing field path
-  (``limit``, ``params.diameter_px``…).
+  (``limit``, ``params.diameter_px``…) in ``field``; the message is worded as the
+  MCP adapter words it (``Invalid diameter_px: must be between 3 and 300 px, got 0.``).
 * Framework HTTP errors (unknown route, wrong method) keep their status and use
   ``INVALID_ARGUMENT`` with ``field="path"``.
 * Anything else → ``INTERNAL`` 500 without internal details; the server logs
@@ -21,7 +22,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from bioimage_agent.domain.errors import DEFAULT_RECOVERY, BiaError, ErrorCode, ErrorPayload
+from bioimage_agent.domain.errors import DEFAULT_RECOVERY, BiaError, ErrorCode, ErrorPayload, invalid_value_message
 
 __all__ = [
     "error_response",
@@ -69,9 +70,8 @@ def validation_error(errors: Sequence[Any]) -> BiaError:
         return BiaError(ErrorCode.INVALID_ARGUMENT, "The request is invalid.")
     first = errors[0]
     field = _field_path(first.get("loc", ()))
-    message = str(first.get("msg", "invalid value"))
-    text = f"{field}: {message}" if field else message
-    return BiaError(ErrorCode.INVALID_ARGUMENT, text, field=field)
+    message = invalid_value_message(str(first.get("type", "")), field, str(first.get("msg", "invalid value")))
+    return BiaError(ErrorCode.INVALID_ARGUMENT, message, field=field)
 
 
 async def _bia_error_handler(_request: Request, exc: Exception) -> JSONResponse:

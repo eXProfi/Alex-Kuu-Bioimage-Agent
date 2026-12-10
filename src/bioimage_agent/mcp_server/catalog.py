@@ -15,7 +15,7 @@ from typing import Annotated, Any, Final, Literal
 import mcp_types as types
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from bioimage_agent.domain.types import MEASUREMENT_COLUMNS
+from bioimage_agent.domain.types import DIAMETER_MAX_PX, DIAMETER_MIN_PX, MEASUREMENT_COLUMNS, DiameterPx
 
 __all__ = [
     "INSTRUCTIONS",
@@ -93,7 +93,7 @@ class SegmentArgs(_Args):
     t: int = Field(default=0, ge=0)
     level: int = Field(default=0, ge=0)
     engine: Literal["cellpose", "bioimageio", "baseline"] = "cellpose"
-    diameter_px: float | None = Field(default=None, ge=3, le=300)
+    diameter_px: DiameterPx | None = None
     flow_threshold: float = Field(default=0.4, ge=0, le=3)
     cellprob_threshold: float = Field(default=0.0, ge=-6, le=6)
     min_size_px: int = Field(default=15, ge=0, le=100_000)
@@ -128,7 +128,7 @@ class SegmentBatchArgs(_Args):
     z: Annotated[int, Field(ge=0)] | Literal["max"] | None = None
     level: int = Field(default=0, ge=0)
     engine: Literal["cellpose", "bioimageio", "baseline"] = "cellpose"
-    diameter_px: float | None = Field(default=None, ge=3, le=300)
+    diameter_px: DiameterPx | None = None
     idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
     batch_id: str | None = Field(default=None, min_length=1)
     action: Literal["status", "wait", "cancel"] = "status"
@@ -199,8 +199,8 @@ _SEGMENT_SCHEMA = _object(
         },
         "diameter_px": {
             "type": "number",
-            "minimum": 3,
-            "maximum": 300,
+            "minimum": DIAMETER_MIN_PX,
+            "maximum": DIAMETER_MAX_PX,
             "description": "Expected nucleus diameter in analysis pixels; default engine estimate. "
             "cellpose and baseline only; bioimageio ignores it (native scale)",
         },
@@ -283,7 +283,7 @@ _SEGMENT_BATCH_SCHEMA = _object(
         "z": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "string", "enum": ["max"]}]},
         "level": {"type": "integer", "minimum": 0, "default": 0},
         "engine": {"type": "string", "enum": ["cellpose", "bioimageio", "baseline"], "default": "cellpose"},
-        "diameter_px": {"type": "number", "minimum": 3, "maximum": 300},
+        "diameter_px": {"type": "number", "minimum": DIAMETER_MIN_PX, "maximum": DIAMETER_MAX_PX},
         "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128},
         "batch_id": {"type": "string", "minLength": 1, "description": "Existing batch: status, wait or cancel"},
         "action": {"type": "string", "enum": ["status", "wait", "cancel"], "default": "status"},

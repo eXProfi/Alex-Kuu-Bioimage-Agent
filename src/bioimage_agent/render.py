@@ -14,7 +14,16 @@ from bioimage_agent.domain.ports import ImageSource
 from bioimage_agent.domain.types import ChannelRender, LabelTileMode
 
 TILE_SIZE = 256
-__all__ = ["TILE_SIZE", "label_color", "render_image_tile", "render_label_tile", "render_overlay"]
+__all__ = [
+    "TILE_SIZE",
+    "display_window",
+    "label_color",
+    "render_crop",
+    "render_image_tile",
+    "render_label_tile",
+    "render_overlay",
+    "render_plane",
+]
 
 
 def _integer(value: object) -> bool:
@@ -215,6 +224,63 @@ def render_overlay(
     rgb = np.repeat(_uint8(gray)[..., None], 3, axis=-1)
     boundary = inner_boundaries(np.pad(labels, 1))[1:-1, 1:-1]
     _paint(rgb, labels, (labels > 0) & boundary)
+    return _png(rgb)
+
+
+def display_window(plane: np.ndarray, low_pct: float, high_pct: float) -> tuple[float, float]:
+    """Percentile display window ``(low, high)`` of the finite plane values (``(0, 0)`` when none)."""
+    if not 0 <= low_pct < high_pct <= 100:
+        raise BiaError(ErrorCode.INVALID_ARGUMENT, "Expected 0 ≤ low < high ≤ 100.", field="percentiles")
+    finite = plane[np.isfinite(plane)]
+    if not finite.size:
+        return 0.0, 0.0
+    low, high = np.percentile(finite.astype(np.float64, copy=False), (low_pct, high_pct))
+    return float(low), float(high)
+
+
+def render_plane(plane: np.ndarray, *, low_pct: float = 1.0, high_pct: float = 99.8) -> bytes:
+    """8-bit grey PNG of a 2-D plane at full analysis resolution, percentile window ``low_pct``–``high_pct``."""
+    if plane.ndim != 2 or plane.dtype.kind not in "buif":
+        raise BiaError(ErrorCode.INVALID_ARGUMENT, "The plane must be a 2-D numeric array.", field="plane")
+    low, high = display_window(plane, low_pct, high_pct)
+    return _png(_uint8(_gray(plane, low, high)))
+
+
+def render_crop(
+    plane: np.ndarray,
+    labels: np.ndarray,
+    box: tuple[int, int, int, int],
+    outline: list[int],
+    *,
+    window: tuple[float, float],
+    size: int = 96,
+    margin: int = 4,
+) -> bytes:
+    """Square PNG thumbnail of ``box`` = ``(min_x, min_y, max_x, max_y)`` (analysis pixels, max exclusive).
+
+    The box grows by ``margin`` and to a square around its centre (clipped to the plane), is
+    resampled to ``size`` px with nearest-neighbour labels, and shows the plane in grey with the
+    contours of the ``outline`` labels in their palette colours and other labels in dim grey.
+    """
+    _check_labels(labels)
+    if plane.shape != labels.shape:
+        raise BiaError(ErrorCode.INVALID_ARGUMENT, "Plane and labels must share the same spatial shape.", field="plane")
+    height, width = labels.shape
+    x0, y0, x1, y1 = (int(v) for v in box)
+    side = max(x1 - x0, y1 - y0) + 2 * margin
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    side = max(1, min(side, width, height))
+    left = int(min(max(round(cx - side / 2.0), 0), width - side))
+    top = int(min(max(round(cy - side / 2.0), 0), height - side))
+    picks = np.minimum((np.arange(size) * side / size).astype(np.int64), side - 1)
+    rows, cols = top + picks, left + picks
+    crop_labels = labels[np.ix_(rows, cols)]
+    crop_plane = plane[np.ix_(rows, cols)]
+    rgb = np.repeat(_uint8(_gray(crop_plane, *window))[..., None], 3, axis=-1)
+    boundary = inner_boundaries(np.pad(crop_labels, 1))[1:-1, 1:-1]
+    wanted = np.isin(crop_labels, np.asarray(outline, dtype=crop_labels.dtype))
+    rgb[boundary & ~wanted] = (120, 128, 140)
+    _paint(rgb, crop_labels, boundary & wanted)
     return _png(rgb)
 
 

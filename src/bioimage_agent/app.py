@@ -39,9 +39,19 @@ import pandas as pd
 from . import __version__, edits, evaluation, fixtures, groundtruth, labels_io, qc
 from .batches import BatchHooks, BatchManager, new_idempotency_key, summary_csv
 from .domain.errors import BiaError, ErrorCode, label_file_too_large
-from .domain.ports import CancelToken, ImageSource, PinnedModelProvider, ProgressFn, SegmentationEngine, Tracker
+from .domain.ports import (
+    CancelToken,
+    DiameterEstimator,
+    ImageSource,
+    PinnedModelProvider,
+    ProgressFn,
+    SegmentationEngine,
+    Tracker,
+)
 from .domain.types import (
     BATCH_MAX_ITEMS,
+    DIAMETER_MAX_PX,
+    DIAMETER_MIN_PX,
     IOU_THRESHOLDS,
     MEASUREMENT_COLUMNS,
     AreaBox,
@@ -50,7 +60,11 @@ from .domain.types import (
     BatchSummary,
     ChannelRender,
     ColumnSummary,
+    CompareObjects,
     CompareReport,
+    DiameterEstimate,
+    DiameterRequest,
+    EditSummary,
     EngineDescriptor,
     EngineEvaluation,
     EvalMissing,
@@ -72,10 +86,12 @@ from .domain.types import (
     McpCallRecord,
     McpClientInfo,
     MeasurementsPage,
+    MergeGroup,
     ModelPullReport,
     NapariLaunch,
     ObjectDetail,
     Overview,
+    ParamRange,
     PinnedModelInfo,
     PlaneSelection,
     Point,
@@ -86,7 +102,9 @@ from .domain.types import (
     RunPage,
     RunSummary,
     SegmentationParams,
+    SegmentParamsInfo,
     SegmentRequest,
+    SplitGroup,
     StatusInfo,
     ThresholdMetrics,
     TrackingStatus,
@@ -97,7 +115,15 @@ from .filters import MeasurementFilter, parse_columns, parse_filter, parse_sort,
 from .jobs import MAX_WAIT_S, JobContext, JobManager, JobOutcome
 from .launcher import ViewerLauncher
 from .paging import check_digest, decode_cursor, next_cursor, query_digest, read_cursor
-from .pipeline import OverlayRenderer, Pipeline, check_plane_size, plane_sha256, resolve_plane
+from .pipeline import (
+    OverlayRenderer,
+    Pipeline,
+    analysis_pixel_size,
+    check_plane_size,
+    normalize_plane,
+    plane_sha256,
+    resolve_plane,
+)
 from .settings import Settings
 from .store import (
     DIRECTORY_ARTIFACTS,
@@ -119,6 +145,13 @@ OVERVIEW_RECENT_RUNS = 20
 SOURCE_CACHE_SIZE = 8
 QC_CACHE_SIZE = 16
 QC_CACHE_FINDINGS = 200_000  # findings kept across cached runs
+PLANE_CACHE_SIZE = 4  # raw analysis planes kept for QC thumbnails and the Studio plane image
+PLANE_CACHE_BYTES = 256 * 1024 * 1024
+QC_THUMBNAIL_SIDE = 96
+COMPARE_CACHE_SIZE = 8  # run pairs whose matching is kept (runs are immutable)
+COMPARE_CACHE_OBJECTS = 400_000
+# The Studio label editor works on the analysis plane in the browser; larger planes are not editable.
+MAX_EDIT_SIDE_PX = 4096
 MCP_CALLS_KEPT = 1000
 MCP_SESSIONS_KEPT = 256
 MAX_FIND_LIMIT = 200
@@ -171,20 +204,50 @@ class LabelTileRenderer(Protocol):
     ) -> bytes: ...
 
 
+class PlaneRenderer(Protocol):
+    """``render.render_plane``."""
+
+    def __call__(self, plane: np.ndarray, *, low_pct: float = ..., high_pct: float = ...) -> bytes: ...
+
+
+class CropRenderer(Protocol):
+    """``render.render_crop``."""
+
+    def __call__(
+        self,
+        plane: np.ndarray,
+        labels: np.ndarray,
+        box: tuple[int, int, int, int],
+        outline: list[int],
+        *,
+        window: tuple[float, float],
+        size: int = ...,
+        margin: int = ...,
+    ) -> bytes: ...
+
+
 @dataclass(frozen=True)
 class Renderer:
-    """The three PNG renderers the App uses (production: the ``render`` module)."""
+    """The PNG renderers the App uses (production: the ``render`` module)."""
 
     image_tile: ImageTileRenderer
     label_tile: LabelTileRenderer
     overlay: OverlayRenderer
+    plane: PlaneRenderer
+    crop: CropRenderer
+    window: Callable[[np.ndarray, float, float], tuple[float, float]]
 
 
 def default_renderer() -> Renderer:
     from . import render  # resolved at composition time: render is an outer module
 
     return Renderer(
-        image_tile=render.render_image_tile, label_tile=render.render_label_tile, overlay=render.render_overlay
+        image_tile=render.render_image_tile,
+        label_tile=render.render_label_tile,
+        overlay=render.render_overlay,
+        plane=render.render_plane,
+        crop=render.render_crop,
+        window=render.display_window,
     )
 
 
@@ -312,6 +375,10 @@ class App:
         self._renderer = renderer
         self._sources = _SourceCache(lambda ref: source_resolver(ref, settings))
         self._qc_cache: LruCache[str, list[QcFinding]] = LruCache(QC_CACHE_SIZE, QC_CACHE_FINDINGS, len)
+        self._planes: LruCache[str, np.ndarray] = LruCache(PLANE_CACHE_SIZE, PLANE_CACHE_BYTES, lambda a: a.nbytes)
+        self._compare_cache: LruCache[str, evaluation.Categories] = LruCache(
+            COMPARE_CACHE_SIZE, COMPARE_CACHE_OBJECTS, lambda c: c.objects_a + c.objects_b
+        )
         self._mcp_lock = threading.Lock()
         self._mcp_calls: deque[McpCallRecord] = deque(maxlen=MCP_CALLS_KEPT)
         self._mcp_sessions: OrderedDict[str, McpClientInfo] = OrderedDict()
@@ -529,6 +596,78 @@ class App:
             return existing
         self._validate_request(request)
         return self._jobs.submit(request, client)
+
+    def segment_params(self) -> SegmentParamsInfo:
+        """Defaults and allowed ranges of the segmentation parameters, read from the domain model."""
+        from .engines.cellpose import TILE_SIZE  # a constant of the engine module; no Cellpose import
+
+        schema = SegmentationParams.model_json_schema()["properties"]
+        ranges: dict[str, ParamRange] = {}
+        for name, prop in schema.items():
+            numeric = next((p for p in prop.get("anyOf", [prop]) if p.get("type") in ("number", "integer")), None)
+            if numeric is None:
+                continue
+            low = numeric.get("minimum", numeric.get("exclusiveMinimum"))
+            high = numeric.get("maximum", numeric.get("exclusiveMaximum"))
+            ranges[name] = ParamRange(
+                min=low,
+                max=high,
+                exclusive_min="exclusiveMinimum" in numeric,
+                exclusive_max="exclusiveMaximum" in numeric,
+            )
+        return SegmentParamsInfo(
+            defaults=SegmentationParams(device=self.settings.device),
+            ranges=ranges,
+            tile_size_px=TILE_SIZE,
+            max_edit_side_px=MAX_EDIT_SIDE_PX,
+        )
+
+    def estimate_diameter(self, request: DiameterRequest) -> DiameterEstimate:
+        """Expected object diameter of one plane (Estimate diameter, before a run).
+
+        With Cellpose available: its nuclei size model on the central crop, exactly as a run
+        with ``diameter_px`` null estimates it. Otherwise the median equivalent diameter of the
+        Otsu foreground components of the normalised plane (components ≥ 15 px).
+        """
+        started = time.perf_counter()
+        with self._sources.lease(request.ref) as source:
+            meta = source.metadata()
+            resolved = resolve_plane(meta, request.plane)
+            check_plane_size(meta, resolved.level, self.settings)
+            raw = np.asarray(source.read_plane(resolved.t, resolved.c, resolved.z, resolved.level))
+        if raw.ndim != 2 or raw.size == 0 or raw.dtype.kind not in "biuf":
+            raise BiaError(ErrorCode.SOURCE_INVALID, "The source returned no 2-D numeric plane.", field="ref")
+        image, _, _, _ = normalize_plane(raw, request.norm_low, request.norm_high)
+        engine = self._engines.get("cellpose")
+        objects: int | None = None
+        if engine is not None and isinstance(engine, DiameterEstimator) and _describe("cellpose", engine).available:
+            diameter, region = engine.estimate_diameter(image, CancelToken())
+            method: Literal["cellpose-size-model", "otsu-components"] = "cellpose-size-model"
+        else:
+            diameter, objects = _otsu_component_diameter(image)
+            region = (0, 0, int(raw.shape[0]), int(raw.shape[1]))
+            method = "otsu-components"
+        if not math.isfinite(diameter) or diameter <= 0:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                "No objects were found to estimate a diameter from.",
+                field="plane",
+                recovery="Choose the nuclear channel and a plane with objects, or enter the diameter by hand.",
+            )
+        pixel = analysis_pixel_size(meta, resolved.level)
+        return DiameterEstimate(
+            ref=meta.ref,
+            plane=request.plane,
+            z_resolved=resolved.z,
+            shape=(int(raw.shape[0]), int(raw.shape[1])),
+            diameter_px=round(diameter, 3),
+            diameter_um=round(diameter * pixel.x, 4) if pixel is not None else None,
+            suggested_px=min(max(round(diameter, 1), DIAMETER_MIN_PX), DIAMETER_MAX_PX),
+            method=method,
+            region=region,
+            objects=objects,
+            seconds=round(time.perf_counter() - started, 3),
+        )
 
     def job(
         self, job_id: str, action: Literal["status", "wait", "cancel"] = "status", timeout_s: float = MAX_WAIT_S
@@ -760,6 +899,41 @@ class App:
         manifest = self._succeeded(run_id)
         return [finding.model_copy(deep=True) for finding in self._qc(run_id, manifest)]
 
+    def qc_thumbnail(self, run_id: str, index: int) -> bytes:
+        """PNG crop of QC finding ``index`` (its position in :meth:`qc_findings`) with its labels outlined."""
+        manifest = self._succeeded(run_id)
+        findings = self._qc(run_id, manifest)
+        if not isinstance(index, int) or not 0 <= index < len(findings):
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Run {run_id} has {len(findings)} QC findings; index {index} does not exist.",
+                field="index",
+            )
+        finding = findings[index]
+        plane = self._cached_plane(manifest)
+        factor = manifest.input.downsample
+        x0, y0, x1, y1 = finding.bbox
+        box = (math.floor(x0 / factor), math.floor(y0 / factor), math.ceil(x1 / factor), math.ceil(y1 / factor))
+        params = manifest.params
+        window = self._renderer.window(plane, params.norm_low, params.norm_high)
+        return self._renderer.crop(
+            plane, self._store.labels(run_id), box, list(finding.labels), window=window, size=QC_THUMBNAIL_SIDE
+        )
+
+    def plane_png(self, run_id: str) -> bytes:
+        """The run's raw analysis plane as an 8-bit grey PNG (its normalisation percentiles as window)."""
+        manifest = self._succeeded(run_id)
+        params = manifest.params
+        return self._renderer.plane(self._cached_plane(manifest), low_pct=params.norm_low, high_pct=params.norm_high)
+
+    def labels_npy(self, run_id: str) -> bytes:
+        """The run's label image as a ``.npy`` file (stored dtype, ``uint16`` or ``uint32``, little-endian)."""
+        self._succeeded(run_id)
+        labels = labels_io.to_storage_dtype(self._store.labels(run_id))
+        buffer = io.BytesIO()
+        np.save(buffer, np.ascontiguousarray(labels, dtype=labels.dtype.newbyteorder("<")), allow_pickle=False)
+        return buffer.getvalue()
+
     def label_tile(
         self, run_id: str, *, scale: int, tx: int, ty: int, mode: LabelTileMode, highlight: int | None = None
     ) -> bytes:
@@ -811,7 +985,14 @@ class App:
 
     # -- manual edits and napari -------------------------------------------------------------
 
-    def import_labels(self, run_id: str, data: bytes, file_name: str, client: str | None = None) -> RunManifest:
+    def import_labels(
+        self,
+        run_id: str,
+        data: bytes,
+        file_name: str,
+        client: str | None = None,
+        edit_counts: EditSummary | None = None,
+    ) -> RunManifest:
         """Store an edited label image of run ``run_id`` as a re-measured ``manual-edit`` child run.
 
         ``data`` is the file content (OME-TIFF, TIFF, PNG or ``.npy``, chosen by ``file_name``); its
@@ -819,7 +1000,8 @@ class App:
         The parent's raw plane is re-read from its source and must still have the recorded SHA-256.
         The parent run is not modified. Importing labels whose content equals an existing
         ``manual-edit`` child of the same parent returns that child instead of creating another,
-        so a retried upload is safe.
+        so a retried upload is safe. ``edit_counts`` is the editor's operation summary (Studio), stored
+        as ``manifest.edits``.
         """
         parent = self._succeeded(run_id)
         limit = self.settings.max_labels_upload_bytes
@@ -852,6 +1034,7 @@ class App:
                 render_overlay=self._renderer.overlay,
                 environment=environment_record,
                 fetch_seconds=fetch_seconds,
+                edits=edit_counts,
             )
         if self.settings.mlflow_uri:
             self._tracker.log_run(manifest, self._store.run_dir(manifest.run_id))
@@ -1055,8 +1238,42 @@ class App:
         labels_a, labels_b = self._store.labels(run_a), self._store.labels(run_b)
         report.labels_identical = labels_io.labels_sha256(labels_a) == labels_io.labels_sha256(labels_b)
         if same_input:
-            report.matching = evaluation.match_stats(labels_a, labels_b)
+            report.matching = evaluation.stats_of(self._categories(run_a, run_b))
         return report
+
+    def compare_objects(self, run_a: str, run_b: str) -> CompareObjects:
+        """Per-object Difference categories of two succeeded runs of the same plane (IoU 0.5).
+
+        The counts of its lists are exactly ``compare_runs(run_a, run_b).matching``.
+        """
+        a = self._succeeded(run_a, field="run_a")
+        b = self._succeeded(run_b, field="run_b")
+        if a.input.array_sha256 != b.input.array_sha256 or a.input.shape != b.input.shape:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Runs {run_a} and {run_b} analysed different planes; objects can only be matched on one plane.",
+                field="run_b",
+                recovery="Compare a run with its parent or another run of the same image and plane.",
+            )
+        cat = self._categories(run_a, run_b)
+        return CompareObjects(
+            run_a=run_a,
+            run_b=run_b,
+            iou_threshold=cat.threshold,
+            matched=[(x, y) for x, y, _ in cat.matched],
+            split=[SplitGroup(a=x, b=ys) for x, ys in cat.split],
+            merged=[MergeGroup(b=y, a=xs) for y, xs in cat.merged],
+            added=cat.added,
+            removed=cat.removed,
+        )
+
+    def _categories(self, run_a: str, run_b: str) -> evaluation.Categories:
+        if run_a == run_b:
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "run_b must differ from run_a.", field="run_b")
+        key = f"{run_a}|{run_b}"
+        return self._compare_cache.get_or_load(
+            key, lambda: evaluation.categorize(self._store.labels(run_a), self._store.labels(run_b))
+        )
 
     # -- evaluation against ground truth --------------------------------------------------------
 
@@ -1284,6 +1501,8 @@ class App:
         except BiaError:
             return ""
         if b.edit_source == "manual-edit":
+            if b.edits is not None and b.edits.describe():
+                return f"manual-edit {b.edits.describe()}"
             if b.edit is None:
                 return "manual-edit"
             e = b.edit
@@ -1488,10 +1707,14 @@ class App:
         Runs do not store the raw plane; without it the low-contrast QC rule is skipped.
         """
         try:
-            return self._read_analysis_plane(manifest)
+            return self._cached_plane(manifest)
         except BiaError as exc:
             logger.info("QC of %s without intensity: %s", manifest.run_id, exc.message)
             return None
+
+    def _cached_plane(self, manifest: RunManifest) -> np.ndarray:
+        """:meth:`_read_analysis_plane`, cached by plane SHA-256 (callers must not modify it)."""
+        return self._planes.get_or_load(manifest.input.array_sha256, lambda: self._read_analysis_plane(manifest))
 
     def _read_analysis_plane(self, manifest: RunManifest) -> np.ndarray:
         """The run's raw analysis plane, re-read from its source only if it still has the recorded SHA-256."""
@@ -1904,3 +2127,22 @@ def _object_contour(labels: np.ndarray, label: int, row: pd.Series, downsample: 
         Point(x=round((c - 1 + x0 + 0.5) * downsample, 3), y=round((r - 1 + y0 + 0.5) * downsample, 3))
         for r, c in outline
     ]
+
+
+def _otsu_component_diameter(image: np.ndarray) -> tuple[float, int]:
+    """Median equivalent diameter (px) of the Otsu foreground components of a normalised plane, and their count."""
+    from scipy import ndimage  # loaded on the first estimate without Cellpose
+    from skimage.filters import threshold_otsu
+
+    clipped = np.clip(np.nan_to_num(image, nan=0.0), 0.0, 1.0)
+    if not float(clipped.max()) > float(clipped.min()):
+        return math.nan, 0
+    foreground = ndimage.binary_fill_holes(clipped > float(threshold_otsu(clipped)))
+    components, count = ndimage.label(foreground)
+    if count == 0:
+        return math.nan, 0
+    areas = np.bincount(components.ravel())[1:]
+    areas = areas[areas >= 15]
+    if areas.size == 0:
+        return math.nan, 0
+    return float(np.median(2.0 * np.sqrt(areas / math.pi))), int(areas.size)

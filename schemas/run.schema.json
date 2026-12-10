@@ -32,6 +32,42 @@
       "title": "ArtifactInfo",
       "type": "object"
     },
+    "EditSummary": {
+      "additionalProperties": false,
+      "description": "Correction operations behind a ``manual-edit`` run, as counted by the editor that saved it.\n\nStudio mapping: brush, fill and polygon count as ``paint``; eraser and delete as ``erase``.\nUndone operations are not counted.",
+      "properties": {
+        "erase": {
+          "default": 0,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Erase",
+          "type": "integer"
+        },
+        "merge": {
+          "default": 0,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Merge",
+          "type": "integer"
+        },
+        "paint": {
+          "default": 0,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Paint",
+          "type": "integer"
+        },
+        "split": {
+          "default": 0,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Split",
+          "type": "integer"
+        }
+      },
+      "title": "EditSummary",
+      "type": "object"
+    },
     "EngineRecord": {
       "additionalProperties": false,
       "properties": {
@@ -592,8 +628,8 @@
         "diameter_px": {
           "anyOf": [
             {
-              "maximum": 300,
-              "minimum": 3,
+              "maximum": 300.0,
+              "minimum": 3.0,
               "type": "number"
             },
             {
@@ -748,6 +784,18 @@
       ],
       "default": null,
       "title": "Edit Source"
+    },
+    "edits": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EditSummary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Editor operations of a manual-edit run (merge, split, paint, erase counts)"
     },
     "engine": {
       "anyOf": [

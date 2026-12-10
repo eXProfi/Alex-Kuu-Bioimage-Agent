@@ -18,17 +18,19 @@ from skimage.draw import disk
 
 from bioimage_agent.domain.errors import BiaError, ErrorCode
 from bioimage_agent.domain.ports import CancelToken, SegmentationEngine
-from bioimage_agent.domain.types import SegmentationParams
+from bioimage_agent.domain.types import SegmentationParams, TileProgress
 from bioimage_agent.engines import BaselineEngine, BioimageioEngine, CellposeEngine, create_engines
 from bioimage_agent.engines import bioimageio as bioimageio_module
 from bioimage_agent.engines._common import download_pinned
 from bioimage_agent.engines.baseline import min_distance_for
 from bioimage_agent.engines.bioimageio import AFFABLE_SHARK, Postprocessing, seeded_watershed
 from bioimage_agent.engines.cellpose import (
+    NUCLEI_DIAM_MEAN,
     NUCLEI_SIZE_MODEL,
     NUCLEI_WEIGHTS,
     WEIGHT_FILES,
     size_estimate_region,
+    tile_grid,
     torch_threads,
 )
 from bioimage_agent.fixtures import synthetic_nuclei
@@ -278,6 +280,33 @@ def test_cellpose_f2_on_cpu_is_deterministic(cellpose_engine, f2):
     assert "device_fallback" not in effective
     assert progress[0] == 0.0 and progress[-1] == 1.0 and progress == sorted(progress)
     assert cellpose_engine.describe().weights_cached is True
+
+
+@pytest.mark.parametrize(("size", "diameter"), [(256, 17.0), (512, 17.0), (512, 25.0)])
+def test_cellpose_reports_every_network_tile(cellpose_engine, size, diameter):
+    """Tiles counted by the forward hook reach the grid computed as cellpose.core.run_net tiles (task_0011)."""
+    image, _ = synthetic_nuclei(seed=7, size=size)
+    reports: list[TileProgress] = []
+    out = cellpose_engine.segment(
+        _normalise(image),
+        SegmentationParams(device="cpu", diameter_px=diameter),
+        CancelToken(),
+        _no_progress,
+        reports.append,
+    )
+    rows, cols = tile_grid(image.shape, diameter, NUCLEI_DIAM_MEAN, 0.1)
+    assert reports[0] == TileProgress(done=0, total=rows * cols, rows=rows, cols=cols)
+    assert reports[-1] == TileProgress(done=rows * cols, total=rows * cols, rows=rows, cols=cols)
+    assert [r.done for r in reports] == sorted(r.done for r in reports)
+    assert out.effective_params["tiles"] == {"rows": rows, "cols": cols, "total": rows * cols}
+
+
+def test_cellpose_estimate_diameter_equals_the_size_model_of_a_run(cellpose_engine, f2):
+    _, _, plane = f2
+    diameter, region = cellpose_engine.estimate_diameter(plane, CancelToken())
+    run = cellpose_engine.segment(plane, SegmentationParams(device="cpu"), CancelToken(), _no_progress)
+    assert diameter == pytest.approx(run.effective_params["diameter_px"], rel=1e-6)
+    assert list(region) == run.effective_params["diameter_estimate_region"]
 
 
 def test_cellpose_cuda_request_without_cuda_runs_on_cpu(cellpose_engine, f2, monkeypatch):

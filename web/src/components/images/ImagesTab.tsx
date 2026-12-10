@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, toErrorPayload } from '../../api/client';
 import { shortRunId } from '../../lib/format';
+import { isTypingTarget } from '../../lib/keyboard';
 import { useNavigation } from '../../state/actions';
 import { useSession } from '../../state/session';
 import { useStudio } from '../../state/studio';
@@ -23,14 +24,6 @@ import { MeasurementsBlock } from './Measurements';
 import { PlaneStrip } from './PlaneStrip';
 import { ActivityPanel, AssistantMini, ExportsPanel } from './SidePanels';
 import { Viewer } from './Viewer';
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
-  if (target instanceof HTMLInputElement) return !['range', 'checkbox', 'radio', 'button'].includes(target.type);
-  return target.closest('[role="menu"],[role="dialog"]') !== null;
-}
 
 /** Keys 1–3 toggle layers (control C4); Escape clears the selection (control C5). */
 function useImagesShortcuts() {

@@ -1,7 +1,7 @@
 # task_0011 — Segmentation workbench: parameters, compare runs, QC and manual correction
 
 ## Status
-planned
+done
 
 ## Goal
 Deliver the Segmentation tab of `docs/design/panel_segmentation_v1.png` so a
@@ -51,5 +51,25 @@ Browser label editing performance on large planes: edit at the analysis level
 with a tiled label draft; limit editing to planes ≤ 4096 × 4096.
 
 ## Result
-Planned.
+Done 2026-12-10 (`docs/evidence/segmentation_task_0011.md`, four screenshots
+viewed and compared region by region with `panel_segmentation_v1.png`).
+W1: on a baseline F2 run (42 objects) the over-split finding "3 labels" zooms
+the pane; `M` merges #13–#15, Ctrl+Z and Ctrl+Y undo and redo; Save creates a
+manual-edit child with `edits` merge 1, 40 objects (merging three labels
+removes two), re-measured table, unchanged parent; the Difference legend shows
+merged 1, equal to `compare_runs`. W2: Cellpose diameter 17 (576 objects, 36
+tiles) and its diameter 25 child; Estimate diameter fills 11.8 px (Cellpose
+size model); diameter 0 is refused inline with "Allowed range: 3–300 px" and by
+REST, MCP and CLI with the same message; live tile progress (8 / 16, 16 / 16)
+and stage timings equal the manifest. Shortcuts B E F M S P I, Escape, `[` `]`,
+Ctrl+Z, Ctrl+Y; axe clean; Playwright W1, W2 and editing-robustness flows pass.
+Parameters follow the engines' real settings (Cellpose 3 has no 512 px tile
+option, so the concept's field became tile overlap). Verifiers found thirteen
+defects, all fixed: first press no longer scrolls the page, saving locks the
+editor until the child opens, strokes close on tool or run changes, the draft
+reloads after save, Enter on buttons is not taken over, brush size 1 paints the
+pixel under the pointer, picking repaints only changed labels, tile events are
+not dropped by throttling, QC no longer adds delete actions inside over-split
+clusters and checks cluster solidity. Gate: `build_product.py` 9/9 (pytest
+372, vitest 141).
 NO_PRIMARY_PROGRESS_CYCLES: 0

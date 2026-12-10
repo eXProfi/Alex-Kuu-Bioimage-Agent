@@ -34,7 +34,7 @@ from mcp.shared.exceptions import MCPError
 from mcp.shared.memory import create_client_server_memory_streams
 from mcp.shared.message import SessionMessage
 from PIL import Image
-from pydantic import SecretStr
+from pydantic import SecretStr, WithJsonSchema
 from starlette.applications import Starlette
 from starlette.routing import Route
 
@@ -395,8 +395,20 @@ def _payload(result: types.CallToolResult) -> dict[str, Any]:
 
 
 def _bound(info: Any, kind: str) -> Any:
-    """A pydantic field constraint (``ge``, ``le``, ``min_length``) or ``None``."""
-    return next((getattr(m, kind) for m in info.metadata if getattr(m, kind, None) is not None), None)
+    """A pydantic field constraint (``ge``, ``le``, ``min_length``) or ``None``.
+
+    The shared ``DiameterPx`` type validates its range itself and publishes it as JSON Schema
+    ``minimum``/``maximum`` (``WithJsonSchema``); those count as ``ge``/``le``.
+    """
+    found = next((getattr(m, kind) for m in info.metadata if getattr(m, kind, None) is not None), None)
+    if found is not None or kind not in ("ge", "le"):
+        return found
+    key = "minimum" if kind == "ge" else "maximum"
+    for arg in get_args(info.annotation):
+        for meta in getattr(arg, "__metadata__", ()):
+            if isinstance(meta, WithJsonSchema) and meta.json_schema is not None and key in meta.json_schema:
+                return meta.json_schema[key]
+    return None
 
 
 def test_schemas_match_argument_models() -> None:

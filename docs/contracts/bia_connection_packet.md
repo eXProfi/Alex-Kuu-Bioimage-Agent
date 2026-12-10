@@ -169,10 +169,15 @@ UNIT_COLUMNS: tuple[str, ...]                    # the *_um and *_um2 columns
 def qc_findings(labels: np.ndarray, table: pd.DataFrame, *, downsample: float,
                 intensity: np.ndarray | None = None) -> list[QcFinding]
     # intensity (the raw analysis plane) enables low_contrast; without it that rule is skipped.
-    # flags: tiny (area < 0.25 × median), border (touches_border), low_contrast (mean intensity
-    # below the 5th percentile of object means and < 1.2 × local background), over_split_candidate
-    # (adjacent labels whose union is convex: solidity of union ≥ 0.9 and each part < 0.7 × median area),
+    # flags: tiny (area < 0.25 × median; not for labels of an over-split cluster, which is merged, not
+    # deleted), border (touches_border), low_contrast (mean intensity below the 5th percentile of
+    # object means and < 1.2 × local background), over_split_candidate (adjacent labels whose union
+    # is convex: each part < 0.7 × median area and the whole cluster's union solidity ≥ 0.9; pairs
+    # join most convex first and a join that drops the cluster below 0.9 is skipped),
     # under_merge_candidate (area > 2.5 × median and solidity < 0.85). bbox in level-0 pixels.
+    # Each finding carries action (task_0011): merge (over_split_candidate), split (under_merge_candidate),
+    # delete (tiny), ignore (low_contrast, border), and metric: the triggering measurement as short text
+    # ("3 labels", "2.6× median area, solidity 0.78", "9 px", "1.05× background", "edge touch").
 def object_flags(findings: list[QcFinding]) -> dict[int, list[QcFlag]]
 
 # labels_io.py
@@ -454,7 +459,7 @@ relation of two different runs (`run_a == run_b` is `INVALID_ARGUMENT`), `same_i
 object counts and delta, `AreaComparison`
 (µm² when both runs have a pixel size, else px; `bin_edges`, `counts_a`,
 `counts_b` are optional and absent only in a budget-trimmed MCP result),
-`MatchStats` at IoU ≥ 0.5 and the manifest diff (`ManifestChange` list,
+`MatchStats` at IoU ≥ 0.5 (with the Difference categories of task_0011, below) and the manifest diff (`ManifestChange` list,
 unchanged-key count; `schema`, `run_id`, `client`, `created_at`,
 `finished_at`, `timings` and `artifacts` are not compared).
 
@@ -472,6 +477,75 @@ the request and engine, metrics object count and stage timings, artifacts
 `<engine>.mean_matched_iou`, artifacts `report.json` and `report.csv`), and every
 evaluated run's MLflow run receives its per-image metrics, the `bia.eval_id` tag
 and its overlay under `evaluation/`.
+
+### Segmentation workbench (task_0011)
+
+Difference categories (`evaluation.categorize`, used by `compare_runs` and
+`compare_objects`, cached per run pair): pairs with IoU ≥ 0.5 are matched one
+to one as above. Among the unmatched objects, an object is a *part* of another
+when ≥ 50 % of its area lies inside it. An A object with ≥ 2 B parts is
+*split*; a B object with ≥ 2 A parts that are not split is *merged*; the other
+unmatched A objects are *removed* and B objects *added*. `MatchStats` adds
+`split`, `merged`, `added`, `removed` (default 0), with `only_a = removed +
+split + Σ|merged A|` and `only_b = added + merged + Σ|split B|`.
+`App.compare_objects(run_a, run_b) -> CompareObjects {run_a, run_b,
+iou_threshold, matched: [(a, b)], split: [{a, b: [...]}], merged: [{b, a:
+[...]}], added: [b], removed: [a]}`; both runs must be succeeded and of the
+same plane (else `INVALID_ARGUMENT` field `run_b`); its list lengths equal
+`compare_runs(...).matching`.
+
+Diameter range: `DIAMETER_MIN_PX = 3`, `DIAMETER_MAX_PX = 300`, the
+`DiameterPx` type of `SegmentationParams.diameter_px` and of the MCP
+`segment`/`segment_batch` arguments; out of range (or NaN) →
+`INVALID_ARGUMENT` "Invalid diameter_px: must be between 3 and 300 px, got 0."
+with the same message and recovery over REST, MCP and the CLI
+(`domain.errors.invalid_value_message`); only the field differs (REST and CLI
+`params.diameter_px`, MCP `diameter_px`). `App.segment_params() ->
+SegmentParamsInfo {defaults, ranges: {param: ParamRange{min, max,
+exclusive_min, exclusive_max}}, tile_size_px, max_edit_side_px (4096)}` is
+derived from the model's JSON Schema.
+
+`App.estimate_diameter(DiameterRequest{ref, plane, norm_low, norm_high}) ->
+DiameterEstimate {ref, plane, z_resolved, shape, diameter_px, diameter_um,
+suggested_px (rounded to 0.1, clamped to the range), method, region, objects,
+seconds}`: with an available Cellpose engine (port `DiameterEstimator`) the
+nuclei size model on the central ≤ 512 px crop of the normalised plane, equal to
+the diameter a run with `diameter_px` null uses (waits ≤ 30 s for a running
+segmentation, then `BUSY`); otherwise `otsu-components`, the median equivalent
+diameter of Otsu foreground components ≥ 15 px. No objects → `INVALID_ARGUMENT`
+field `plane`.
+
+Live job detail: `JobInfo.timings` lists each finished stage's `StageTiming`
+the moment it finishes (one `job.updated` per stage); they are the same records
+the manifest's `timings` holds. `JobInfo.tiles: TileProgress {done, total,
+rows, cols} | None` reports the network tiles of tiled engines (port
+`TileFn`, the optional fifth argument of `SegmentationEngine.segment`): Cellpose
+computes its grid as `cellpose.core.run_net` 3.1 tiles the rescaled plane and
+counts tiles with a forward hook (`effective_params["tiles"] = {rows, cols,
+total}`); baseline (whole plane) and bioimageio (bioimageio.core tiles
+internally) report none. The first tile report of a grid (`done` 0) and the
+last are always published; while a grid is in progress the tile reports carry
+the progress, so every `job.updated` pairs `tiles.done` with the progress of
+that count.
+
+Manual-edit `edits`: `RunManifest.edits: EditSummary {merge, split, paint,
+erase} | None` (requires `edit`), the editor's operation counts sent with the
+import (`App.import_labels(..., edit_counts=...)`, REST query `edits` as JSON;
+invalid → `INVALID_ARGUMENT` field `edits`). The Studio counts brush, fill and
+polygon as paint and eraser and delete as erase; undone operations are not
+counted. With `edits` the lineage edge label is `manual-edit 1 merge` (non-zero
+counts joined by commas); without it `manual-edit +A −R ~C` as before.
+
+QC thumbnails and editor data: `App.qc_thumbnail(run_id, index)` (96 × 96 PNG
+of finding `index`, square crop of its box plus 4 px, its labels outlined in
+palette colours, other labels grey), `App.plane_png(run_id)` (8-bit grey PNG
+of the analysis plane, the run's normalisation percentiles as window) and
+`App.labels_npy(run_id)` (labels as `.npy`, stored dtype little-endian). The
+raw analysis plane is cached per plane SHA-256 (4 planes, 256 MiB).
+
+`EngineDescriptor` adds `weights` (text naming the weights file and SHA-256
+prefix, null for the algorithmic baseline) and `licence` (SPDX: Cellpose
+`BSD-3-Clause`, bioimage.io model licence, baseline `MIT`).
 
 ### napari consumer, manual edits and OME-Zarr labels (task_0006)
 
@@ -550,7 +624,9 @@ catalog budget is unchanged).
 
 All JSON bodies use the domain models (`by_alias=True`). Errors: HTTP status
 from `HTTP_STATUS`, body `ErrorPayload`. Request validation failures map to
-`INVALID_ARGUMENT` with the first failing field path.
+`INVALID_ARGUMENT` with the first failing field path in `field` and the message
+`Invalid <parameter>: <reason>.` (`Unknown argument '<name>'.`, `Missing
+required argument '<name>'.`), worded as the MCP adapter words it.
 
 | Method and path | Result |
 |---|---|
@@ -563,6 +639,8 @@ from `HTTP_STATUS`, body `ErrorPayload`. Request validation failures map to
 | `GET /api/images/histogram?ref=&t=&c=&z=&level=&bins=` | `Histogram` |
 | `GET /api/images/tile?ref=&t=&z=&scale=&x=&y=&ch=` | `image/png`; `ch` = `index:RRGGBB:low:high` items joined by `;` |
 | `POST /api/segment` (body `SegmentRequest`) | `202 JobInfo` |
+| `GET /api/segment/params` | `SegmentParamsInfo` (defaults and ranges of `SegmentationParams`) |
+| `POST /api/segment/estimate-diameter` (body `DiameterRequest`) | `DiameterEstimate` |
 | `GET /api/jobs` | `list[JobInfo]` |
 | `GET /api/jobs/{job_id}` | `JobInfo` |
 | `POST /api/jobs/{job_id}/cancel` | `JobInfo` |
@@ -579,14 +657,18 @@ from `HTTP_STATUS`, body `ErrorPayload`. Request validation failures map to
 | `GET /api/runs/{run_id}/objects/{label}` | `ObjectDetail` |
 | `GET /api/runs/{run_id}/label-at?x=&y=` | `{"label": int}` |
 | `GET /api/runs/{run_id}/qc` | `list[QcFinding]` |
+| `GET /api/runs/{run_id}/qc/{index}/thumbnail` | `image/png` 96 × 96 |
+| `GET /api/runs/{run_id}/plane.png` | `image/png`, analysis plane in grey |
+| `GET /api/runs/{run_id}/labels.npy` | `application/octet-stream`, labels as `.npy` |
 | `GET /api/runs/{run_id}/label-tile?scale=&x=&y=&mode=&highlight=` | `image/png` |
 | `GET /api/runs/{run_id}/artifacts/{name}` | file download with `Content-Disposition`; directory artifacts (`labels.ome.zarr`) as `application/zip` `<name>.zip` |
-| `POST /api/runs/{run_id}/import-labels?filename=` (raw body, `application/octet-stream`) | `201 RunManifest` (manual-edit child; a replay of the same label content returns the existing child with the same `201` response, like `/api/segment` with an `idempotency_key`); body over `max_labels_upload_bytes` → `413 INPUT_TOO_LARGE` (checked from `Content-Length` and while streaming); empty body → `INVALID_ARGUMENT` |
+| `POST /api/runs/{run_id}/import-labels?filename=&edits=` (raw body, `application/octet-stream`; optional `edits` = `EditSummary` JSON) | `201 RunManifest` (manual-edit child; a replay of the same label content returns the existing child with the same `201` response, like `/api/segment` with an `idempotency_key`); body over `max_labels_upload_bytes` → `413 INPUT_TOO_LARGE` (checked from `Content-Length` and while streaming); empty body → `INVALID_ARGUMENT` |
 | `POST /api/runs/{run_id}/open-in-napari` | `202 NapariLaunch`; loopback-bound servers only |
 | `POST /api/runs/{run_id}/reproduce` | `202 JobInfo` |
 | `GET /api/runs/{run_id}/reproduce-report?new_run=` | `ReproduceReport` |
 | `GET /api/runs/history?limit=` | `list[RunHistoryItem]` (`limit` ≤ 500) |
 | `GET /api/runs/compare?a=&b=` | `CompareReport` |
+| `GET /api/runs/compare/objects?a=&b=` | `CompareObjects` (Difference categories per label) |
 | `GET /api/runs/{run_id}/lineage` | `Lineage` |
 | `GET /api/ground-truth` | `list[GroundTruthInfo]` |
 | `GET /api/evaluations` | `list[EvalSummary]` |
@@ -660,6 +742,7 @@ latency; sessions through `mcp_client_seen`/`mcp_client_gone`. Byte budgets:
 `bia eval [RUN_ID ...] [--gt f3] [--engine E ...] [--segment-missing] [--list]` (prints the metrics table and gate;
 `--segment-missing` first segments set images without a run and exits with the job's code if one fails) · `bia compare RUN_A RUN_B` (prints `CompareReport`) ·
 `bia import-labels RUN_ID FILE` (OME-TIFF/TIFF/PNG/NPY; prints the child run and edit summary) ·
+`bia estimate-diameter REF [--channel N] [--z N|mid|max] [--t N] [--level N]` (prints `DiameterEstimate`) ·
 `bia view RUN_ID [--screenshot PATH]` (napari extra; opens or captures the three layers) ·
 `bia batch [REF ...] [--dataset idr-dataset:ID|ID] [--query Q] [--folder F] [--from-file LIST] [--channel N] [--z N|mid|max]
 [--level N] [--engine E] [--diameter PX] [--flow-threshold F] [--cellprob-threshold F] [--min-size PX] [--idempotency-key K]
@@ -704,6 +787,22 @@ frozen gate, MLflow runs and link, JSON/CSV exports; an empty state shows
 the `bia fixtures fetch f3` and `bia eval` commands). The Images tab shows a
 compact lineage graph of the open run. `web/e2e/provenance.spec.ts` checks
 both tabs, keyboard reachability and axe.
+
+Segmentation tab (task_0011, S9, controls C6–C9): engine cards from
+`StatusInfo.engines` (weights, licence, devices; estimated runtime = median
+`duration_s` of the engine's succeeded runs in the history), the parameter
+form validated against `GET /api/segment/params`, Run segmentation (Ctrl+Enter),
+Run as child of the open run (Ctrl+Shift+Enter, `parent_run`), Estimate
+diameter; Compare runs (Split, Flicker, Difference, Contours only) drawn on
+canvases from `plane.png` and both runs' `labels.npy`, Difference colours and
+legend counts from `/api/runs/compare/objects`; QC findings with thumbnails and
+suggested actions (a row zooms the viewer to the finding's box); Manual
+correction on a label draft of the analysis plane (planes ≤ 4096 px per side):
+brush, eraser, fill, merge, split (cut line), polygon, pick label, brush size,
+keys B, E, F, M, S, P, I, `[`/`]`, Ctrl+Z, Ctrl+Y, a 50-step undo history;
+Save as child run posts the draft as `.npy` with the `edits` summary; Tile
+progress and Stage timings follow `JobInfo.tiles`/`timings` from the event
+stream and equal the manifest; Log shows `run.log.jsonl` of the open run.
 
 ## 8. Packaging (worker packaging)
 

@@ -24,7 +24,7 @@ import math
 import numpy as np
 
 from ..domain.errors import BiaError, ErrorCode
-from ..domain.ports import CancelToken, ProgressFn
+from ..domain.ports import CancelToken, ProgressFn, TileFn
 from ..domain.types import EngineDescriptor, SegmentationOutput, SegmentationParams
 from ._common import package_version, validate_plane
 
@@ -64,6 +64,8 @@ class BaselineEngine:
             reason=None,
             weights_cached=None,
             devices=["cpu"],
+            weights=None,
+            licence="MIT",
         )
 
     def segment(
@@ -72,6 +74,7 @@ class BaselineEngine:
         params: SegmentationParams,
         cancel: CancelToken,
         progress: ProgressFn,
+        tiles: TileFn | None = None,  # whole-plane algorithm: no tiles to report
     ) -> SegmentationOutput:
         plane = validate_plane(image)
         if params.model != MODEL_ID:

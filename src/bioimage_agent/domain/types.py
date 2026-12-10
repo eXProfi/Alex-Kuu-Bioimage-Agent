@@ -21,7 +21,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 from .errors import ErrorPayload
 
@@ -51,6 +52,31 @@ RunStatus = Literal["succeeded", "failed"]
 EditSource = Literal["parameters", "manual-edit", "engine-change"]
 LabelTileMode = Literal["fill", "contour"]
 QcFlag = Literal["over_split_candidate", "under_merge_candidate", "border", "tiny", "low_contrast"]
+# The correction a QC finding suggests: merge its labels, split its object, delete it, or leave it (ignore).
+QcAction = Literal["merge", "split", "delete", "ignore"]
+
+# Allowed expected object diameter in analysis pixels (controls C6 and C7). The one range every
+# interface validates against: REST and MCP report the same message, the Studio reads it from
+# ``GET /api/segment/params``.
+DIAMETER_MIN_PX = 3.0
+DIAMETER_MAX_PX = 300.0
+
+
+def _diameter_range(value: float) -> float:
+    if not DIAMETER_MIN_PX <= value <= DIAMETER_MAX_PX:  # also rejects NaN
+        raise PydanticCustomError(
+            "diameter_range",
+            "must be between {min} and {max} px, got {value}",
+            {"min": f"{DIAMETER_MIN_PX:g}", "max": f"{DIAMETER_MAX_PX:g}", "value": f"{value:g}"},
+        )
+    return value
+
+
+DiameterPx = Annotated[
+    float,
+    AfterValidator(_diameter_range),
+    WithJsonSchema({"type": "number", "minimum": DIAMETER_MIN_PX, "maximum": DIAMETER_MAX_PX}),
+]
 
 # Ordered per-object measurement columns of ``bia.measurements/1``.
 # ``*_um`` / ``*_um2`` columns are empty when the run has no physical pixel size.
@@ -212,10 +238,8 @@ class SegmentationParams(_Model):
         description="Cellpose model type, 'otsu-watershed' (baseline), or the pinned bioimage.io RDF ID "
         "('nuclei' selects the engine's pinned nuclei model)",
     )
-    diameter_px: float | None = Field(
+    diameter_px: DiameterPx | None = Field(
         default=None,
-        ge=3,
-        le=300,
         description="Expected object diameter in analysis pixels; null = engine default. cellpose and baseline "
         "only; bioimageio ignores it (native scale) and lists it in effective_params.ignored_params",
     )
@@ -259,6 +283,10 @@ class EngineDescriptor(_Model):
     reason: str | None = None
     weights_cached: bool | None = None
     devices: list[Literal["cpu", "cuda"]] = Field(default_factory=lambda: ["cpu"])
+    weights: str | None = Field(
+        default=None, description="Weights the engine runs, e.g. 'nucleitorch_0 (sha256 89ca45e4…)'; null = algorithmic"
+    )
+    licence: str | None = Field(default=None, description="Licence of the engine's code and weights (SPDX)")
 
 
 class ModelIdentity(_Model):
@@ -332,6 +360,20 @@ class ModelPullReport(_Model):
 # --------------------------------------------------------------------------- jobs
 
 
+class TileProgress(_Model):
+    """Network tiles of the segment stage: ``done`` of ``total`` in a ``rows`` × ``cols`` grid (row-major)."""
+
+    done: int = Field(ge=0)
+    total: int = Field(ge=1)
+    rows: int = Field(ge=1)
+    cols: int = Field(ge=1)
+
+
+class StageTiming(_Model):
+    stage: Stage
+    seconds: float = Field(ge=0)
+
+
 class JobInfo(_Model):
     job_id: str
     kind: Literal["segment"] = "segment"
@@ -352,6 +394,13 @@ class JobInfo(_Model):
     cancel_requested: bool = False
     object_count: int | None = None
     error: ErrorPayload | None = None
+    timings: list[StageTiming] = Field(
+        default_factory=list,
+        description="Stages finished so far, each timed once; equal to the run manifest's timings when it succeeds",
+    )
+    tiles: TileProgress | None = Field(
+        default=None, description="Tile progress of the segment stage; null for engines that do not tile the plane"
+    )
 
 
 # --------------------------------------------------------------------------- runs
@@ -362,11 +411,6 @@ class ArtifactInfo(_Model):
     media_type: str
     bytes: int = Field(ge=0)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-
-
-class StageTiming(_Model):
-    stage: Stage
-    seconds: float = Field(ge=0)
 
 
 class InputRecord(_Model):
@@ -424,6 +468,24 @@ class LabelEdit(_Model):
 EDIT_LIST_MAX = 50
 
 
+class EditSummary(_Model):
+    """Correction operations behind a ``manual-edit`` run, as counted by the editor that saved it.
+
+    Studio mapping: brush, fill and polygon count as ``paint``; eraser and delete as ``erase``.
+    Undone operations are not counted.
+    """
+
+    merge: int = Field(default=0, ge=0, le=1_000_000)
+    split: int = Field(default=0, ge=0, le=1_000_000)
+    paint: int = Field(default=0, ge=0, le=1_000_000)
+    erase: int = Field(default=0, ge=0, le=1_000_000)
+
+    def describe(self) -> str:
+        """Short text such as '1 merge, 2 paint'; empty when nothing was counted."""
+        parts = [f"{count} {name}" for name, count in self.model_dump().items() if count]
+        return ", ".join(parts)
+
+
 class EnvironmentRecord(_Model):
     python: str
     platform: str
@@ -450,11 +512,16 @@ class RunManifest(_Model):
     artifacts: list[ArtifactInfo] = Field(default_factory=list)
     error: ErrorPayload | None = None
     edit: LabelEdit | None = Field(default=None, description="Imported labels of a manual-edit run")
+    edits: EditSummary | None = Field(
+        default=None, description="Editor operations of a manual-edit run (merge, split, paint, erase counts)"
+    )
 
     @model_validator(mode="after")
     def _edit_lineage(self) -> RunManifest:
         if self.edit is not None and (self.edit_source != "manual-edit" or self.parent_run is None):
             raise ValueError("edit requires edit_source 'manual-edit' and parent_run")
+        if self.edits is not None and self.edit is None:
+            raise ValueError("edits requires edit (a manual-edit run)")
         return self
 
     def artifact(self, name: str) -> ArtifactInfo | None:
@@ -581,7 +648,13 @@ class AreaComparison(_Model):
 
 
 class MatchStats(_Model):
-    """One-to-one object matching between two label images of the same plane."""
+    """One-to-one object matching between two label images of the same plane.
+
+    Unmatched objects are classified (Difference mode of the Compare runs view): an A object
+    mostly covering two or more unmatched B objects (each with at least half its area inside it)
+    is *split*; a B object mostly covering two or more unmatched A objects is *merged*; the
+    remaining unmatched A objects are *removed* and B objects *added*.
+    """
 
     iou_threshold: float
     matched: int = Field(ge=0)
@@ -589,6 +662,33 @@ class MatchStats(_Model):
     only_b: int = Field(ge=0, description="Objects of run B without a partner (added or split in B)")
     mean_iou: float | None = None
     f1: float | None = Field(default=None, description="F1 of B against A as reference")
+    split: int = Field(default=0, ge=0, description="A objects split into two or more B objects")
+    merged: int = Field(default=0, ge=0, description="B objects that merge two or more A objects")
+    added: int = Field(default=0, ge=0, description="Unmatched B objects that are no part of a split")
+    removed: int = Field(default=0, ge=0, description="Unmatched A objects that are no part of a merge")
+
+
+class SplitGroup(_Model):
+    a: int = Field(ge=1, description="Label in run A")
+    b: list[int] = Field(min_length=2, description="Labels of run B it was split into")
+
+
+class MergeGroup(_Model):
+    b: int = Field(ge=1, description="Label in run B")
+    a: list[int] = Field(min_length=2, description="Labels of run A it merges")
+
+
+class CompareObjects(_Model):
+    """Per-object Difference categories of two runs of one plane; counts equal ``CompareReport.matching``."""
+
+    run_a: str
+    run_b: str
+    iou_threshold: float
+    matched: list[tuple[int, int]] = Field(description="(label in A, label in B) pairs with IoU ≥ the threshold")
+    split: list[SplitGroup]
+    merged: list[MergeGroup]
+    added: list[int] = Field(description="Labels of run B")
+    removed: list[int] = Field(description="Labels of run A")
 
 
 class CompareReport(_Model):
@@ -798,10 +898,54 @@ class QcFinding(_Model):
     labels: list[int]
     message: str
     suggestion: str
+    action: QcAction = Field(description="Suggested correction: merge the labels, split, delete or ignore")
+    metric: str = Field(max_length=80, description="The measurement that triggered the rule, e.g. '3 labels'")
     severity: Literal["info", "warning"]
     bbox: tuple[float, float, float, float] = Field(
         description="(min_x, min_y, max_x, max_y) in full-resolution pixels"
     )
+
+
+class DiameterRequest(_Model):
+    """Estimate the object diameter of one plane before segmenting it (Estimate diameter)."""
+
+    ref: str = Field(min_length=1)
+    plane: PlaneSelection = Field(default_factory=PlaneSelection)
+    norm_low: float = Field(default=1.0, ge=0, lt=50)
+    norm_high: float = Field(default=99.8, gt=50, le=100)
+
+
+class DiameterEstimate(_Model):
+    ref: str
+    plane: PlaneSelection
+    z_resolved: int | Literal["max"]
+    shape: tuple[int, int] = Field(description="(height, width) of the analysis plane")
+    diameter_px: float = Field(gt=0, description="Estimated object diameter in analysis pixels")
+    diameter_um: float | None = Field(default=None, description="The same in µm when the plane has a pixel size")
+    suggested_px: float = Field(description="diameter_px rounded to 0.1 px and clamped to the allowed range")
+    method: Literal["cellpose-size-model", "otsu-components"] = Field(
+        description="cellpose-size-model: Cellpose's nuclei size model (as a run with diameter null uses); "
+        "otsu-components: median equivalent diameter of Otsu foreground components (Cellpose unavailable)"
+    )
+    region: tuple[int, int, int, int] = Field(description="(y0, x0, y1, x1) analysis-pixel window evaluated")
+    objects: int | None = Field(default=None, description="Components measured (otsu-components only)")
+    seconds: float = Field(ge=0)
+
+
+class ParamRange(_Model):
+    min: float | None = None
+    max: float | None = None
+    exclusive_min: bool = False
+    exclusive_max: bool = False
+
+
+class SegmentParamsInfo(_Model):
+    """Defaults and allowed ranges of ``SegmentationParams``, read by the Studio form (control C6)."""
+
+    defaults: SegmentationParams
+    ranges: dict[str, ParamRange]
+    tile_size_px: int = Field(description="Cellpose network tile side (bsize)")
+    max_edit_side_px: int = Field(description="Largest analysis plane side the Studio label editor accepts")
 
 
 class ObjectDetail(_Model):

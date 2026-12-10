@@ -149,8 +149,15 @@
     },
     "MatchStats": {
       "additionalProperties": false,
-      "description": "One-to-one object matching between two label images of the same plane.",
+      "description": "One-to-one object matching between two label images of the same plane.\n\nUnmatched objects are classified (Difference mode of the Compare runs view): an A object\nmostly covering two or more unmatched B objects (each with at least half its area inside it)\nis *split*; a B object mostly covering two or more unmatched A objects is *merged*; the\nremaining unmatched A objects are *removed* and B objects *added*.",
       "properties": {
+        "added": {
+          "default": 0,
+          "description": "Unmatched B objects that are no part of a split",
+          "minimum": 0,
+          "title": "Added",
+          "type": "integer"
+        },
         "f1": {
           "anyOf": [
             {
@@ -185,6 +192,13 @@
           "default": null,
           "title": "Mean Iou"
         },
+        "merged": {
+          "default": 0,
+          "description": "B objects that merge two or more A objects",
+          "minimum": 0,
+          "title": "Merged",
+          "type": "integer"
+        },
         "only_a": {
           "description": "Objects of run A without a partner (removed or merged in B)",
           "minimum": 0,
@@ -195,6 +209,20 @@
           "description": "Objects of run B without a partner (added or split in B)",
           "minimum": 0,
           "title": "Only B",
+          "type": "integer"
+        },
+        "removed": {
+          "default": 0,
+          "description": "Unmatched A objects that are no part of a merge",
+          "minimum": 0,
+          "title": "Removed",
+          "type": "integer"
+        },
+        "split": {
+          "default": 0,
+          "description": "A objects split into two or more B objects",
+          "minimum": 0,
+          "title": "Split",
           "type": "integer"
         }
       },

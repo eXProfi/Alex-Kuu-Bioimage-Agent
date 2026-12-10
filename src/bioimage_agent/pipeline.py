@@ -53,6 +53,7 @@ from .domain.types import (
     SegmentRequest,
     Stage,
     StageTiming,
+    TileProgress,
 )
 from .settings import Settings
 
@@ -89,6 +90,12 @@ class PipelineTask(Protocol):
     def cancel(self) -> CancelToken: ...
 
     def report(self, stage: Stage, fraction: float = 0.0) -> None: ...
+
+    def record_timing(self, timing: StageTiming) -> None:
+        """A stage finished; the same record goes into the run manifest's ``timings``."""
+        ...
+
+    def report_tiles(self, tiles: TileProgress) -> None: ...
 
 
 class RunDraftPort(Protocol):
@@ -368,8 +375,10 @@ class _StageClock:
     def done(self) -> None:
         if self._open and self.stage is not None:
             seconds = round(time.perf_counter() - self._started, 6)
-            self.timings.append(StageTiming(stage=self.stage, seconds=seconds))
+            timing = StageTiming(stage=self.stage, seconds=seconds)
+            self.timings.append(timing)
             self._open = False
+            self._task.record_timing(timing)
 
 
 @dataclass(frozen=True)
@@ -580,7 +589,9 @@ class Pipeline:
                 f"The {params.engine} engine is not available in this server.",
                 field="params.engine",
             )
-        output = engine.segment(image, params, task.cancel, lambda fraction: task.report("segment", fraction))
+        output = engine.segment(
+            image, params, task.cancel, lambda fraction: task.report("segment", fraction), task.report_tiles
+        )
         labels = np.asarray(output.labels)
         if labels.shape != fetched.plane.shape or labels.dtype.kind not in "iub":
             raise BiaError(

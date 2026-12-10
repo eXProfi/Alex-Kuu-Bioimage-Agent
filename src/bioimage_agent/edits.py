@@ -4,7 +4,8 @@ The child keeps the parent's input record (same plane, same array SHA-256) and
 segmentation parameters, stores the imported labels with their values kept
 (so label 217 in the parent is label 217 in the child), recomputes the
 measurement table and the overlay from the parent's raw analysis plane, and
-records the imported file and a label-level edit summary in ``manifest.edit``.
+records the imported file and a label-level edit summary in ``manifest.edit``, and the
+editor's operation counts (merge, split, paint, erase) in ``manifest.edits`` when given.
 The run is written under ``.partial`` and published with one directory rename
 (``FsRunStore.commit``); the parent run is never touched.
 """
@@ -22,6 +23,7 @@ from . import __version__, labels_io, measure
 from .domain.errors import BiaError, ErrorCode
 from .domain.types import (
     EDIT_LIST_MAX,
+    EditSummary,
     EngineRecord,
     EnvironmentRecord,
     LabelEdit,
@@ -114,6 +116,7 @@ def write_manual_edit(
     render_overlay: OverlayRenderer,
     environment: Callable[[], EnvironmentRecord],
     fetch_seconds: float,
+    edits: EditSummary | None = None,
 ) -> RunManifest:
     """Measure ``labels`` on ``plane`` and commit the ``manual-edit`` child run ``run_id`` of ``parent``.
 
@@ -133,6 +136,7 @@ def write_manual_edit(
         file_format=imported.format,
         file_sha256=imported.sha256,
         client=client,
+        edits=edits.model_dump() if edits is not None else None,
     )
     stored = labels_io.to_storage_dtype(labels)
     parent_stored = labels_io.to_storage_dtype(parent_labels)
@@ -238,6 +242,7 @@ def write_manual_edit(
             object_count=count,
             artifacts=draft.artifacts(),
             edit=edit,
+            edits=edits.model_copy() if edits is not None else None,
         )
         return writer.commit(run_id, manifest)
     except BaseException:

@@ -1961,8 +1961,13 @@ input[type='range']:focus-visible {
   gap: 8px;
 }
 
-.kbd-inline {
+.run-btn .kbd-inline {
   margin-left: auto;
+}
+
+/* Shortcut chip after a button label: always separated from it; pushed right in full-width run buttons. */
+.kbd-inline {
+  margin-left: 6px;
   border-color: rgba(4, 16, 25, 0.35);
   background: rgba(4, 16, 25, 0.18);
   color: inherit;
@@ -3436,6 +3441,729 @@ button.tree-label:hover,
 
 .batch-hint {
   margin: 0;
+}
+
+/* ============================================================== Segmentation workbench (task_0011) */
+
+.seg-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gutter);
+}
+
+.seg-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.seg-modes .btn[aria-pressed='true'],
+.seg-toolbar .btn[aria-pressed='true'] {
+  border-color: var(--cyan);
+  background: var(--cyan-a12);
+  color: var(--cyan);
+}
+
+.seg-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.seg-dot.on {
+  background: var(--green);
+}
+
+.seg-dot.off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+
+.seg-dot.live {
+  background: var(--cyan);
+}
+
+.seg-dot.flag-over_split_candidate {
+  background: var(--magenta);
+}
+
+.seg-dot.flag-under_merge_candidate,
+.seg-dot.flag-low_contrast {
+  background: var(--amber);
+}
+
+.seg-dot.flag-border {
+  background: var(--cyan);
+}
+
+.seg-dot.flag-tiny {
+  background: var(--violet-text);
+}
+
+.seg-big {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.seg-subtitle {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- engine cards */
+
+.seg-engine-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gutter);
+}
+
+.seg-engine-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  cursor: pointer;
+}
+
+.seg-engine-card:hover {
+  border-color: rgba(34, 211, 238, 0.6);
+}
+
+.seg-engine-card:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.seg-engine-card.selected {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 1px var(--cyan), 0 0 12px rgba(34, 211, 238, 0.25);
+}
+
+.seg-engine-card.unavailable {
+  opacity: 0.8;
+}
+
+.seg-engine-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.seg-engine-head .chip {
+  margin-left: auto;
+}
+
+.seg-radio {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--text-2);
+  border-radius: 50%;
+}
+
+.seg-engine-card.selected .seg-radio {
+  border-color: var(--cyan);
+  box-shadow: inset 0 0 0 3px var(--panel-raised);
+  background: var(--cyan);
+}
+
+.seg-engine-facts {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 2px 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.seg-engine-facts dt {
+  color: var(--text-2);
+}
+
+.seg-engine-facts dd {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------------------------------------------------------------- parameters */
+
+.seg-param-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 24px;
+}
+
+.seg-field {
+  display: grid;
+  grid-template-columns: 18px 190px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 6px;
+  min-height: 28px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.seg-field label {
+  color: var(--text);
+}
+
+.seg-field-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.seg-field-input .select {
+  width: 100%;
+  max-width: 320px;
+}
+
+.seg-field-input .num-input {
+  width: 96px;
+}
+
+.seg-field-error {
+  grid-column: 3;
+  padding-bottom: 3px;
+}
+
+.seg-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  cursor: help;
+}
+
+.seg-info:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+  border-radius: 50%;
+}
+
+.seg-input-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.seg-run-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.seg-run-row .btn {
+  height: 30px;
+  gap: 6px;
+}
+
+.seg-run-note {
+  margin-left: auto;
+}
+
+/* ---------------------------------------------------------------- compare runs */
+
+.seg-compare-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seg-compare-pick .select {
+  max-width: 420px;
+}
+
+.seg-modes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.seg-hover {
+  margin-left: auto;
+}
+
+.seg-panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gutter);
+}
+
+.seg-panes.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.seg-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+}
+
+.seg-pane-title {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.seg-pane-body {
+  position: relative;
+  height: 470px;
+  overflow: hidden;
+}
+
+.seg-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.seg-canvas:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+
+.seg-scalebar {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #fff;
+  font-size: var(--fs-2);
+  text-shadow: 0 0 3px #000;
+  pointer-events: none;
+}
+
+.seg-scalebar-line {
+  height: 3px;
+  background: #fff;
+  box-shadow: 0 0 2px #000;
+}
+
+.seg-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(6, 10, 23, 0.85);
+}
+
+.seg-diff-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+
+.seg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.seg-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.seg-swatch {
+  display: inline-block;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+}
+
+.seg-match {
+  margin-left: auto;
+}
+
+/* ---------------------------------------------------------------- QC findings */
+
+.seg-qc-scroll {
+  max-height: 330px;
+  overflow: auto;
+}
+
+.seg-qc-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.seg-qc-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 4px 8px;
+  background: var(--panel);
+  color: var(--text-2);
+  font-weight: 600;
+  text-align: left;
+}
+
+.seg-qc-table td {
+  padding: 3px 8px;
+  border-top: 1px solid var(--border-soft);
+  vertical-align: middle;
+}
+
+.seg-qc-table tbody tr {
+  cursor: zoom-in;
+}
+
+.seg-qc-table tbody tr:hover {
+  background: var(--panel-raised);
+}
+
+.seg-qc-table tr.done {
+  opacity: 0.7;
+}
+
+.seg-qc-object {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.seg-qc-object:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.seg-qc-thumb {
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  image-rendering: pixelated;
+}
+
+.seg-qc-message {
+  display: block;
+  max-width: 720px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------------------------------------------------------------- manual correction */
+
+.seg-other-draft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+}
+
+.seg-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.seg-toolbar .btn {
+  gap: 6px;
+}
+
+.seg-toolbar-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--border);
+}
+
+.seg-toolbar .seg-brush-size {
+  width: 56px;
+}
+
+.seg-pick-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 6px 0;
+}
+
+.seg-notice {
+  min-height: 1em;
+}
+
+.seg-history-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 4px;
+}
+
+.seg-history-head [data-testid='edit-counts'] {
+  margin-left: auto;
+}
+
+.seg-history {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gutter);
+}
+
+.seg-history-list {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+
+.seg-history-list li + li {
+  border-top: 1px solid var(--border-soft);
+}
+
+.seg-history-item {
+  display: grid;
+  grid-template-columns: 26px 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.seg-history-item:hover {
+  background: var(--panel-raised);
+}
+
+.seg-history-item:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus);
+}
+
+.seg-history-list li.undone .seg-history-text {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.seg-history-list li.current {
+  background: var(--cyan-a12);
+}
+
+.seg-history-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.seg-save-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.seg-save-row .btn {
+  height: 30px;
+  gap: 6px;
+}
+
+/* ---------------------------------------------------------------- tiles, timings, log */
+
+.seg-monitor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: var(--gutter);
+}
+
+.seg-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.seg-tile-grid {
+  display: grid;
+  gap: 3px;
+}
+
+.seg-tile {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+.seg-tile.done {
+  background: var(--green);
+}
+
+.seg-tile.active {
+  background: var(--cyan);
+}
+
+.seg-tile.queued {
+  background: #334263;
+}
+
+.seg-tile-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.seg-bar {
+  width: 220px;
+  height: 10px;
+  border-radius: 5px;
+  background: #334263;
+}
+
+.seg-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--green);
+}
+
+.seg-stack {
+  display: flex;
+  height: 16px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #334263;
+}
+
+.stage-fetch {
+  background: var(--cyan);
+}
+
+.stage-normalize {
+  background: var(--violet);
+}
+
+.stage-segment {
+  background: var(--green);
+}
+
+.stage-postprocess {
+  background: var(--amber);
+}
+
+.stage-measure {
+  background: var(--violet-text);
+}
+
+.stage-write {
+  background: var(--magenta);
+}
+
+.seg-timing-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.seg-timing-table {
+  border-collapse: collapse;
+}
+
+.seg-timing-table th {
+  padding: 1px 10px 1px 0;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.seg-timing-table td {
+  padding: 1px 6px;
+  text-align: right;
+}
+
+.seg-timing-table tr.pending {
+  color: var(--text-3);
+}
+
+.seg-timing-table tr.running td {
+  color: var(--cyan);
+}
+
+.seg-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+}
+
+.seg-log-scroll {
+  max-height: 190px;
+  overflow: auto;
+}
+
+.seg-log {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.seg-log li {
+  display: grid;
+  grid-template-columns: 10px 60px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+
+.seg-log li.lvl-warning .seg-dot {
+  background: var(--amber);
+}
+
+.seg-log li.lvl-error .seg-dot {
+  background: var(--magenta);
 }
 
 /* ============================================================== motion */

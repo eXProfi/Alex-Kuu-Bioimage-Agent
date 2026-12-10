@@ -860,6 +860,84 @@
         "title": "ColumnSummary",
         "type": "object"
       },
+      "CompareObjects": {
+        "additionalProperties": false,
+        "description": "Per-object Difference categories of two runs of one plane; counts equal ``CompareReport.matching``.",
+        "properties": {
+          "added": {
+            "description": "Labels of run B",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "iou_threshold": {
+            "title": "Iou Threshold",
+            "type": "number"
+          },
+          "matched": {
+            "description": "(label in A, label in B) pairs with IoU ≥ the threshold",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Matched",
+            "type": "array"
+          },
+          "merged": {
+            "items": {
+              "$ref": "#/components/schemas/MergeGroup"
+            },
+            "title": "Merged",
+            "type": "array"
+          },
+          "removed": {
+            "description": "Labels of run A",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Removed",
+            "type": "array"
+          },
+          "run_a": {
+            "title": "Run A",
+            "type": "string"
+          },
+          "run_b": {
+            "title": "Run B",
+            "type": "string"
+          },
+          "split": {
+            "items": {
+              "$ref": "#/components/schemas/SplitGroup"
+            },
+            "title": "Split",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_a",
+          "run_b",
+          "iou_threshold",
+          "matched",
+          "split",
+          "merged",
+          "added",
+          "removed"
+        ],
+        "title": "CompareObjects",
+        "type": "object"
+      },
       "CompareReport": {
         "additionalProperties": false,
         "description": "``compare_runs`` result (``bia.compare/1``); compact JSON ≤ 8 KiB.",
@@ -989,6 +1067,197 @@
         "title": "CompareReport",
         "type": "object"
       },
+      "DiameterEstimate": {
+        "additionalProperties": false,
+        "properties": {
+          "diameter_px": {
+            "description": "Estimated object diameter in analysis pixels",
+            "exclusiveMinimum": 0.0,
+            "title": "Diameter Px",
+            "type": "number"
+          },
+          "diameter_um": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same in µm when the plane has a pixel size",
+            "title": "Diameter Um"
+          },
+          "method": {
+            "description": "cellpose-size-model: Cellpose's nuclei size model (as a run with diameter null uses); otsu-components: median equivalent diameter of Otsu foreground components (Cellpose unavailable)",
+            "enum": [
+              "cellpose-size-model",
+              "otsu-components"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "objects": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Components measured (otsu-components only)",
+            "title": "Objects"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/PlaneSelection"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "region": {
+            "description": "(y0, x0, y1, x1) analysis-pixel window evaluated",
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Region",
+            "type": "array"
+          },
+          "seconds": {
+            "minimum": 0.0,
+            "title": "Seconds",
+            "type": "number"
+          },
+          "shape": {
+            "description": "(height, width) of the analysis plane",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Shape",
+            "type": "array"
+          },
+          "suggested_px": {
+            "description": "diameter_px rounded to 0.1 px and clamped to the allowed range",
+            "title": "Suggested Px",
+            "type": "number"
+          },
+          "z_resolved": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "const": "max",
+                "type": "string"
+              }
+            ],
+            "title": "Z Resolved"
+          }
+        },
+        "required": [
+          "ref",
+          "plane",
+          "z_resolved",
+          "shape",
+          "diameter_px",
+          "suggested_px",
+          "method",
+          "region",
+          "seconds"
+        ],
+        "title": "DiameterEstimate",
+        "type": "object"
+      },
+      "DiameterRequest": {
+        "additionalProperties": false,
+        "description": "Estimate the object diameter of one plane before segmenting it (Estimate diameter).",
+        "properties": {
+          "norm_high": {
+            "default": 99.8,
+            "exclusiveMinimum": 50.0,
+            "maximum": 100.0,
+            "title": "Norm High",
+            "type": "number"
+          },
+          "norm_low": {
+            "default": 1.0,
+            "exclusiveMaximum": 50.0,
+            "minimum": 0.0,
+            "title": "Norm Low",
+            "type": "number"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/PlaneSelection"
+          },
+          "ref": {
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "title": "DiameterRequest",
+        "type": "object"
+      },
+      "EditSummary": {
+        "additionalProperties": false,
+        "description": "Correction operations behind a ``manual-edit`` run, as counted by the editor that saved it.\n\nStudio mapping: brush, fill and polygon count as ``paint``; eraser and delete as ``erase``.\nUndone operations are not counted.",
+        "properties": {
+          "erase": {
+            "default": 0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Erase",
+            "type": "integer"
+          },
+          "merge": {
+            "default": 0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Merge",
+            "type": "integer"
+          },
+          "paint": {
+            "default": 0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Paint",
+            "type": "integer"
+          },
+          "split": {
+            "default": 0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Split",
+            "type": "integer"
+          }
+        },
+        "title": "EditSummary",
+        "type": "object"
+      },
       "EngineDescriptor": {
         "additionalProperties": false,
         "properties": {
@@ -1006,6 +1275,18 @@
             },
             "title": "Devices",
             "type": "array"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Licence of the engine's code and weights (SPDX)",
+            "title": "Licence"
           },
           "models": {
             "items": {
@@ -1037,6 +1318,18 @@
           "version": {
             "title": "Version",
             "type": "string"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Weights the engine runs, e.g. 'nucleitorch_0 (sha256 89ca45e4…)'; null = algorithmic",
+            "title": "Weights"
           },
           "weights_cached": {
             "anyOf": [
@@ -2575,6 +2868,25 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "tiles": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TileProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tile progress of the segment stage; null for engines that do not tile the plane"
+          },
+          "timings": {
+            "description": "Stages finished so far, each timed once; equal to the run manifest's timings when it succeeds",
+            "items": {
+              "$ref": "#/components/schemas/StageTiming"
+            },
+            "title": "Timings",
+            "type": "array"
           }
         },
         "required": [
@@ -2859,8 +3171,15 @@
       },
       "MatchStats": {
         "additionalProperties": false,
-        "description": "One-to-one object matching between two label images of the same plane.",
+        "description": "One-to-one object matching between two label images of the same plane.\n\nUnmatched objects are classified (Difference mode of the Compare runs view): an A object\nmostly covering two or more unmatched B objects (each with at least half its area inside it)\nis *split*; a B object mostly covering two or more unmatched A objects is *merged*; the\nremaining unmatched A objects are *removed* and B objects *added*.",
         "properties": {
+          "added": {
+            "default": 0,
+            "description": "Unmatched B objects that are no part of a split",
+            "minimum": 0.0,
+            "title": "Added",
+            "type": "integer"
+          },
           "f1": {
             "anyOf": [
               {
@@ -2893,6 +3212,13 @@
             ],
             "title": "Mean Iou"
           },
+          "merged": {
+            "default": 0,
+            "description": "B objects that merge two or more A objects",
+            "minimum": 0.0,
+            "title": "Merged",
+            "type": "integer"
+          },
           "only_a": {
             "description": "Objects of run A without a partner (removed or merged in B)",
             "minimum": 0.0,
@@ -2903,6 +3229,20 @@
             "description": "Objects of run B without a partner (added or split in B)",
             "minimum": 0.0,
             "title": "Only B",
+            "type": "integer"
+          },
+          "removed": {
+            "default": 0,
+            "description": "Unmatched A objects that are no part of a merge",
+            "minimum": 0.0,
+            "title": "Removed",
+            "type": "integer"
+          },
+          "split": {
+            "default": 0,
+            "description": "A objects split into two or more B objects",
+            "minimum": 0.0,
+            "title": "Split",
             "type": "integer"
           }
         },
@@ -3197,6 +3537,32 @@
         "title": "MeasurementsPage",
         "type": "object"
       },
+      "MergeGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "description": "Labels of run A it merges",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "title": "A",
+            "type": "array"
+          },
+          "b": {
+            "description": "Label in run B",
+            "minimum": 1.0,
+            "title": "B",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "b",
+          "a"
+        ],
+        "title": "MergeGroup",
+        "type": "object"
+      },
       "ModelIdentity": {
         "additionalProperties": false,
         "description": "Identity of a pinned published model: ``engine.model`` of a run manifest.",
@@ -3434,6 +3800,45 @@
         "title": "Overview",
         "type": "object"
       },
+      "ParamRange": {
+        "additionalProperties": false,
+        "properties": {
+          "exclusive_max": {
+            "default": false,
+            "title": "Exclusive Max",
+            "type": "boolean"
+          },
+          "exclusive_min": {
+            "default": false,
+            "title": "Exclusive Min",
+            "type": "boolean"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          }
+        },
+        "title": "ParamRange",
+        "type": "object"
+      },
       "PixelSize": {
         "additionalProperties": false,
         "description": "Physical size of one level-0 pixel, always normalised to micrometres.",
@@ -3540,6 +3945,17 @@
       "QcFinding": {
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "description": "Suggested correction: merge the labels, split, delete or ignore",
+            "enum": [
+              "merge",
+              "split",
+              "delete",
+              "ignore"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
           "bbox": {
             "description": "(min_x, min_y, max_x, max_y) in full-resolution pixels",
             "maxItems": 4,
@@ -3583,6 +3999,12 @@
             "title": "Message",
             "type": "string"
           },
+          "metric": {
+            "description": "The measurement that triggered the rule, e.g. '3 labels'",
+            "maxLength": 80,
+            "title": "Metric",
+            "type": "string"
+          },
           "severity": {
             "enum": [
               "info",
@@ -3601,6 +4023,8 @@
           "labels",
           "message",
           "suggestion",
+          "action",
+          "metric",
           "severity",
           "bbox"
         ],
@@ -3877,6 +4301,17 @@
               }
             ],
             "title": "Edit Source"
+          },
+          "edits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EditSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Editor operations of a manual-edit run (merge, split, paint, erase counts)"
           },
           "engine": {
             "anyOf": [
@@ -4157,6 +4592,40 @@
         "title": "RunSummary",
         "type": "object"
       },
+      "SegmentParamsInfo": {
+        "additionalProperties": false,
+        "description": "Defaults and allowed ranges of ``SegmentationParams``, read by the Studio form (control C6).",
+        "properties": {
+          "defaults": {
+            "$ref": "#/components/schemas/SegmentationParams"
+          },
+          "max_edit_side_px": {
+            "description": "Largest analysis plane side the Studio label editor accepts",
+            "title": "Max Edit Side Px",
+            "type": "integer"
+          },
+          "ranges": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ParamRange"
+            },
+            "title": "Ranges",
+            "type": "object"
+          },
+          "tile_size_px": {
+            "description": "Cellpose network tile side (bsize)",
+            "title": "Tile Size Px",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "defaults",
+          "ranges",
+          "tile_size_px",
+          "max_edit_side_px"
+        ],
+        "title": "SegmentParamsInfo",
+        "type": "object"
+      },
       "SegmentRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4308,6 +4777,32 @@
           }
         },
         "title": "SegmentationParams",
+        "type": "object"
+      },
+      "SplitGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "description": "Label in run A",
+            "minimum": 1.0,
+            "title": "A",
+            "type": "integer"
+          },
+          "b": {
+            "description": "Labels of run B it was split into",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "title": "B",
+            "type": "array"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ],
+        "title": "SplitGroup",
         "type": "object"
       },
       "StageTiming": {
@@ -4511,6 +5006,40 @@
           "fn"
         ],
         "title": "ThresholdMetrics",
+        "type": "object"
+      },
+      "TileProgress": {
+        "additionalProperties": false,
+        "description": "Network tiles of the segment stage: ``done`` of ``total`` in a ``rows`` × ``cols`` grid (row-major).",
+        "properties": {
+          "cols": {
+            "minimum": 1.0,
+            "title": "Cols",
+            "type": "integer"
+          },
+          "done": {
+            "minimum": 0.0,
+            "title": "Done",
+            "type": "integer"
+          },
+          "rows": {
+            "minimum": 1.0,
+            "title": "Rows",
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 1.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "done",
+          "total",
+          "rows",
+          "cols"
+        ],
+        "title": "TileProgress",
         "type": "object"
       },
       "TrackingRecord": {
@@ -6051,6 +6580,66 @@
         ]
       }
     },
+    "/api/runs/compare/objects": {
+      "get": {
+        "description": "Per-object Difference categories at IoU 0.5; list lengths equal the compare report's matching counts.",
+        "operationId": "compare_objects_api_runs_compare_objects_get",
+        "parameters": [
+          {
+            "description": "Reference run, e.g. the parent",
+            "in": "query",
+            "name": "a",
+            "required": true,
+            "schema": {
+              "description": "Reference run, e.g. the parent",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "A",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Compared run, e.g. the child",
+            "in": "query",
+            "name": "b",
+            "required": true,
+            "schema": {
+              "description": "Compared run, e.g. the child",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "B",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareObjects"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Compare Objects",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/api/runs/history": {
       "get": {
         "operationId": "run_history_api_runs_history_get",
@@ -6215,6 +6804,25 @@
               "minLength": 1,
               "title": "Filename",
               "type": "string"
+            }
+          },
+          {
+            "description": "Editor operation counts as JSON, e.g. {\"merge\":1,\"split\":0,\"paint\":0,\"erase\":0}",
+            "in": "query",
+            "name": "edits",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Editor operation counts as JSON, e.g. {\"merge\":1,\"split\":0,\"paint\":0,\"erase\":0}",
+              "title": "Edits"
             }
           },
           {
@@ -6436,6 +7044,45 @@
           }
         },
         "summary": "Label Tile",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/labels.npy": {
+      "get": {
+        "description": "The run's labels as ``.npy`` (uint16 or uint32, little-endian) for the Studio label editor.",
+        "operationId": "labels_npy_api_runs__run_id__labels_npy_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Label image, NumPy .npy"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Labels Npy",
         "tags": [
           "runs"
         ]
@@ -6714,6 +7361,45 @@
         ]
       }
     },
+    "/api/runs/{run_id}/plane.png": {
+      "get": {
+        "description": "The run's analysis plane in grey at analysis resolution (the Studio's segmentation workbench).",
+        "operationId": "plane_png_api_runs__run_id__plane_png_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "PNG image"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Plane Png",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/api/runs/{run_id}/qc": {
       "get": {
         "operationId": "qc_findings_api_runs__run_id__qc_get",
@@ -6755,6 +7441,55 @@
           }
         },
         "summary": "Qc Findings",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/qc/{index}/thumbnail": {
+      "get": {
+        "description": "Crop of QC finding ``index`` (position in ``/qc``) with its labels outlined, 96 × 96 px.",
+        "operationId": "qc_thumbnail_api_runs__run_id__qc__index__thumbnail_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "PNG image"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Qc Thumbnail",
         "tags": [
           "runs"
         ]
@@ -6929,6 +7664,80 @@
           }
         },
         "summary": "Start Segmentation",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/segment/estimate-diameter": {
+      "post": {
+        "description": "Estimate the object diameter of one plane (Cellpose size model; Otsu components without Cellpose).",
+        "operationId": "estimate_diameter_api_segment_estimate_diameter_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiameterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiameterEstimate"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Estimate Diameter",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/segment/params": {
+      "get": {
+        "description": "Defaults and allowed ranges of the segmentation parameters (the Studio form validates against them).",
+        "operationId": "segment_params_api_segment_params_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentParamsInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Segment Params",
         "tags": [
           "jobs"
         ]

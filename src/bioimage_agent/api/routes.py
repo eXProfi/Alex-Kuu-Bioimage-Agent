@@ -26,7 +26,11 @@ from bioimage_agent.domain.types import (
     BatchRequest,
     BatchSummary,
     ChannelRender,
+    CompareObjects,
     CompareReport,
+    DiameterEstimate,
+    DiameterRequest,
+    EditSummary,
     EvalReport,
     EvalSummary,
     EvaluateRequest,
@@ -49,6 +53,7 @@ from bioimage_agent.domain.types import (
     RunHistoryItem,
     RunManifest,
     RunPage,
+    SegmentParamsInfo,
     SegmentRequest,
     StatusInfo,
     TrackingStatus,
@@ -266,6 +271,18 @@ def start_segmentation(bia: BiaApp, body: SegmentRequest, x_bia_client: ClientHe
     return bia.start_segmentation(body, client=client_label(x_bia_client))
 
 
+@router.get("/api/segment/params", response_model=SegmentParamsInfo, tags=["jobs"])
+def segment_params(bia: BiaApp) -> SegmentParamsInfo:
+    """Defaults and allowed ranges of the segmentation parameters (the Studio form validates against them)."""
+    return bia.segment_params()
+
+
+@router.post("/api/segment/estimate-diameter", response_model=DiameterEstimate, tags=["jobs"])
+def estimate_diameter(bia: BiaApp, body: DiameterRequest) -> DiameterEstimate:
+    """Estimate the object diameter of one plane (Cellpose size model; Otsu components without Cellpose)."""
+    return bia.estimate_diameter(body)
+
+
 @router.get("/api/jobs", response_model=list[JobInfo], tags=["jobs"])
 def list_jobs(bia: BiaApp) -> list[JobInfo]:
     return bia.list_jobs()
@@ -380,6 +397,16 @@ def compare_runs(
     return bia.compare_runs(a, b)
 
 
+@router.get("/api/runs/compare/objects", response_model=CompareObjects, tags=["runs"])
+def compare_objects(
+    bia: BiaApp,
+    a: Annotated[str, Query(min_length=1, max_length=64, description="Reference run, e.g. the parent")],
+    b: Annotated[str, Query(min_length=1, max_length=64, description="Compared run, e.g. the child")],
+) -> CompareObjects:
+    """Per-object Difference categories at IoU 0.5; list lengths equal the compare report's matching counts."""
+    return bia.compare_objects(a, b)
+
+
 @router.get("/api/runs/{run_id}", response_model=RunManifest, tags=["runs"])
 def get_run(bia: BiaApp, run_id: str) -> RunManifest:
     return bia.get_run(run_id)
@@ -425,6 +452,36 @@ def label_at(
 @router.get("/api/runs/{run_id}/qc", response_model=list[QcFinding], tags=["runs"])
 def qc_findings(bia: BiaApp, run_id: str) -> list[QcFinding]:
     return bia.qc_findings(run_id)
+
+
+@router.get("/api/runs/{run_id}/qc/{index}/thumbnail", response_class=Response, responses=_PNG, tags=["runs"])
+def qc_thumbnail(bia: BiaApp, run_id: str, index: Annotated[int, PathParam(ge=0)]) -> Response:
+    """Crop of QC finding ``index`` (position in ``/qc``) with its labels outlined, 96 × 96 px."""
+    return _png(bia.qc_thumbnail(run_id, index), LABEL_TILE_CACHE)
+
+
+@router.get("/api/runs/{run_id}/plane.png", response_class=Response, responses=_PNG, tags=["runs"])
+def plane_png(bia: BiaApp, run_id: str) -> Response:
+    """The run's analysis plane in grey at analysis resolution (the Studio's segmentation workbench)."""
+    return _png(bia.plane_png(run_id), LABEL_TILE_CACHE)
+
+
+@router.get(
+    "/api/runs/{run_id}/labels.npy",
+    response_class=Response,
+    responses={200: {"content": {"application/octet-stream": {}}, "description": "Label image, NumPy .npy"}},
+    tags=["runs"],
+)
+def labels_npy(bia: BiaApp, run_id: str) -> Response:
+    """The run's labels as ``.npy`` (uint16 or uint32, little-endian) for the Studio label editor."""
+    return Response(
+        content=bia.labels_npy(run_id),
+        media_type="application/octet-stream",
+        headers={
+            "Cache-Control": LABEL_TILE_CACHE,
+            "Content-Disposition": f'attachment; filename="{run_id}_labels.npy"',
+        },
+    )
 
 
 @router.get("/api/runs/{run_id}/label-tile", response_class=Response, responses=_PNG, tags=["runs"])
@@ -486,9 +543,17 @@ async def import_labels(
     bia: BiaApp,
     run_id: str,
     filename: Annotated[str, Query(min_length=1, max_length=255, description="File name; its suffix sets the format")],
+    edits: Annotated[
+        str | None,
+        Query(
+            max_length=256,
+            description='Editor operation counts as JSON, e.g. {"merge":1,"split":0,"paint":0,"erase":0}',
+        ),
+    ] = None,
     x_bia_client: ClientHeader = None,
 ) -> RunManifest:
     """Store edited labels of ``run_id`` as a re-measured ``manual-edit`` child run (controls C9 and J6)."""
+    summary = _edit_summary(edits)
     limit: int = bia.settings.max_labels_upload_bytes
     declared = request.headers.get("content-length")
     if declared is not None and declared.isdigit() and int(declared) > limit:
@@ -503,7 +568,19 @@ async def import_labels(
     data = b"".join(chunks)
     if not data:
         raise BiaError(ErrorCode.INVALID_ARGUMENT, "The request body holds no label file.", field="file")
-    return await run_in_threadpool(bia.import_labels, run_id, data, filename, client_label(x_bia_client))
+    return await run_in_threadpool(bia.import_labels, run_id, data, filename, client_label(x_bia_client), summary)
+
+
+def _edit_summary(text: str | None) -> EditSummary | None:
+    if text is None or not text.strip():
+        return None
+    try:
+        return EditSummary.model_validate_json(text)
+    except ValidationError as exc:
+        first = exc.errors(include_url=False)[0]
+        where = ".".join(str(p) for p in first["loc"])
+        detail = f"{where}: {first['msg']}" if where else first["msg"]
+        raise BiaError(ErrorCode.INVALID_ARGUMENT, f"edits: {detail}", field="edits") from None
 
 
 @router.post("/api/runs/{run_id}/open-in-napari", status_code=202, response_model=NapariLaunch, tags=["runs"])

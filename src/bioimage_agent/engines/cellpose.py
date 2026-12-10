@@ -26,6 +26,16 @@ Diameter. A null ``diameter_px`` is estimated by Cellpose's size model on the
 central crop of at most :data:`SIZE_ESTIMATE_MAX_SIDE` px per side (recorded as
 ``effective_params["diameter_estimate_region"]``), which bounds its cost and memory.
 
+Tiles. The network runs on overlapping ``TILE_SIZE`` px tiles of the plane rescaled by
+``diam_mean / diameter``; :func:`tile_grid` computes that grid exactly as
+``cellpose.core.run_net`` does, and a forward hook on the network counts the tiles of
+each batch, so ``tiles`` reports done of total live (recorded as
+``effective_params["tiles"]``). The size estimate's own network pass is not counted.
+
+Diameter estimate. :meth:`CellposeEngine.estimate_diameter` runs the same size model on
+the same central crop as a run with a null ``diameter_px``, so the estimate equals the
+diameter such a run would use.
+
 Device. ``cpu`` always uses the CPU; ``cuda`` and ``auto`` use CUDA only when
 ``torch.cuda.is_available()``. A failure on CUDA is retried once on the CPU and
 recorded in ``effective_params["device_fallback"]``; so is a ``cuda`` request on
@@ -35,6 +45,7 @@ a machine without CUDA.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import sys
 import threading
@@ -47,8 +58,8 @@ from typing import Any, Literal
 import numpy as np
 
 from ..domain.errors import BiaError, ErrorCode
-from ..domain.ports import CancelToken, ProgressFn
-from ..domain.types import EngineDescriptor, SegmentationOutput, SegmentationParams
+from ..domain.ports import CancelToken, ProgressFn, TileFn
+from ..domain.types import EngineDescriptor, SegmentationOutput, SegmentationParams, TileProgress
 from ..settings import Settings
 from ._common import PinnedFile, download_pinned, file_matches, package_version, torch_threads, validate_plane
 
@@ -67,6 +78,9 @@ MAX_SIZE_FRACTION = 0.4  # Cellpose default: masks above 40 % of the plane are d
 # pass upsamples the input by up to 17 / 5 = 3.4 (the style estimate is floored at 5 px), so
 # a full 4096 px plane could need about 14k x 14k px of network input and flows.
 SIZE_ESTIMATE_MAX_SIDE = 512
+# A diameter estimate waits at most this long for a running segmentation to release the model.
+ESTIMATE_LOCK_TIMEOUT_S = 30.0
+LICENCE = "BSD-3-Clause"
 
 DeviceName = Literal["cpu", "cuda"]
 
@@ -96,6 +110,23 @@ def default_model_dir() -> Path:
         return Path(loaded.MODEL_DIR)
     configured = os.environ.get("CELLPOSE_LOCAL_MODELS_PATH")
     return Path(configured) if configured else Path.home() / ".cellpose" / "models"
+
+
+def tile_grid(shape: tuple[int, ...], diameter: float, diam_mean: float, tile_overlap: float) -> tuple[int, int]:
+    """``(rows, cols)`` of network tiles for a 2-D plane, as ``cellpose.core.run_net`` (3.1) tiles it."""
+    from cellpose import transforms  # loaded with Cellpose, only on the segmentation path
+
+    rescale = diam_mean / diameter
+    height, width = int(shape[0]), int(shape[1])
+    if rescale != 1.0:
+        height, width = int(height * rescale), int(width * rescale)
+    ypad1, ypad2, xpad1, xpad2 = transforms.get_pad_yx(height, width)
+    height, width = height + ypad1 + ypad2, width + xpad1 + xpad2
+
+    def count(extent: int) -> int:
+        return 1 if extent <= TILE_SIZE else math.ceil((1.0 + 2 * tile_overlap) * extent / TILE_SIZE)
+
+    return count(height), count(width)
 
 
 def size_estimate_region(shape: tuple[int, ...]) -> tuple[int, int, int, int]:
@@ -145,6 +176,8 @@ class CellposeEngine:
                 reason="Cellpose or PyTorch is not installed.",
                 weights_cached=False,
                 devices=devices,
+                weights=f"{NUCLEI_WEIGHTS.name} (sha256 {NUCLEI_WEIGHTS.sha256[:8]}…)",
+                licence=LICENCE,
             )
         # Report CUDA only once _import_torch() has finished; never import PyTorch here.
         # sys.modules would expose a partially initialised module while a worker thread
@@ -162,6 +195,8 @@ class CellposeEngine:
             reason="Cellpose nuclei weights are not cached and offline mode is on." if unavailable else None,
             weights_cached=cached,
             devices=devices,
+            weights=f"{NUCLEI_WEIGHTS.name} (sha256 {NUCLEI_WEIGHTS.sha256[:8]}…)",
+            licence=LICENCE,
         )
 
     # ------------------------------------------------------------------ segmentation
@@ -172,6 +207,7 @@ class CellposeEngine:
         params: SegmentationParams,
         cancel: CancelToken,
         progress: ProgressFn,
+        tiles: TileFn | None = None,
     ) -> SegmentationOutput:
         plane = validate_plane(image)
         if params.model != MODEL_TYPE:
@@ -195,7 +231,7 @@ class CellposeEngine:
                 fallback = {"from": "cuda", "to": "cpu", "reason": "CUDA is not available to PyTorch."}
             device: DeviceName = "cuda" if use_cuda else "cpu"
             try:
-                labels, diameter, region = self._run(torch, plane, params, device, paths, cancel, progress)
+                labels, diameter, region, grid = self._run(torch, plane, params, device, paths, cancel, progress, tiles)
             except BiaError:
                 raise
             except Exception as exc:
@@ -207,7 +243,7 @@ class CellposeEngine:
                 _release_cuda(torch)
                 fallback = {"from": "cuda", "to": "cpu", "reason": reason}
                 device = "cpu"
-                labels, diameter, region = self._run(torch, plane, params, device, paths, cancel, progress)
+                labels, diameter, region, grid = self._run(torch, plane, params, device, paths, cancel, progress, tiles)
             progress(1.0)
 
         effective: dict[str, Any] = {
@@ -232,6 +268,7 @@ class CellposeEngine:
             "device_requested": params.device,
             "size_model_sha256": NUCLEI_SIZE_MODEL.sha256,
         }
+        effective["tiles"] = {"rows": grid[0], "cols": grid[1], "total": grid[0] * grid[1]}
         if region is not None:
             effective["diameter_estimate_region"] = list(region)
         if fallback is not None:
@@ -254,8 +291,9 @@ class CellposeEngine:
         paths: dict[str, Path],
         cancel: CancelToken,
         progress: ProgressFn,
-    ) -> tuple[np.ndarray, float, tuple[int, int, int, int] | None]:
-        """Labels, the diameter used and the size-estimate region ``(y0, x0, y1, x1)`` if estimated."""
+        tiles: TileFn | None = None,
+    ) -> tuple[np.ndarray, float, tuple[int, int, int, int] | None, tuple[int, int]]:
+        """Labels, the diameter used, the size-estimate region ``(y0, x0, y1, x1)`` if estimated and the tile grid."""
         model, size_model = self._load(torch, device, paths)
         progress(0.4)
         cancel.raise_if_cancelled()
@@ -272,22 +310,39 @@ class CellposeEngine:
             cancel.raise_if_cancelled()
         else:
             diameter = float(params.diameter_px)
+        grid = tile_grid(plane.shape, diameter, float(model.diam_mean), params.tile_overlap)
+        total = grid[0] * grid[1]
+        done = 0
+
+        def count_tiles(_module: Any, inputs: tuple[Any, ...], _output: Any) -> None:
+            nonlocal done
+            done = min(total, done + int(inputs[0].shape[0]))
+            progress(0.6 + 0.3 * done / total)  # first, so the tile report below publishes this progress
+            if tiles is not None:
+                tiles(TileProgress(done=done, total=total, rows=grid[0], cols=grid[1]))
+
+        if tiles is not None:
+            tiles(TileProgress(done=0, total=total, rows=grid[0], cols=grid[1]))
+        hook = model.net.register_forward_hook(count_tiles)
         _seed(torch, device)
-        masks, _flows, _styles = model.eval(
-            plane,
-            batch_size=BATCH_SIZE,
-            channels=[0, 0],
-            normalize=False,
-            diameter=diameter,
-            flow_threshold=params.flow_threshold,
-            cellprob_threshold=params.cellprob_threshold,
-            min_size=params.min_size_px,
-            max_size_fraction=MAX_SIZE_FRACTION,
-            tile_overlap=params.tile_overlap,
-            bsize=TILE_SIZE,
-            augment=False,
-            resample=True,
-        )
+        try:
+            masks, _flows, _styles = model.eval(
+                plane,
+                batch_size=BATCH_SIZE,
+                channels=[0, 0],
+                normalize=False,
+                diameter=diameter,
+                flow_threshold=params.flow_threshold,
+                cellprob_threshold=params.cellprob_threshold,
+                min_size=params.min_size_px,
+                max_size_fraction=MAX_SIZE_FRACTION,
+                tile_overlap=params.tile_overlap,
+                bsize=TILE_SIZE,
+                augment=False,
+                resample=True,
+            )
+        finally:
+            hook.remove()
         labels = np.asarray(masks)
         if labels.shape != plane.shape or not np.issubdtype(labels.dtype, np.integer):
             raise BiaError(
@@ -295,7 +350,38 @@ class CellposeEngine:
                 f"Cellpose returned masks of shape {labels.shape} and dtype {labels.dtype} "
                 f"for a plane of shape {plane.shape}.",
             )
-        return np.ascontiguousarray(labels, dtype=np.uint32), diameter, region
+        return np.ascontiguousarray(labels, dtype=np.uint32), diameter, region, grid
+
+    def estimate_diameter(self, image: np.ndarray, cancel: CancelToken) -> tuple[float, tuple[int, int, int, int]]:
+        """Diameter in pixels by the nuclei size model on :func:`size_estimate_region`, on the CPU.
+
+        ``image`` is the normalised plane (as :meth:`segment` receives it). Waits at most
+        :data:`ESTIMATE_LOCK_TIMEOUT_S` for a running segmentation, then raises ``BUSY``.
+        """
+        plane = validate_plane(image)
+        if not self._lock.acquire(timeout=ESTIMATE_LOCK_TIMEOUT_S):
+            raise BiaError(
+                ErrorCode.BUSY,
+                "Cellpose is busy with a segmentation; the diameter estimate waits for it.",
+                retry_after_s=10,
+            )
+        try:
+            cancel.raise_if_cancelled()
+            paths = self.ensure_weights(cancel)
+            torch = _import_torch()
+            threads = torch_threads()
+            if torch.get_num_threads() != threads:
+                torch.set_num_threads(threads)
+            _model, size_model = self._load(torch, "cpu", paths)
+            region = size_estimate_region(plane.shape)
+            y0, x0, y1, x1 = region
+            _seed(torch, "cpu")
+            estimate, _ = size_model.eval(
+                np.ascontiguousarray(plane[y0:y1, x0:x1]), channels=[0, 0], normalize=False, batch_size=BATCH_SIZE
+            )
+            return float(estimate), region
+        finally:
+            self._lock.release()
 
     def _load(self, torch: Any, device: DeviceName, paths: dict[str, Path]) -> tuple[Any, Any]:
         cached = self._models.get(device)

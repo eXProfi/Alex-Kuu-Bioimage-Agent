@@ -161,3 +161,19 @@ def label_file_too_large(size: int | None, limit: int) -> BiaError:
         field="file",
         recovery="Save the labels compressed (OME-TIFF with zlib) or as uint16/uint32.",
     )
+
+
+def invalid_value_message(error_type: str, path: str | None, detail: str) -> str:
+    """Message of a rejected request value, identical over REST, MCP and the CLI.
+
+    ``path`` is the field path (``params.diameter_px`` or ``diameter_px``); the
+    message names its last named part, the parameter. ``detail`` is pydantic's
+    message (``must be between 3 and 300 px, got 0``). Only the ``field`` of the
+    error stays transport-specific (REST ``params.diameter_px``, MCP ``diameter_px``).
+    """
+    name = next((part for part in reversed(path.split(".")) if part and not part.isdigit()), path) if path else None
+    if error_type == "extra_forbidden":
+        return f"Unknown argument {name!r}."
+    if error_type == "missing":
+        return f"Missing required argument {name!r}."
+    return f"Invalid {name or 'arguments'}: {detail.rstrip('.')}."

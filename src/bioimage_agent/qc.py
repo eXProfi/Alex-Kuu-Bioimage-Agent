@@ -5,14 +5,23 @@ with ``median`` the median ``area_px`` of all objects in the run:
 
 * ``over_split_candidate`` (warning): adjacent labels (8-connectivity) each
   smaller than 0.7 × median whose union has solidity ≥ 0.9. Qualifying pairs
-  are grouped into clusters; one finding per cluster.
+  are grouped into clusters, most convex pair first; a pair joins two groups
+  only while the whole cluster keeps solidity ≥ 0.9, so a chain of convex pairs
+  that bends into a non-convex shape stays several findings. One finding per cluster.
 * ``under_merge_candidate`` (warning): area > 2.5 × median and solidity < 0.85.
-* ``tiny`` (warning): area < 0.25 × median.
+* ``tiny`` (warning): area < 0.25 × median, except labels of an over-split
+  cluster: that finding already suggests merging them, and deleting a fragment
+  first would cut a gap through the object.
 * ``low_contrast`` (warning): mean intensity below the 5th percentile of object
   means and below 1.2 × the local background, the median intensity of
   unlabelled pixels within a ring around the object. Evaluated only when the raw
   ``intensity`` plane is passed, because the table carries no background value.
 * ``border`` (info): the object touches the plane border.
+
+Each finding names one suggested ``action`` for the Studio's correction tools: ``merge``
+(over-split), ``split`` (under-merge), ``delete`` (tiny), ``ignore`` (low contrast and border:
+a judgement call that changes no pixel unless the user deletes the object), and a short
+``metric`` with the measurement that triggered the rule (e.g. ``3 labels``, ``9 px``).
 
 Findings are ordered by flag (the order above), then by their first label.
 Boxes are ``(min_x, min_y, max_x, max_y)`` in level-0 pixels: analysis-pixel
@@ -81,7 +90,9 @@ def qc_findings(
         return (box[0] * downsample, box[1] * downsample, box[2] * downsample, box[3] * downsample)
 
     findings: list[QcFinding] = []
-    findings.extend(_over_split(labels, rows, median, boxes, level0))
+    over_split = _over_split(labels, rows, median, boxes, level0)
+    findings.extend(over_split)
+    in_cluster = {label for finding in over_split for label in finding.labels}
 
     for row in rows.itertuples(index=False):
         if row.area_px > UNDER_MERGE_AREA_FACTOR * median and row.solidity < UNDER_MERGE_MAX_SOLIDITY:
@@ -94,13 +105,15 @@ def qc_findings(
                         f"{median:g} px) and solidity {row.solidity:.2f}; it may contain several nuclei."
                     ),
                     suggestion="Split it, or lower diameter_px and re-run.",
+                    action="split",
+                    metric=f"{row.area_px / median:.1f}× median area, solidity {row.solidity:.2f}",
                     severity="warning",
                     bbox=level0(boxes[int(row.label)]),
                 )
             )
 
     for row in rows.itertuples(index=False):
-        if row.area_px < TINY_AREA_FRACTION * median:
+        if row.area_px < TINY_AREA_FRACTION * median and int(row.label) not in in_cluster:
             findings.append(
                 QcFinding(
                     flag="tiny",
@@ -110,6 +123,8 @@ def qc_findings(
                         f"({median:g} px)."
                     ),
                     suggestion="Check whether it is debris or a fragment; delete it or raise min_size_px.",
+                    action="delete",
+                    metric=f"{row.area_px} px",
                     severity="warning",
                     bbox=level0(boxes[int(row.label)]),
                 )
@@ -126,6 +141,8 @@ def qc_findings(
                     labels=[int(row.label)],
                     message=f"Object #{row.label} touches the image border; its size and shape are truncated.",
                     suggestion="Exclude border objects from size and shape statistics.",
+                    action="ignore",
+                    metric="edge touch",
                     severity="info",
                     bbox=level0(boxes[int(row.label)]),
                 )
@@ -155,28 +172,25 @@ def _over_split(
     small_ids = rows.loc[rows["area_px"] < small_limit, "label"].to_numpy(dtype=np.int64)
     if small_ids.size < 2:
         return []
-    pairs = _adjacent_pairs(labels, small_ids)
-    parent: dict[int, int] = {}
+    scored = [(_union_solidity(labels, pair, boxes), pair) for pair in _adjacent_pairs(labels, small_ids)]
+    scored = [item for item in scored if item[0] >= OVER_SPLIT_MIN_SOLIDITY]
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    group: dict[int, list[int]] = {}  # label -> the members of its cluster (one list shared by them)
 
-    def find(x: int) -> int:
-        while parent.setdefault(x, x) != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    for a, b in pairs:
-        if _union_solidity(labels, (a, b), boxes) >= OVER_SPLIT_MIN_SOLIDITY:
-            parent[find(b)] = find(a)
-
-    clusters: dict[int, list[int]] = {}
-    for label in parent:
-        clusters.setdefault(find(label), []).append(label)
-
-    findings: list[QcFinding] = []
-    for members in clusters.values():
-        if len(members) < 2:
+    for pair_solidity, (a, b) in scored:
+        ga, gb = group.get(a, [a]), group.get(b, [b])
+        if ga is gb:
             continue
-        members.sort()
+        members = ga + gb
+        solidity = pair_solidity if len(members) == 2 else _union_solidity(labels, members, boxes)
+        if solidity < OVER_SPLIT_MIN_SOLIDITY:
+            continue  # joining would bend the cluster into a non-convex shape
+        for label in members:
+            group[label] = members
+
+    clusters = sorted({id(members): sorted(members) for members in group.values()}.values())
+    findings: list[QcFinding] = []
+    for members in clusters:
         box = _union_box(boxes[m] for m in members)
         solidity = _union_solidity(labels, members, boxes)
         areas = ", ".join(str(int(rows.at[m, "area_px"])) for m in members)
@@ -190,6 +204,8 @@ def _over_split(
                     f"median {median:g} px; together they form a convex shape (solidity {solidity:.2f})."
                 ),
                 suggestion="Merge the labels, or raise diameter_px and re-run.",
+                action="merge",
+                metric=f"{len(members)} labels",
                 severity="warning",
                 bbox=level0(box),
             )
@@ -234,6 +250,8 @@ def _low_contrast(
                     f"{level:.4g}, and is among the faintest 5% of objects."
                 ),
                 suggestion="Check whether it is a real nucleus; delete it if it is background.",
+                action="ignore",
+                metric=f"{ratio:.2f}× background",
                 severity="warning",
                 bbox=level0(boxes[label]),
             )

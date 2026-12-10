@@ -414,8 +414,8 @@
         "diameter_px": {
           "anyOf": [
             {
-              "maximum": 300,
-              "minimum": 3,
+              "maximum": 300.0,
+              "minimum": 3.0,
               "type": "number"
             },
             {

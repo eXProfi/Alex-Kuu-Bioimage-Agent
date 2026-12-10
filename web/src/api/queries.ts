@@ -13,7 +13,17 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { ApiError, api, type MeasurementsQuery } from './client';
-import type { BatchInfo, BatchRequest, EvaluateRequest, JobInfo, McpCallRecord, SegmentRequest } from './types';
+import { parseNpy } from '../lib/npy';
+import type {
+  BatchInfo,
+  BatchRequest,
+  DiameterRequest,
+  EditSummary,
+  EvaluateRequest,
+  JobInfo,
+  McpCallRecord,
+  SegmentRequest,
+} from './types';
 
 export const qk = {
   status: ['status'] as const,
@@ -43,6 +53,10 @@ export const qk = {
   batches: ['batches'] as const,
   batchList: ['batches', 'list'] as const,
   batch: (batchId: string) => ['batches', 'detail', batchId] as const,
+  segmentParams: ['segment', 'params'] as const,
+  compareObjects: (a: string, b: string) => ['runs', 'compare-objects', a, b] as const,
+  labels: (runId: string) => ['labels', runId] as const,
+  runLog: (runId: string) => ['run-log', runId] as const,
 };
 
 export const MCP_CALL_LIMIT = 500;
@@ -354,4 +368,57 @@ export function useStartBatch() {
 export function useCancelBatch() {
   const client = useQueryClient();
   return useMutation({ mutationFn: (batchId: string) => api.cancelBatch(batchId), onSuccess: (info) => storeBatch(client, info) });
+}
+
+// ----------------------------------------------------------------------------- segmentation workbench (task_0011)
+
+export function useSegmentParams() {
+  return useQuery({ queryKey: qk.segmentParams, queryFn: ({ signal }) => api.segmentParams(signal), staleTime: Infinity });
+}
+
+/** Per-object Difference categories of two runs of one plane (counts equal the compare report's matching). */
+export function useCompareObjects(a: string | null, b: string | null, enabled = true) {
+  return useQuery({
+    queryKey: qk.compareObjects(a ?? '', b ?? ''),
+    queryFn: ({ signal }) => api.compareObjects(a as string, b as string, signal),
+    enabled: enabled && a !== null && b !== null,
+    staleTime: Infinity,
+  });
+}
+
+/** A run's label plane (`labels.npy`); stored runs are immutable, so it never goes stale. */
+export function useLabels(runId: string | null) {
+  return useQuery({
+    queryKey: qk.labels(runId ?? ''),
+    queryFn: async ({ signal }) => parseNpy(await api.labelsNpy(runId as string, signal)),
+    enabled: runId !== null,
+    staleTime: Infinity,
+    gcTime: 60_000,
+  });
+}
+
+export function useRunLog(runId: string | null) {
+  return useQuery({
+    queryKey: qk.runLog(runId ?? ''),
+    queryFn: ({ signal }) => api.runLog(runId as string, signal),
+    enabled: runId !== null,
+    staleTime: Infinity,
+  });
+}
+
+export function useEstimateDiameter() {
+  return useMutation({ mutationFn: (request: DiameterRequest) => api.estimateDiameter(request) });
+}
+
+/** Saves an edited label plane as a `manual-edit` child run of `runId`. */
+export function useSaveLabels() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { runId: string; file: Uint8Array; edits: EditSummary }) =>
+      api.importLabels(args.runId, args.file, 'labels.npy', args.edits),
+    onSuccess: (manifest) => {
+      client.setQueryData(qk.run(manifest.run_id), manifest);
+      void client.invalidateQueries({ queryKey: qk.runs });
+    },
+  });
 }

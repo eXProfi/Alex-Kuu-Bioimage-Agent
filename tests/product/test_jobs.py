@@ -13,9 +13,9 @@ from pathlib import Path
 import pytest
 
 from bioimage_agent.domain.errors import BiaError, ErrorCode
-from bioimage_agent.domain.types import STAGES, JobInfo, SegmentationParams, SegmentRequest
+from bioimage_agent.domain.types import STAGES, JobInfo, SegmentationParams, SegmentRequest, TileProgress
 from bioimage_agent.events import EventBus
-from bioimage_agent.jobs import JobContext, JobManager, JobOutcome
+from bioimage_agent.jobs import STAGE_WEIGHTS, JobContext, JobManager, JobOutcome
 
 
 class GatedRunner:
@@ -225,6 +225,37 @@ def test_progress_events_are_throttled_but_stage_changes_are_not(tmp_path: Path)
     assert progress == sorted(progress)
     assert events[0][0] == "job.created"
     assert events[-1][0] == "job.finished"
+
+
+def test_tile_events_publish_the_empty_grid_and_pair_counts_with_progress(tmp_path: Path) -> None:
+    """The first tile report is never throttled away; each tile event carries the progress of that count."""
+    events: list[tuple[str, JobInfo]] = []
+    total = 6
+
+    def runner(context: JobContext) -> JobOutcome:
+        context.report("segment", 0.0)
+        context.report("segment", 0.4)  # model loaded: published just before the grid starts
+        context.report_tiles(TileProgress(done=0, total=total, rows=2, cols=3))
+        for done in range(2, total + 1, 2):
+            time.sleep(0.15)  # longer than the throttle interval: a slow network batch
+            context.report("segment", 0.6 + 0.3 * done / total)
+            context.report_tiles(TileProgress(done=done, total=total, rows=2, cols=3))
+        return JobOutcome(succeeded=True, object_count=0)
+
+    jobs = manager(tmp_path, runner, events=events)
+    try:
+        job = jobs.submit(request())
+        assert jobs.wait(job.job_id, 10.0).state == "succeeded"
+    finally:
+        jobs.close()
+    tiled = [info for kind, info in events if kind == "job.updated" and info.tiles is not None]
+    assert tiled[0].tiles.done == 0
+    assert [u.tiles.done for u in tiled] == [0, 2, 4, 6]
+    segment_start = sum(STAGE_WEIGHTS[s] for s in STAGES[: STAGES.index("segment")])
+    for update in tiled[1:]:
+        assert update.stage == "segment"
+        fraction = 0.6 + 0.3 * update.tiles.done / total
+        assert update.progress == pytest.approx(segment_start + STAGE_WEIGHTS["segment"] * fraction)
 
 
 def test_unknown_job_ids_and_close(tmp_path: Path) -> None:

@@ -10,7 +10,11 @@ import type {
   BatchRequest,
   BatchSummary,
   ChannelRender,
+  CompareObjects,
   CompareReport,
+  DiameterEstimate,
+  DiameterRequest,
+  EditSummary,
   ErrorCode,
   ErrorPayload,
   EvalReport,
@@ -34,6 +38,7 @@ import type {
   RunHistoryItem,
   RunManifest,
   RunPage,
+  SegmentParamsInfo,
   SegmentRequest,
   StatusInfo,
   TrackingStatus,
@@ -139,6 +144,47 @@ async function request<T>(
 
 const enc = encodeURIComponent;
 
+async function failure(response: Response): Promise<ApiError> {
+  let body: unknown;
+  try {
+    body = JSON.parse(await response.text());
+  } catch {
+    body = null;
+  }
+  const payload = extractPayload(body) ?? { code: fallbackCode(response.status), message: `HTTP ${response.status} ${response.statusText}`.trim() };
+  return new ApiError(payload, response.status);
+}
+
+/** GET of a binary resource (label arrays). */
+async function requestBytes(path: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+  let response: Response;
+  try {
+    response = await fetch(path, { headers: { ...CLIENT_HEADER }, credentials: 'same-origin', ...(signal ? { signal } : {}) });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiError({ code: 'INTERNAL', message: 'The Studio server did not answer.' }, 0, true);
+  }
+  if (!response.ok) throw await failure(response);
+  return response.arrayBuffer();
+}
+
+/** POST of a raw file body (label import). */
+async function postBytes<T>(path: string, body: Uint8Array, query: Record<string, QueryValue>): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(path, query), {
+      method: 'POST',
+      headers: { ...CLIENT_HEADER, Accept: 'application/json', 'Content-Type': 'application/octet-stream' },
+      credentials: 'same-origin',
+      body: body as BodyInit,
+    });
+  } catch {
+    throw new ApiError({ code: 'INTERNAL', message: 'The Studio server did not answer.' }, 0, true);
+  }
+  if (!response.ok) throw await failure(response);
+  return (await response.json()) as T;
+}
+
 export interface MeasurementsQuery {
   filter?: string | null;
   sort?: string | null;
@@ -161,6 +207,15 @@ export const api = {
     signal?: AbortSignal,
   ) => request<Histogram>('GET', '/api/images/histogram', { query: { ref, ...plane, bins }, signal }),
   segment: (body: SegmentRequest) => request<JobInfo>('POST', '/api/segment', { body }),
+  segmentParams: (signal?: AbortSignal) => request<SegmentParamsInfo>('GET', '/api/segment/params', { signal }),
+  estimateDiameter: (body: DiameterRequest) => request<DiameterEstimate>('POST', '/api/segment/estimate-diameter', { body }),
+  compareObjects: (a: string, b: string, signal?: AbortSignal) =>
+    request<CompareObjects>('GET', '/api/runs/compare/objects', { query: { a, b }, signal }),
+  labelsNpy: (runId: string, signal?: AbortSignal) => requestBytes(`/api/runs/${enc(runId)}/labels.npy`, signal),
+  runLog: async (runId: string, signal?: AbortSignal): Promise<string> =>
+    new TextDecoder().decode(await requestBytes(`/api/runs/${enc(runId)}/artifacts/run.log.jsonl`, signal)),
+  importLabels: (runId: string, file: Uint8Array, filename: string, edits: EditSummary) =>
+    postBytes<RunManifest>(`/api/runs/${enc(runId)}/import-labels`, file, { filename, edits: JSON.stringify(edits) }),
   jobs: (signal?: AbortSignal) => request<JobInfo[]>('GET', '/api/jobs', { signal }),
   cancelJob: (jobId: string) => request<JobInfo>('POST', `/api/jobs/${enc(jobId)}/cancel`),
   runs: (query: { limit?: number; cursor?: string; ref?: string }, signal?: AbortSignal) =>
@@ -226,6 +281,8 @@ export const urls = {
   labelTile: (runId: string, p: { scale: number; x: number; y: number; mode: LabelTileMode }): string =>
     buildUrl(`/api/runs/${enc(runId)}/label-tile`, { scale: p.scale, x: p.x, y: p.y, mode: p.mode }),
   artifact: (runId: string, name: string): string => `/api/runs/${enc(runId)}/artifacts/${enc(name)}`,
+  planePng: (runId: string): string => `/api/runs/${enc(runId)}/plane.png`,
+  qcThumbnail: (runId: string, index: number): string => `/api/runs/${enc(runId)}/qc/${index}/thumbnail`,
   evalArtifact: (evalId: string, name: string): string => `/api/evaluations/${enc(evalId)}/artifacts/${enc(name)}`,
   batchSummaryCsv: (batchId: string): string => `/api/batches/${enc(batchId)}/summary.csv`,
   /** Event stream URL: live events only without `since`; buffered events after `since` first otherwise. */

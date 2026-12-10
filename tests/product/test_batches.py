@@ -64,7 +64,7 @@ class CountingGate:
     def describe(self) -> EngineDescriptor:
         return EngineDescriptor(name="baseline", version="gate-1", models=["otsu-watershed"], available=True)
 
-    def segment(self, image, params, cancel, progress) -> SegmentationOutput:
+    def segment(self, image, params, cancel, progress, tiles=None) -> SegmentationOutput:
         with self._lock:
             self.calls += 1
         self.entered.set()

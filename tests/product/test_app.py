@@ -64,7 +64,7 @@ class GateEngine:
     def describe(self) -> EngineDescriptor:
         return EngineDescriptor(name="baseline", version="gate-1", models=["otsu-watershed"], available=True)
 
-    def segment(self, image, params, cancel, progress) -> SegmentationOutput:
+    def segment(self, image, params, cancel, progress, tiles=None) -> SegmentationOutput:
         self.entered.set()
         assert self.release.wait(10.0)
         if self.fail_with is not None:

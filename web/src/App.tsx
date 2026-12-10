@@ -16,6 +16,7 @@ import { EvaluationTab } from './components/evaluation/EvaluationTab';
 import { ImagesTab } from './components/images/ImagesTab';
 import { McpConsoleTab } from './components/mcp/McpConsoleTab';
 import { RunsTab } from './components/runs/RunsTab';
+import { SegmentationTab } from './components/segmentation/SegmentationTab';
 import { panelElementId, tabElementId, TabRow } from './components/TabRow';
 import { TopBar } from './components/TopBar';
 import { planeForRun } from './lib/plane';
@@ -121,6 +122,8 @@ function ActiveTab({ tab }: { tab: TabId }) {
   switch (tab) {
     case 'images':
       return <ImagesTab />;
+    case 'segmentation':
+      return <SegmentationTab />;
     case 'runs':
       return <RunsTab />;
     case 'evaluation':

@@ -22,12 +22,16 @@ from .types import (
     RunManifest,
     SegmentationOutput,
     SegmentationParams,
+    TileProgress,
     TrackingRecord,
     TrackingStatus,
 )
 
 ProgressFn = Callable[[float], None]
 """Reports progress of the current stage as a fraction in [0, 1]."""
+
+TileFn = Callable[[TileProgress], None]
+"""Reports the network tiles of a tiled engine: done of total in the grid (task_0011 Tile progress)."""
 
 
 class CancelToken:
@@ -80,7 +84,8 @@ class SegmentationEngine(Protocol):
     ``image`` is float32 scaled so that the configured percentiles map to [0, 1];
     values outside that range are kept, not clipped. Engines must be deterministic
     for equal inputs, parameters and device. They may only be called from the
-    single compute worker thread, which owns model instances.
+    single compute worker thread, which owns model instances. An engine that runs
+    its network tile by tile reports the tiles through ``tiles`` when it is given.
     """
 
     @property
@@ -94,6 +99,7 @@ class SegmentationEngine(Protocol):
         params: SegmentationParams,
         cancel: CancelToken,
         progress: ProgressFn,
+        tiles: TileFn | None = None,
     ) -> SegmentationOutput: ...
 
 
@@ -132,3 +138,14 @@ class Tracker(Protocol):
     def log_evaluation(self, report: EvalReport, eval_dir: Path) -> TrackingRecord: ...
 
     def close(self) -> None: ...
+
+
+@runtime_checkable
+class DiameterEstimator(Protocol):
+    """An engine that estimates the object diameter of a normalised plane (Estimate diameter).
+
+    Returns the diameter in pixels and the ``(y0, x0, y1, x1)`` window it evaluated; raises
+    ``BUSY`` when the model is held by a running segmentation for too long.
+    """
+
+    def estimate_diameter(self, image: np.ndarray, cancel: CancelToken) -> tuple[float, tuple[int, int, int, int]]: ...

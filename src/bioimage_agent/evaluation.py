@@ -29,12 +29,19 @@ import numpy as np
 from .domain.errors import BiaError, ErrorCode
 from .domain.types import IOU_THRESHOLDS, AreaComparison, AreaStats, MatchStats, ThresholdMetrics
 
+# Share of an object's area that must lie inside another object for it to count as its part
+# (split parts inside their A object, merged A objects inside their B object).
+PART_FRACTION = 0.5
+
 __all__ = [
     "MATCHING_RULES",
+    "PART_FRACTION",
+    "Categories",
     "Counts",
     "ImageScore",
     "Overlaps",
     "area_comparison",
+    "categorize",
     "error_overlay",
     "match",
     "match_stats",
@@ -42,6 +49,7 @@ __all__ = [
     "metrics",
     "overlaps",
     "score_image",
+    "stats_of",
 ]
 
 MATCHING_RULES = (
@@ -85,6 +93,9 @@ class Overlaps:
     rows: np.ndarray  # index into gt_ids, one entry per overlapping pair
     cols: np.ndarray  # index into pred_ids
     iou: np.ndarray
+    inter: np.ndarray  # overlapping pixels of each pair
+    gt_area: np.ndarray  # pixels of each gt_ids object
+    pred_area: np.ndarray  # pixels of each pred_ids object
 
 
 def overlaps(gt: np.ndarray, pred: np.ndarray) -> Overlaps:
@@ -121,6 +132,9 @@ def overlaps(gt: np.ndarray, pred: np.ndarray) -> Overlaps:
         rows=(np.cumsum(gt_keep) - 1)[rows],
         cols=(np.cumsum(pred_keep) - 1)[cols],
         iou=iou.astype(np.float64),
+        inter=inter.astype(np.int64),
+        gt_area=gt_area[gt_keep].astype(np.int64),
+        pred_area=pred_area[pred_keep].astype(np.int64),
     )
 
 
@@ -200,18 +214,93 @@ def metrics(threshold: float, counts: Counts) -> ThresholdMetrics:
     )
 
 
-def match_stats(a: np.ndarray, b: np.ndarray, threshold: float = 0.5) -> MatchStats:
-    """Matched-object statistics of two label images of one plane (``a`` is the reference)."""
+@dataclass(frozen=True)
+class Categories:
+    """Difference categories of two label images of one plane, by label value (see :func:`categorize`)."""
+
+    threshold: float
+    matched: list[tuple[int, int, float]]  # (label in a, label in b, IoU)
+    split: list[tuple[int, list[int]]]  # (label in a, labels in b)
+    merged: list[tuple[int, list[int]]]  # (label in b, labels in a)
+    added: list[int]  # labels in b
+    removed: list[int]  # labels in a
+    objects_a: int
+    objects_b: int
+
+
+def categorize(a: np.ndarray, b: np.ndarray, threshold: float = 0.5) -> Categories:
+    """Match ``b`` against the reference ``a`` and classify every unmatched object.
+
+    Pairs with IoU ≥ ``threshold`` are matched one-to-one (:func:`match`). Among the
+    unmatched objects, an object is a *part* of another when at least
+    :data:`PART_FRACTION` of its area lies inside it (labels are disjoint, so an object is
+    a part of at most one other). An A object with two or more B parts is *split*; a B
+    object with two or more A parts (that are not split themselves) is *merged*. The other
+    unmatched A objects are *removed* and the other unmatched B objects *added*. Hence
+    ``only_a = removed + split + Σ|merged A|`` and ``only_b = added + merged + Σ|split B|``.
+    """
     ov = overlaps(a, b)
     pairs = match(ov, threshold)
-    counts = Counts(len(pairs), len(ov.pred_ids) - len(pairs), len(ov.gt_ids) - len(pairs))
+    matched_rows = {r for r, _, _ in pairs}
+    matched_cols = {c for _, c, _ in pairs}
+    free = ~np.isin(ov.rows, list(matched_rows)) & ~np.isin(ov.cols, list(matched_cols))
+    rows, cols, inter = ov.rows[free], ov.cols[free], ov.inter[free]
+
+    parts_of_a: dict[int, list[int]] = {}  # row -> cols lying mostly inside it
+    for r, c, n in zip(rows, cols, inter, strict=True):
+        if n >= PART_FRACTION * ov.pred_area[c]:
+            parts_of_a.setdefault(int(r), []).append(int(c))
+    split = {r: sorted(cs) for r, cs in parts_of_a.items() if len(cs) >= 2}
+    split_parts = {c for cs in split.values() for c in cs}
+
+    parts_of_b: dict[int, list[int]] = {}  # col -> rows lying mostly inside it
+    for r, c, n in zip(rows, cols, inter, strict=True):
+        if int(r) in split or int(c) in split_parts:
+            continue
+        if n >= PART_FRACTION * ov.gt_area[r]:
+            parts_of_b.setdefault(int(c), []).append(int(r))
+    merged = {c: sorted(rs) for c, rs in parts_of_b.items() if len(rs) >= 2}
+    merged_parts = {r for rs in merged.values() for r in rs}
+
+    a_ids, b_ids = ov.gt_ids, ov.pred_ids
+    removed = [
+        int(a_ids[r]) for r in range(len(a_ids)) if r not in matched_rows and r not in split and r not in merged_parts
+    ]
+    added = [
+        int(b_ids[c]) for c in range(len(b_ids)) if c not in matched_cols and c not in merged and c not in split_parts
+    ]
+    return Categories(
+        threshold=threshold,
+        matched=sorted((int(a_ids[r]), int(b_ids[c]), v) for r, c, v in pairs),
+        split=sorted((int(a_ids[r]), [int(b_ids[c]) for c in cs]) for r, cs in split.items()),
+        merged=sorted((int(b_ids[c]), [int(a_ids[r]) for r in rs]) for c, rs in merged.items()),
+        added=added,
+        removed=removed,
+        objects_a=len(a_ids),
+        objects_b=len(b_ids),
+    )
+
+
+def match_stats(a: np.ndarray, b: np.ndarray, threshold: float = 0.5) -> MatchStats:
+    """Matched-object statistics of two label images of one plane (``a`` is the reference)."""
+    return stats_of(categorize(a, b, threshold))
+
+
+def stats_of(cat: Categories) -> MatchStats:
+    """:class:`MatchStats` of :func:`categorize` output (the counts of its lists)."""
+    matched = len(cat.matched)
+    counts = Counts(matched, cat.objects_b - matched, cat.objects_a - matched)
     return MatchStats(
-        iou_threshold=threshold,
+        iou_threshold=cat.threshold,
         matched=counts.tp,
         only_a=counts.fn,
         only_b=counts.fp,
-        mean_iou=round(sum(p[2] for p in pairs) / len(pairs), 6) if pairs else None,
-        f1=metrics(threshold, counts).f1,
+        mean_iou=round(sum(p[2] for p in cat.matched) / matched, 6) if matched else None,
+        f1=metrics(cat.threshold, counts).f1,
+        split=len(cat.split),
+        merged=len(cat.merged),
+        added=len(cat.added),
+        removed=len(cat.removed),
     )
 
 

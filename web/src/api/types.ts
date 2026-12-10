@@ -60,6 +60,8 @@ export type RunStatus = 'succeeded' | 'failed';
 export type EditSource = 'parameters' | 'manual-edit' | 'engine-change';
 export type LabelTileMode = 'fill' | 'contour';
 export type QcFlag = 'over_split_candidate' | 'under_merge_candidate' | 'border' | 'tiny' | 'low_contrast';
+/** Correction a QC finding suggests (task_0011). */
+export type QcAction = 'merge' | 'split' | 'delete' | 'ignore';
 
 /** Ordered per-object measurement columns of `bia.measurements/1`. */
 export const MEASUREMENT_COLUMNS = [
@@ -226,6 +228,54 @@ export interface EngineDescriptor {
   reason?: string | null;
   weights_cached?: boolean | null;
   devices: Array<'cpu' | 'cuda'>;
+  /** Weights file and SHA-256 prefix; null for the algorithmic baseline. */
+  weights?: string | null;
+  /** SPDX licence of the engine's code and weights. */
+  licence?: string | null;
+}
+
+/** Network tiles of the segment stage (row-major grid). */
+export interface TileProgress {
+  done: number;
+  total: number;
+  rows: number;
+  cols: number;
+}
+
+export interface ParamRange {
+  min?: number | null;
+  max?: number | null;
+  exclusive_min: boolean;
+  exclusive_max: boolean;
+}
+
+/** `GET /api/segment/params`: defaults and allowed ranges of the segmentation parameters. */
+export interface SegmentParamsInfo {
+  defaults: SegmentationParams;
+  ranges: Record<string, ParamRange>;
+  tile_size_px: number;
+  max_edit_side_px: number;
+}
+
+export interface DiameterRequest {
+  ref: string;
+  plane?: Partial<PlaneSelection>;
+  norm_low?: number;
+  norm_high?: number;
+}
+
+export interface DiameterEstimate {
+  ref: string;
+  plane: PlaneSelection;
+  z_resolved: number | 'max';
+  shape: [number, number];
+  diameter_px: number;
+  diameter_um?: number | null;
+  suggested_px: number;
+  method: 'cellpose-size-model' | 'otsu-components';
+  region: [number, number, number, number];
+  objects?: number | null;
+  seconds: number;
 }
 
 // ----------------------------------------------------------------------------- jobs
@@ -251,6 +301,10 @@ export interface JobInfo {
   cancel_requested: boolean;
   object_count?: number | null;
   error?: ErrorPayload | null;
+  /** Stages finished so far; equal to the manifest timings once the run succeeds. */
+  timings: StageTiming[];
+  /** Tile progress of tiled engines (Cellpose); null otherwise. */
+  tiles?: TileProgress | null;
 }
 
 // ----------------------------------------------------------------------------- runs
@@ -331,6 +385,16 @@ export interface RunManifest {
   error?: ErrorPayload | null;
   /** Imported labels of a manual-edit run. */
   edit?: LabelEdit | null;
+  /** Editor operation counts of a manual-edit run. */
+  edits?: EditSummary | null;
+}
+
+/** Correction operations behind a manual-edit run (brush, fill, polygon = paint; eraser, delete = erase). */
+export interface EditSummary {
+  merge: number;
+  split: number;
+  paint: number;
+  erase: number;
 }
 
 /** Imported label file of a `manual-edit` child run and what it changed against the parent (lists capped at 50). */
@@ -423,6 +487,9 @@ export interface QcFinding {
   labels: number[];
   message: string;
   suggestion: string;
+  action: QcAction;
+  /** The measurement that triggered the rule, e.g. "3 labels". */
+  metric: string;
   severity: 'info' | 'warning';
   /** (min_x, min_y, max_x, max_y) in full-resolution pixels. */
   bbox: [number, number, number, number];
@@ -714,6 +781,23 @@ export interface MatchStats {
   only_b: number;
   mean_iou?: number | null;
   f1?: number | null;
+  /** Difference categories (task_0011). */
+  split: number;
+  merged: number;
+  added: number;
+  removed: number;
+}
+
+/** `GET /api/runs/compare/objects`: per-label Difference categories; counts equal `MatchStats`. */
+export interface CompareObjects {
+  run_a: string;
+  run_b: string;
+  iou_threshold: number;
+  matched: Array<[number, number]>;
+  split: Array<{ a: number; b: number[] }>;
+  merged: Array<{ b: number; a: number[] }>;
+  added: number[];
+  removed: number[];
 }
 
 /** `GET /api/runs/compare` and the MCP tool `compare_runs` (`bia.compare/1`). */
