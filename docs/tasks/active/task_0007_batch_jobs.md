@@ -66,7 +66,7 @@ Blocked 2026-12-10 on the same external cause as task_0002: the acceptance
 names a 20-image batch from one IDR dataset, and IDR pixel data on
 `uk1s3.embassy.ebi.ac.uk:443` refuses TCP from this network (IDR metadata API
 works). Owner: EMBL-EBI. Retry signal: TCP 443 accepted; then run
-`bia batch --dataset <id>` on an IDR dataset with at least 20 images (idr0062
+`bia batch --dataset` with the ID of an IDR dataset with at least 20 images (idr0062
 experimentA datasets hold 3, 11, 3, 4 and 1 images, so pick another study),
 with one forbidden ref added, and record the summary here.
 NO_PRIMARY_PROGRESS_CYCLES: 0
