@@ -1,7 +1,7 @@
 # task_0009 — Assistant tab and MCP Console with a built-in conversation agent
 
 ## Status
-planned
+done
 
 ## Goal
 Deliver, from `docs/design/panel_agent_mcp_v1.png` and navigation v2, the
@@ -66,5 +66,26 @@ system prompt requires citing run_id and filter, and the UI marks uncited
 numbers.
 
 ## Result
-Planned.
+Done 2026-12-10 (`docs/evidence/agent_task_0009.md`, transcripts, pandas JSON
+and screenshots viewed against `panel_agent_mcp_v1.png`). The assistant runs
+over the in-process product MCP session, so every tool call goes through the
+same tool schemas, state owner and traffic log as external clients. Provider:
+local Ollama `gemma4-e4b-variant:q8-local`, temperature 0, cost 0 USD.
+Acceptance on reachable images (IDR 6001240 pixels sit on the unreachable
+EBI S3 endpoint tracked in task_0002): F2 answered 25 of 36 with tool cards
+inspect_image, segment, job, measurements and citations run_id, filter and
+manifest; the follow-up "try diameter 25" made a child run with a lineage
+edge. Allen F1-S channel 1 answered 158 of 160 after recovering from
+`RUN_NOT_FOUND`; the self-check caught an uncited filter claim once. pandas on
+every run CSV matches all six answers. The CSV filter chip opens the
+Measurements tab (task_0012) with the same filter. The inspector shows request
+and response JSON against the 16 KiB budget; cold start receipt, connected
+clients, errors (`SOURCE_FORBIDDEN` with recovery), security and limits, byte
+budget and Markdown/JSON transcript export (`bia.transcript/1`) are live.
+After the merge, the live Playwright run on the merged tree gave 3 passed and
+1 skipped by design (the provider-less test). Gate: pytest 449, vitest 195,
+lint, catalogs, schemas and architecture all pass.
+Owner gate: `AnthropicProvider` is implemented and unit-tested against
+recorded reply shapes; a live call needs the owner's key and approval of the
+paid API use.
 NO_PRIMARY_PROGRESS_CYCLES: 0
