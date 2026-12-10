@@ -1,6 +1,50 @@
 {
   "components": {
     "schemas": {
+      "AreaBox": {
+        "additionalProperties": false,
+        "description": "Five-number summary of object areas of one batch item (box plot).",
+        "properties": {
+          "max": {
+            "title": "Max",
+            "type": "number"
+          },
+          "median": {
+            "title": "Median",
+            "type": "number"
+          },
+          "min": {
+            "title": "Min",
+            "type": "number"
+          },
+          "q1": {
+            "title": "Q1",
+            "type": "number"
+          },
+          "q3": {
+            "title": "Q3",
+            "type": "number"
+          },
+          "unit": {
+            "enum": [
+              "µm²",
+              "px"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit",
+          "min",
+          "q1",
+          "median",
+          "q3",
+          "max"
+        ],
+        "title": "AreaBox",
+        "type": "object"
+      },
       "AreaComparison": {
         "additionalProperties": false,
         "properties": {
@@ -150,6 +194,563 @@
           "sha256"
         ],
         "title": "ArtifactInfo",
+        "type": "object"
+      },
+      "BatchCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": {
+            "description": "Not processed because the batch was cancelled or interrupted",
+            "minimum": 0.0,
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "failed": {
+            "minimum": 0.0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "queued": {
+            "minimum": 0.0,
+            "title": "Queued",
+            "type": "integer"
+          },
+          "running": {
+            "minimum": 0.0,
+            "title": "Running",
+            "type": "integer"
+          },
+          "succeeded": {
+            "minimum": 0.0,
+            "title": "Succeeded",
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled"
+        ],
+        "title": "BatchCounts",
+        "type": "object"
+      },
+      "BatchInfo": {
+        "additionalProperties": false,
+        "description": "``bia.batch/1``: the batch summary document with its items (one page of them for MCP).",
+        "properties": {
+          "batch_id": {
+            "pattern": "^batch_\\d{8}T\\d{6}Z_[0-9a-f]{8}$",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "cancel_requested": {
+            "default": false,
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/BatchCounts"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Index of the running item",
+            "title": "Current"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the batch stopped early, e.g. server restart",
+            "title": "Message"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Continue the item list (MCP pages)",
+            "title": "Next Cursor"
+          },
+          "request": {
+            "$ref": "#/components/schemas/BatchRequest"
+          },
+          "resumes": {
+            "default": 0,
+            "description": "Times the batch was resumed with its idempotency key",
+            "minimum": 0.0,
+            "title": "Resumes",
+            "type": "integer"
+          },
+          "schema": {
+            "const": "bia.batch/1",
+            "default": "bia.batch/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "partial",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cancel_requested",
+                  "server_restart",
+                  "internal_error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Machine-readable reason of a cancelled batch (localized by clients)",
+            "title": "Stop Reason"
+          }
+        },
+        "required": [
+          "batch_id",
+          "state",
+          "idempotency_key",
+          "created_at",
+          "counts",
+          "request",
+          "items"
+        ],
+        "title": "BatchInfo",
+        "type": "object"
+      },
+      "BatchItem": {
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AreaBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attempts": {
+            "default": 0,
+            "description": "Times the item was started (resumes add attempts)",
+            "minimum": 0.0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Job runtime of the last attempt",
+            "title": "Duration S"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "index": {
+            "description": "Position in the batch, 0-based",
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "object_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Count"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Run of the last attempt (succeeded or failed run)",
+            "title": "Run Id"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "default": "queued",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "ref",
+          "name"
+        ],
+        "title": "BatchItem",
+        "type": "object"
+      },
+      "BatchRequest": {
+        "additionalProperties": false,
+        "description": "Segment many images with one plane selection and one parameter set.\n\nThe images are ``refs``, or the result of ``find_images`` with ``query``\n(e.g. ``idr-dataset:7754``) and/or ``folder``; the selection is expanded once\nwhen the batch is created and stored with it. The ``idempotency_key`` is\nbound to the other fields: the same key with the same request resumes the\nbatch (only items that are not succeeded run again); with a different\nrequest it is ``INVALID_ARGUMENT``.",
+        "properties": {
+          "folder": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Generated when absent; returned in BatchInfo",
+            "title": "Idempotency Key"
+          },
+          "params": {
+            "$ref": "#/components/schemas/SegmentationParams"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/PlaneSelection"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          },
+          "refs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refs"
+          }
+        },
+        "title": "BatchRequest",
+        "type": "object"
+      },
+      "BatchSummary": {
+        "additionalProperties": false,
+        "description": "A batch without its items (lists and events).",
+        "properties": {
+          "batch_id": {
+            "pattern": "^batch_\\d{8}T\\d{6}Z_[0-9a-f]{8}$",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "cancel_requested": {
+            "default": false,
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/BatchCounts"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Index of the running item",
+            "title": "Current"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the batch stopped early, e.g. server restart",
+            "title": "Message"
+          },
+          "request": {
+            "$ref": "#/components/schemas/BatchRequest"
+          },
+          "resumes": {
+            "default": 0,
+            "description": "Times the batch was resumed with its idempotency key",
+            "minimum": 0.0,
+            "title": "Resumes",
+            "type": "integer"
+          },
+          "schema": {
+            "const": "bia.batch/1",
+            "default": "bia.batch/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "partial",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cancel_requested",
+                  "server_restart",
+                  "internal_error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Machine-readable reason of a cancelled batch (localized by clients)",
+            "title": "Stop Reason"
+          }
+        },
+        "required": [
+          "batch_id",
+          "state",
+          "idempotency_key",
+          "created_at",
+          "counts",
+          "request"
+        ],
+        "title": "BatchSummary",
         "type": "object"
       },
       "ChannelInfo": {
@@ -1183,6 +1784,18 @@
             "title": "Status",
             "type": "string"
           },
+          "store": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fingerprint of the served run store and data root (Settings.store_fingerprint), once ready",
+            "title": "Store"
+          },
           "version": {
             "title": "Version",
             "type": "string"
@@ -1361,7 +1974,21 @@
       },
       "ImageListItem": {
         "additionalProperties": false,
+        "description": "One ``find_images`` entry: an image, or an IDR container to browse (project or dataset).",
         "properties": {
+          "children": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Datasets of a project or images of a dataset",
+            "title": "Children"
+          },
           "format": {
             "anyOf": [
               {
@@ -1378,6 +2005,16 @@
               }
             ],
             "title": "Format"
+          },
+          "kind": {
+            "default": "image",
+            "enum": [
+              "image",
+              "project",
+              "dataset"
+            ],
+            "title": "Kind",
+            "type": "string"
           },
           "modified": {
             "anyOf": [
@@ -1396,8 +2033,40 @@
             "type": "string"
           },
           "ref": {
+            "description": "idr:<id>, zarr:<url> or file:<path> for images; idr-project:<id> or idr-dataset:<id> for containers (pass it as query to list its children)",
             "title": "Ref",
             "type": "string"
+          },
+          "shape": {
+            "anyOf": [
+              {
+                "maxItems": 5,
+                "minItems": 5,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "(t, c, z, y, x) sizes when the listing reports them (IDR)",
+            "title": "Shape"
           },
           "size_bytes": {
             "anyOf": [
@@ -4065,6 +4734,321 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/batches": {
+      "get": {
+        "operationId": "list_batches_api_batches_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BatchSummary"
+                  },
+                  "title": "Response List Batches Api Batches Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "List Batches",
+        "tags": [
+          "batches"
+        ]
+      },
+      "post": {
+        "description": "Create a batch; the same idempotency_key and request again returns or resumes it (only missing items).",
+        "operationId": "start_batch_api_batches_post",
+        "parameters": [
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Start Batch",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/api/batches/{batch_id}": {
+      "get": {
+        "operationId": "batch_status_api_batches__batch_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Batch Status",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/api/batches/{batch_id}/cancel": {
+      "post": {
+        "description": "Stop at the next item boundary: the running item finishes, the remaining items become cancelled.",
+        "operationId": "cancel_batch_api_batches__batch_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Cancel Batch",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/api/batches/{batch_id}/summary.csv": {
+      "get": {
+        "operationId": "batch_summary_csv_api_batches__batch_id__summary_csv_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {}
+            },
+            "description": "Batch summary, one row per item"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Batch Summary Csv",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/api/batches/{batch_id}/wait": {
+      "get": {
+        "operationId": "wait_batch_api_batches__batch_id__wait_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeout_s",
+            "required": false,
+            "schema": {
+              "default": 30.0,
+              "maximum": 30,
+              "minimum": 0,
+              "title": "Timeout S",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Wait Batch",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
     "/api/evaluations": {
       "get": {
         "operationId": "list_evaluations_api_evaluations_get",

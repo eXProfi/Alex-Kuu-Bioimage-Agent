@@ -1,0 +1,2904 @@
+{
+  "schema": "bia.mcp_smoke/1",
+  "passed": true,
+  "started_at": "2026-12-10T08:04:49.603046+00:00",
+  "finished_at": "2026-12-10T08:05:05.689540+00:00",
+  "duration_s": 16.09,
+  "target": {
+    "transport": "stdio",
+    "command": [
+      ".venv/Scripts/bia.exe",
+      "mcp",
+      "--transport",
+      "stdio"
+    ]
+  },
+  "client": {
+    "name": "bia-mcp-smoke",
+    "version": "0.1.0",
+    "mode": "legacy (initialize handshake)"
+  },
+  "server": {
+    "name": "bioimage-agent",
+    "title": "Bioimage Agent Studio",
+    "version": "0.1.0",
+    "protocol_version": "2025-11-25",
+    "instructions_bytes": 510
+  },
+  "options": {
+    "offline": true,
+    "demo_data_command": [
+      ".venv/Scripts/bia.exe",
+      "demo-data",
+      "--json"
+    ],
+    "ref": "file:demo/f2_synthetic.ome.tif",
+    "channel": null,
+    "engine": "baseline",
+    "level": null,
+    "timeout_s": 600.0,
+    "filter": "area_um2 > 30"
+  },
+  "budgets_bytes": {
+    "initialize": 2048,
+    "tools/list": 8192,
+    "overview": 4096,
+    "other results": 16384,
+    "overlay png": 524288
+  },
+  "totals": {
+    "requests": 53,
+    "request_bytes": 8542,
+    "response_bytes": 140029,
+    "max_response_bytes": {
+      "initialize": 782,
+      "tools/list": 7831,
+      "tools/call overview": 3349,
+      "tools/call find_images": 439,
+      "tools/call inspect_image": 815,
+      "tools/call segment": 269,
+      "tools/call job": 759,
+      "tools/call measurements": 8593,
+      "resources/read": 80781,
+      "tools/call compare_runs": 1307,
+      "tools/call segment_batch": 745
+    }
+  },
+  "steps": [
+    {
+      "step": "demo_data",
+      "passed": true,
+      "budget_bytes": null,
+      "duration_ms": 3360.16,
+      "exchanges": [],
+      "summary": {
+        "command": [
+          ".venv/Scripts/bia.exe",
+          "demo-data",
+          "--json"
+        ],
+        "exit_code": 0,
+        "refs": [
+          "file:demo/f2_synthetic.ome.tif"
+        ]
+      },
+      "checks": [
+        {
+          "name": "exit code 0",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "a list of local image references",
+          "passed": true,
+          "detail": [
+            "file:demo/f2_synthetic.ome.tif"
+          ]
+        }
+      ]
+    },
+    {
+      "step": "initialize",
+      "passed": true,
+      "budget_bytes": 2048,
+      "duration_ms": 5916.24,
+      "exchanges": [
+        {
+          "method": "initialize",
+          "target": null,
+          "request_bytes": 162,
+          "response_bytes": 782,
+          "latency_ms": 5901.7,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "name": "bioimage-agent",
+        "title": "Bioimage Agent Studio",
+        "version": "0.1.0",
+        "protocol_version": "2025-11-25",
+        "instructions_bytes": 510
+      },
+      "checks": [
+        {
+          "name": "server name bioimage-agent",
+          "passed": true,
+          "detail": "bioimage-agent"
+        },
+        {
+          "name": "instructions name overview",
+          "passed": true,
+          "detail": "Bioimage Agent Studio segments and measures cell nuclei in microscopy images. Call overview first: it lists engines, accepted image references, recent runs and the next call. Typical flow: inspect_image, segment, job with action=wait until succeeded, then measurements with a filter such as area_um2 > 30; compare_runs compares a parent and a child run; segment_batch runs a folder or an IDR dataset (find_images query idr-dataset:<id>). Failed calls return JSON {code,message,field,recovery}; follow recovery."
+        },
+        {
+          "name": "tools capability",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "resources capability",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "initialize response <= 2048 B",
+          "passed": true,
+          "detail": 782
+        }
+      ]
+    },
+    {
+      "step": "tools_list",
+      "passed": true,
+      "budget_bytes": 8192,
+      "duration_ms": 6.95,
+      "exchanges": [
+        {
+          "method": "tools/list",
+          "target": null,
+          "request_bytes": 46,
+          "response_bytes": 7831,
+          "latency_ms": 5.08,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "tools": [
+          "overview",
+          "find_images",
+          "inspect_image",
+          "segment",
+          "job",
+          "measurements",
+          "segment_batch",
+          "compare_runs"
+        ]
+      },
+      "checks": [
+        {
+          "name": "exactly the eight product tools",
+          "passed": true,
+          "detail": [
+            "overview",
+            "find_images",
+            "inspect_image",
+            "segment",
+            "job",
+            "measurements",
+            "segment_batch",
+            "compare_runs"
+          ]
+        },
+        {
+          "name": "object input schemas",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/list response <= 8192 B",
+          "passed": true,
+          "detail": 7831
+        }
+      ]
+    },
+    {
+      "step": "overview",
+      "passed": true,
+      "budget_bytes": 4096,
+      "duration_ms": 22.84,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "overview",
+          "request_bytes": 90,
+          "response_bytes": 3349,
+          "latency_ms": 21.16,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "version": "0.1.0",
+        "engines": {
+          "cellpose": true,
+          "bioimageio": true,
+          "baseline": true
+        },
+        "recent_runs": 4,
+        "queue": {
+          "running": 0,
+          "queued": 0,
+          "capacity": 8
+        },
+        "next": "measurements {\"run_id\":\"run_20261210T080405Z_bbf7597c\",\"limit\":10}"
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "next call suggested",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "engine baseline available",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call overview response <= 4096 B",
+          "passed": true,
+          "detail": 3349
+        }
+      ]
+    },
+    {
+      "step": "find_demo_image",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 65.44,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 123,
+          "response_bytes": 302,
+          "latency_ms": 64.72,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "query": "f2_synthetic.ome.tif",
+        "refs": [
+          "file:demo/f2_synthetic.ome.tif"
+        ],
+        "total": 1
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "server lists the demo image",
+          "passed": true,
+          "detail": [
+            "file:demo/f2_synthetic.ome.tif"
+          ]
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 302
+        }
+      ]
+    },
+    {
+      "step": "inspect_image",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 738.05,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "inspect_image",
+          "request_bytes": 133,
+          "response_bytes": 815,
+          "latency_ms": 737.27,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "ref": "file:demo/f2_synthetic.ome.tif",
+        "name": "F2 synthetic nuclei (seed 7)",
+        "format": "ome-tiff",
+        "shape_tczyx": [
+          1,
+          1,
+          1,
+          256,
+          256
+        ],
+        "dtype": "uint16",
+        "levels": 1,
+        "channels": [
+          "nuclei"
+        ],
+        "pixel_size": {
+          "x": 0.5,
+          "y": 0.5,
+          "unit": "µm"
+        },
+        "channel_choice": {
+          "index": 0,
+          "reason": "nuclear stain by name (nuclei)"
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "channel in range",
+          "passed": true,
+          "detail": 0
+        },
+        {
+          "name": "tools/call inspect_image response <= 16384 B",
+          "passed": true,
+          "detail": 815
+        }
+      ]
+    },
+    {
+      "step": "segment",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 14.15,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 218,
+          "response_bytes": 209,
+          "latency_ms": 13.4,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "arguments": {
+          "ref": "file:demo/f2_synthetic.ome.tif",
+          "channel": 0,
+          "engine": "baseline",
+          "idempotency_key": "smoke-b985c1f69cab49f0a30eeca69f3d7d38"
+        },
+        "result": {
+          "job_id": "job_d39e174489d2",
+          "run_id": "run_20261210T080459Z_a9544e1b",
+          "state": "queued",
+          "queue_position": 1
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "result is {job_id,run_id,state,queue_position}",
+          "passed": true,
+          "detail": [
+            "job_id",
+            "queue_position",
+            "run_id",
+            "state"
+          ]
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 209
+        }
+      ]
+    },
+    {
+      "step": "job_wait",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 1196.02,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 145,
+          "response_bytes": 641,
+          "latency_ms": 1195.13,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "wait_calls": 1,
+        "state": "succeeded",
+        "object_count": 36,
+        "error": null,
+        "seconds": 1.2
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state succeeded",
+          "passed": true,
+          "detail": "succeeded"
+        },
+        {
+          "name": "objects found",
+          "passed": true,
+          "detail": 36
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 641
+        }
+      ]
+    },
+    {
+      "step": "measurements",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 26.59,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "measurements",
+          "request_bytes": 159,
+          "response_bytes": 8593,
+          "latency_ms": 25.35,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "total": 36,
+        "matched": 21,
+        "rows": 20,
+        "next_cursor": true,
+        "units_available": true,
+        "filter": "area_um2 > 30",
+        "summary": [
+          {
+            "column": "area_um2",
+            "min": 30.75,
+            "max": 89.0,
+            "mean": 50.214285714285715,
+            "median": 48.0
+          },
+          {
+            "column": "area_px",
+            "min": 123.0,
+            "max": 356.0,
+            "mean": 200.85714285714286,
+            "median": 192.0
+          },
+          {
+            "column": "circularity",
+            "min": 0.8920922558340652,
+            "max": 1.051175952546438,
+            "mean": 0.9847101315710374,
+            "median": 0.9915895362964104
+          },
+          {
+            "column": "mean_intensity",
+            "min": 1006.2408376963351,
+            "max": 1738.0340136054422,
+            "mean": 1437.6377394580256,
+            "median": 1456.4980694980695
+          }
+        ]
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "0 <= matched <= total",
+          "passed": true,
+          "detail": [
+            21,
+            36
+          ]
+        },
+        {
+          "name": "rows <= matched",
+          "passed": true,
+          "detail": 20
+        },
+        {
+          "name": "rows match columns",
+          "passed": true,
+          "detail": 28
+        },
+        {
+          "name": "next_cursor iff rows remain",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call measurements response <= 16384 B",
+          "passed": true,
+          "detail": 8593
+        }
+      ]
+    },
+    {
+      "step": "manifest_resource",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 6.31,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://runs/run_20261210T080459Z_a9544e1b/manifest.json",
+          "request_bytes": 124,
+          "response_bytes": 3035,
+          "latency_ms": 4.7,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "schema": "bia.run/1",
+        "status": "succeeded",
+        "object_count": 36,
+        "artifacts": [
+          "labels.ome.tif",
+          "measurements.csv",
+          "overlay.png",
+          "run.log.jsonl"
+        ],
+        "engine": {
+          "name": "baseline",
+          "version": "bioimage-agent 0.1.0, scikit-image 0.26.0",
+          "model_id": "otsu-watershed",
+          "model_sha256": null,
+          "model": null,
+          "device": "cpu"
+        }
+      },
+      "checks": [
+        {
+          "name": "application/json",
+          "passed": true,
+          "detail": "application/json"
+        },
+        {
+          "name": "bia.run/1",
+          "passed": true,
+          "detail": "bia.run/1"
+        },
+        {
+          "name": "run succeeded",
+          "passed": true,
+          "detail": "succeeded"
+        },
+        {
+          "name": "engine as requested",
+          "passed": true,
+          "detail": "baseline"
+        },
+        {
+          "name": "resources/read bia://runs/run_20261210T080459Z_a9544e1b/manifest.json response <= 16384 B",
+          "passed": true,
+          "detail": 3035
+        }
+      ]
+    },
+    {
+      "step": "overlay_resource",
+      "passed": true,
+      "budget_bytes": null,
+      "duration_ms": 8.2,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://runs/run_20261210T080459Z_a9544e1b/overlay.png",
+          "request_bytes": 123,
+          "response_bytes": 80781,
+          "latency_ms": 6.29,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "mime_type": "image/png",
+        "bytes": 60477,
+        "sha256": "52519abb82e75687b3bafd1d45e7bdeebb9cee6cdb7569bca10a4e479e58535e",
+        "reduced_for_mcp": false,
+        "manifest_bytes": 60477,
+        "manifest_sha256": "52519abb82e75687b3bafd1d45e7bdeebb9cee6cdb7569bca10a4e479e58535e"
+      },
+      "checks": [
+        {
+          "name": "image/png",
+          "passed": true,
+          "detail": "image/png"
+        },
+        {
+          "name": "PNG signature",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "PNG <= 524288 B",
+          "passed": true,
+          "detail": 60477
+        },
+        {
+          "name": "SHA-256 matches the manifest artifact",
+          "passed": true,
+          "detail": "52519abb82e75687b3bafd1d45e7bdeebb9cee6cdb7569bca10a4e479e58535e"
+        }
+      ]
+    },
+    {
+      "step": "measurements_csv",
+      "passed": true,
+      "budget_bytes": null,
+      "duration_ms": 10.59,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://runs/run_20261210T080459Z_a9544e1b/measurements.csv",
+          "request_bytes": 128,
+          "response_bytes": 13446,
+          "latency_ms": 9.58,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "bytes": 13260,
+        "rows": 36,
+        "columns": 28
+      },
+      "checks": [
+        {
+          "name": "text/csv",
+          "passed": true,
+          "detail": "text/csv"
+        },
+        {
+          "name": "CSV rows == measurements total",
+          "passed": true,
+          "detail": 36
+        }
+      ]
+    },
+    {
+      "step": "child_segment",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 329.48,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 283,
+          "response_bytes": 210,
+          "latency_ms": 12.65,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 146,
+          "response_bytes": 691,
+          "latency_ms": 315.2,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "wait_calls": 1,
+        "arguments": {
+          "ref": "file:demo/f2_synthetic.ome.tif",
+          "channel": 0,
+          "engine": "baseline",
+          "idempotency_key": "smoke-b3f91c60ee4548058b83f05d3cddc9f9",
+          "diameter_px": 25.0,
+          "parent_run": "run_20261210T080459Z_a9544e1b"
+        },
+        "run_id": "run_20261210T080500Z_5cc80dd4",
+        "state": "succeeded"
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state succeeded",
+          "passed": true,
+          "detail": "succeeded"
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 210
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 691
+        }
+      ]
+    },
+    {
+      "step": "compare_runs",
+      "passed": true,
+      "budget_bytes": 8192,
+      "duration_ms": 1057.09,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "compare_runs",
+          "request_bytes": 174,
+          "response_bytes": 1307,
+          "latency_ms": 1056.32,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "run_a": "run_20261210T080459Z_a9544e1b",
+        "run_b": "run_20261210T080500Z_5cc80dd4",
+        "relation": "a-parent-of-b",
+        "object_counts": [
+          36,
+          36
+        ],
+        "object_count_delta": 0,
+        "area_unit": "µm²",
+        "wasserstein": 0.0,
+        "matching": {
+          "iou_threshold": 0.5,
+          "matched": 36,
+          "only_a": 0,
+          "only_b": 0,
+          "mean_iou": 1.0,
+          "f1": 1.0
+        },
+        "manifest_diff_keys": [
+          "params.diameter_px",
+          "engine.effective_params.diameter_px",
+          "engine.effective_params.diameter_source",
+          "engine.effective_params.min_distance_px",
+          "parent_run",
+          "edit_source"
+        ],
+        "unchanged_keys": 61
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "bia.compare/1",
+          "passed": true,
+          "detail": "bia.compare/1"
+        },
+        {
+          "name": "relation a-parent-of-b",
+          "passed": true,
+          "detail": "a-parent-of-b"
+        },
+        {
+          "name": "same input plane",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "delta == count_b - count_a",
+          "passed": true,
+          "detail": [
+            36,
+            36,
+            0
+          ]
+        },
+        {
+          "name": "Wasserstein distance present",
+          "passed": true,
+          "detail": {
+            "unit": "µm²",
+            "a": {
+              "count": 36,
+              "mean": 38.3819,
+              "median": 34.375
+            },
+            "b": {
+              "count": 36,
+              "mean": 38.3819,
+              "median": 34.375
+            },
+            "wasserstein": 0.0,
+            "bin_edges": [
+              9.0,
+              13.0,
+              17.0,
+              21.0,
+              25.0,
+              29.0,
+              33.0,
+              37.0,
+              41.0,
+              45.0,
+              49.0,
+              53.0,
+              57.0,
+              61.0,
+              65.0,
+              69.0,
+              73.0,
+              77.0,
+              81.0,
+              85.0,
+              89.0
+            ],
+            "counts_a": [
+              1,
+              3,
+              2,
+              2,
+              5,
+              4,
+              2,
+              5,
+              0,
+              3,
+              0,
+              2,
+              1,
+              3,
+              1,
+              0,
+              1,
+              0,
+              0,
+              1
+            ],
+            "counts_b": [
+              1,
+              3,
+              2,
+              2,
+              5,
+              4,
+              2,
+              5,
+              0,
+              3,
+              0,
+              2,
+              1,
+              3,
+              1,
+              0,
+              1,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "name": "objects matched",
+          "passed": true,
+          "detail": {
+            "iou_threshold": 0.5,
+            "matched": 36,
+            "only_a": 0,
+            "only_b": 0,
+            "mean_iou": 1.0,
+            "f1": 1.0
+          }
+        },
+        {
+          "name": "diameter change in diff",
+          "passed": true,
+          "detail": [
+            "params.diameter_px",
+            "engine.effective_params.diameter_px",
+            "engine.effective_params.diameter_source",
+            "engine.effective_params.min_distance_px",
+            "parent_run",
+            "edit_source"
+          ]
+        },
+        {
+          "name": "parent_run in diff",
+          "passed": true,
+          "detail": [
+            "params.diameter_px",
+            "engine.effective_params.diameter_px",
+            "engine.effective_params.diameter_source",
+            "engine.effective_params.min_distance_px",
+            "parent_run",
+            "edit_source"
+          ]
+        },
+        {
+          "name": "tools/call compare_runs response <= 8192 B",
+          "passed": true,
+          "detail": 1307
+        }
+      ]
+    },
+    {
+      "step": "invalid_argument",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 3.91,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 135,
+          "response_bytes": 269,
+          "latency_ms": 3.36,
+          "ok": false,
+          "error_code": "INVALID_ARGUMENT"
+        }
+      ],
+      "summary": {
+        "arguments": {
+          "ref": "file:demo/f2_synthetic.ome.tif",
+          "z": -1
+        },
+        "error": {
+          "code": "INVALID_ARGUMENT",
+          "message": "Invalid z: Input should be greater than or equal to 0.",
+          "field": "z",
+          "recovery": "Correct the named field and repeat the call."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code INVALID_ARGUMENT",
+          "passed": true,
+          "detail": "INVALID_ARGUMENT"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "field z",
+          "passed": true,
+          "detail": "z"
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 269
+        }
+      ]
+    },
+    {
+      "step": "forbidden_remote_host",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 4.37,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "inspect_image",
+          "request_bytes": 135,
+          "response_bytes": 304,
+          "latency_ms": 3.76,
+          "ok": false,
+          "error_code": "SOURCE_FORBIDDEN"
+        }
+      ],
+      "summary": {
+        "ref": "zarr:https://example.com/x.zarr",
+        "error": {
+          "code": "SOURCE_FORBIDDEN",
+          "message": "The remote source host is not allowed.",
+          "field": "ref",
+          "recovery": "Use idr:<image id>, a zarr: URL on an allow-listed host, or file:<path> inside the data root."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code SOURCE_FORBIDDEN",
+          "passed": true,
+          "detail": "SOURCE_FORBIDDEN"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call inspect_image response <= 16384 B",
+          "passed": true,
+          "detail": 304
+        }
+      ]
+    },
+    {
+      "step": "forbidden_path_escape",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 5.26,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "inspect_image",
+          "request_bytes": 126,
+          "response_bytes": 296,
+          "latency_ms": 4.71,
+          "ok": false,
+          "error_code": "SOURCE_FORBIDDEN"
+        }
+      ],
+      "summary": {
+        "ref": "file:../../outside.tif",
+        "error": {
+          "code": "SOURCE_FORBIDDEN",
+          "message": "Path is outside the data root.",
+          "field": "ref",
+          "recovery": "Use idr:<image id>, a zarr: URL on an allow-listed host, or file:<path> inside the data root."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code SOURCE_FORBIDDEN",
+          "passed": true,
+          "detail": "SOURCE_FORBIDDEN"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call inspect_image response <= 16384 B",
+          "passed": true,
+          "detail": 296
+        }
+      ]
+    },
+    {
+      "step": "cancel_second_job",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 47.46,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 219,
+          "response_bytes": 210,
+          "latency_ms": 15.59,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 131,
+          "response_bytes": 572,
+          "latency_ms": 22.28,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 146,
+          "response_bytes": 759,
+          "latency_ms": 7.49,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "job_id": "job_0338111a81dc",
+        "state_after_cancel": "running",
+        "wait_calls": 1,
+        "final_state": "cancelled"
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state cancelled",
+          "passed": true,
+          "detail": "cancelled"
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 210
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 572
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 759
+        }
+      ]
+    },
+    {
+      "step": "find_images_paging",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 1554.0,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 103,
+          "response_bytes": 365,
+          "latency_ms": 68.0,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 155,
+          "response_bytes": 437,
+          "latency_ms": 66.23,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 155,
+          "response_bytes": 437,
+          "latency_ms": 68.45,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 155,
+          "response_bytes": 437,
+          "latency_ms": 66.42,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 155,
+          "response_bytes": 437,
+          "latency_ms": 66.48,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 155,
+          "response_bytes": 435,
+          "latency_ms": 67.72,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 155,
+          "response_bytes": 437,
+          "latency_ms": 65.32,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 155,
+          "response_bytes": 437,
+          "latency_ms": 67.39,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 155,
+          "response_bytes": 437,
+          "latency_ms": 64.42,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 155,
+          "response_bytes": 439,
+          "latency_ms": 65.58,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 439,
+          "latency_ms": 65.77,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 439,
+          "latency_ms": 67.21,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 439,
+          "latency_ms": 65.52,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 439,
+          "latency_ms": 65.62,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 439,
+          "latency_ms": 65.64,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 439,
+          "latency_ms": 69.32,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 439,
+          "latency_ms": 69.78,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 439,
+          "latency_ms": 67.44,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 439,
+          "latency_ms": 65.6,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 439,
+          "latency_ms": 67.44,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 376,
+          "latency_ms": 67.34,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 183,
+          "response_bytes": 274,
+          "latency_ms": 65.24,
+          "ok": false,
+          "error_code": "CURSOR_EXPIRED"
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 155,
+          "response_bytes": 274,
+          "latency_ms": 69.48,
+          "ok": false,
+          "error_code": "CURSOR_EXPIRED"
+        }
+      ],
+      "summary": {
+        "data_root": {
+          "arguments": {
+            "limit": 1
+          },
+          "total": 21,
+          "pages": 21,
+          "refs": [
+            "file:demo/f2_synthetic.ome.tif",
+            "file:proof/IXMtest_D01_s1_w181AE787C-B5EE-4150-A90E-2FE43165C32E.tif",
+            "file:proof/IXMtest_D06_s8_w1BE84C8EF-4CD0-4B56-8267-4E662F57AC25.tif",
+            "file:proof/IXMtest_D08_s7_w1F476A544-A07C-4E9B-A6CB-BAEF4CD6F64E.tif",
+            "file:proof/IXMtest_D10_s2_w1BB72A093-72AB-476C-9513-2FF43BFB2134.tif",
+            "file:proof/IXMtest_D20_s3_w19D371AF3-0189-48A3-AF3B-D108DE6A017F.tif",
+            "file:proof/IXMtest_E07_s1_w1641C6847-142B-463F-8B08-5B3296615572.tif",
+            "file:proof/IXMtest_F03_s5_w1FE22EC7D-720A-4848-888A-6AFE1E1C85B0.tif",
+            "file:proof/IXMtest_F04_s5_w1D94DA1A2-873C-44B3-80EB-36DC2A97E9A3.tif",
+            "file:proof/IXMtest_F08_s7_w117D78658-1BA7-495D-9EAA-E4FA155861AC.tif",
+            "file:proof/IXMtest_F12_s8_w1DBD80811-5297-4415-ACD1-EC9286BE76A4.tif",
+            "file:proof/IXMtest_F14_s7_w1E67F2A8A-EEC1-4F01-A1E2-0ECFC639637F.tif",
+            "file:proof/IXMtest_G01_s2_w1FBE52723-8BDF-4346-89BB-216A4A69ED1C.tif",
+            "file:proof/IXMtest_G06_s7_w19444140C-EF22-42DE-863A-514D836BE850.tif",
+            "file:proof/IXMtest_I03_s4_w1C724E24D-7AD5-4166-A810-DC75A825495D.tif",
+            "file:proof/IXMtest_I12_s1_w18A06F07F-CD8F-4056-B041-3967BE48AD78.tif",
+            "file:proof/IXMtest_I17_s6_w1EB7CA00F-DF95-466C-BF8C-6304B6A4974E.tif",
+            "file:proof/IXMtest_I17_s7_w1BB3D534E-DF08-4F21-BAC6-6B105BB40AF9.tif",
+            "file:proof/IXMtest_I23_s5_w1E3053D6B-8CEF-48E3-A6A5-2F0D7C1AA177.tif",
+            "file:proof/IXMtest_J16_s8_w1AD7BC3EB-6A29-4A53-AA59-E39653839B0D.tif",
+            "file:proof/IXMtest_J17_s1_w19E7BCD2F-6D7E-4B39-9154-F93E4D539183.tif"
+          ]
+        },
+        "issued_cursor_checked": true,
+        "error": {
+          "code": "CURSOR_EXPIRED",
+          "message": "The cursor belongs to different query arguments or an older snapshot.",
+          "field": "cursor",
+          "recovery": "Repeat the call without cursor."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "data_root: pages disjoint",
+          "passed": true,
+          "detail": [
+            "file:demo/f2_synthetic.ome.tif",
+            "file:proof/IXMtest_D01_s1_w181AE787C-B5EE-4150-A90E-2FE43165C32E.tif",
+            "file:proof/IXMtest_D06_s8_w1BE84C8EF-4CD0-4B56-8267-4E662F57AC25.tif",
+            "file:proof/IXMtest_D08_s7_w1F476A544-A07C-4E9B-A6CB-BAEF4CD6F64E.tif",
+            "file:proof/IXMtest_D10_s2_w1BB72A093-72AB-476C-9513-2FF43BFB2134.tif",
+            "file:proof/IXMtest_D20_s3_w19D371AF3-0189-48A3-AF3B-D108DE6A017F.tif",
+            "file:proof/IXMtest_E07_s1_w1641C6847-142B-463F-8B08-5B3296615572.tif",
+            "file:proof/IXMtest_F03_s5_w1FE22EC7D-720A-4848-888A-6AFE1E1C85B0.tif",
+            "file:proof/IXMtest_F04_s5_w1D94DA1A2-873C-44B3-80EB-36DC2A97E9A3.tif",
+            "file:proof/IXMtest_F08_s7_w117D78658-1BA7-495D-9EAA-E4FA155861AC.tif",
+            "file:proof/IXMtest_F12_s8_w1DBD80811-5297-4415-ACD1-EC9286BE76A4.tif",
+            "file:proof/IXMtest_F14_s7_w1E67F2A8A-EEC1-4F01-A1E2-0ECFC639637F.tif",
+            "file:proof/IXMtest_G01_s2_w1FBE52723-8BDF-4346-89BB-216A4A69ED1C.tif",
+            "file:proof/IXMtest_G06_s7_w19444140C-EF22-42DE-863A-514D836BE850.tif",
+            "file:proof/IXMtest_I03_s4_w1C724E24D-7AD5-4166-A810-DC75A825495D.tif",
+            "file:proof/IXMtest_I12_s1_w18A06F07F-CD8F-4056-B041-3967BE48AD78.tif",
+            "file:proof/IXMtest_I17_s6_w1EB7CA00F-DF95-466C-BF8C-6304B6A4974E.tif",
+            "file:proof/IXMtest_I17_s7_w1BB3D534E-DF08-4F21-BAC6-6B105BB40AF9.tif",
+            "file:proof/IXMtest_I23_s5_w1E3053D6B-8CEF-48E3-A6A5-2F0D7C1AA177.tif",
+            "file:proof/IXMtest_J16_s8_w1AD7BC3EB-6A29-4A53-AA59-E39653839B0D.tif",
+            "file:proof/IXMtest_J17_s1_w19E7BCD2F-6D7E-4B39-9154-F93E4D539183.tif"
+          ]
+        },
+        {
+          "name": "data_root: pages complete",
+          "passed": true,
+          "detail": {
+            "seen": 21,
+            "total": 21
+          }
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code CURSOR_EXPIRED",
+          "passed": true,
+          "detail": "CURSOR_EXPIRED"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "field cursor",
+          "passed": true,
+          "detail": "cursor"
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code CURSOR_EXPIRED",
+          "passed": true,
+          "detail": "CURSOR_EXPIRED"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "field cursor",
+          "passed": true,
+          "detail": "cursor"
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 365
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 437
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 437
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 437
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 437
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 435
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 437
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 437
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 437
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 439
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 439
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 439
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 439
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 439
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 439
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 439
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 439
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 439
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 439
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 439
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 376
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 274
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 274
+        }
+      ]
+    },
+    {
+      "step": "segment_batch_partial",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 634.66,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 280,
+          "response_bytes": 520,
+          "latency_ms": 29.19,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 173,
+          "response_bytes": 694,
+          "latency_ms": 598.95,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 202,
+          "response_bytes": 548,
+          "latency_ms": 4.09,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "arguments": {
+          "refs": [
+            "file:demo/f2_synthetic.ome.tif",
+            "file:smoke-missing/absent.ome.tif"
+          ],
+          "channel": 0,
+          "engine": "baseline",
+          "idempotency_key": "smoke-batch-93c3ec40c7ce40a39a2113c4ad7639cc",
+          "limit": 1
+        },
+        "started": {
+          "batch_id": "batch_20261210T080503Z_62118715",
+          "state": "running",
+          "idempotency_key": "smoke-batch-93c3ec40c7ce40a39a2113c4ad7639cc",
+          "counts": {
+            "total": 2,
+            "queued": 2,
+            "running": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "resumes": 0,
+          "cancel_requested": false,
+          "items": [
+            {
+              "index": 0,
+              "ref": "file:demo/f2_synthetic.ome.tif",
+              "state": "queued"
+            }
+          ],
+          "next_cursor": "eyJvIjoxLCJxIjoiNjQ3ZWJkZGIzNDFjODY5YiJ9"
+        },
+        "wait_calls": 1,
+        "final": {
+          "state": "partial",
+          "counts": {
+            "total": 2,
+            "queued": 0,
+            "running": 0,
+            "succeeded": 1,
+            "failed": 1,
+            "cancelled": 0
+          }
+        },
+        "second_page": [
+          {
+            "index": 1,
+            "ref": "file:smoke-missing/absent.ome.tif",
+            "state": "failed",
+            "error": {
+              "code": "SOURCE_INVALID",
+              "message": "Source path cannot be opened."
+            }
+          }
+        ]
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "idempotency key echoed",
+          "passed": true,
+          "detail": "smoke-batch-93c3ec40c7ce40a39a2113c4ad7639cc"
+        },
+        {
+          "name": "two items",
+          "passed": true,
+          "detail": {
+            "total": 2,
+            "queued": 2,
+            "running": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0
+          }
+        },
+        {
+          "name": "first page holds one item and a cursor",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state partial",
+          "passed": true,
+          "detail": "partial"
+        },
+        {
+          "name": "one run and one failed item",
+          "passed": true,
+          "detail": {
+            "total": 2,
+            "queued": 0,
+            "running": 0,
+            "succeeded": 1,
+            "failed": 1,
+            "cancelled": 0
+          }
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "page two is the broken item",
+          "passed": true,
+          "detail": [
+            {
+              "index": 1,
+              "ref": "file:smoke-missing/absent.ome.tif",
+              "state": "failed",
+              "error": {
+                "code": "SOURCE_INVALID",
+                "message": "Source path cannot be opened."
+              }
+            }
+          ]
+        },
+        {
+          "name": "structured item error",
+          "passed": true,
+          "detail": {
+            "code": "SOURCE_INVALID",
+            "message": "Source path cannot be opened."
+          }
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 520
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 694
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 548
+        }
+      ]
+    },
+    {
+      "step": "segment_batch_resume",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 58.39,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 280,
+          "response_bytes": 608,
+          "latency_ms": 26.18,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 173,
+          "response_bytes": 694,
+          "latency_ms": 25.54,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 140,
+          "response_bytes": 694,
+          "latency_ms": 4.56,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "state": "partial",
+        "items": [
+          {
+            "index": 0,
+            "ref": "file:demo/f2_synthetic.ome.tif",
+            "state": "succeeded",
+            "run_id": "run_20261210T080504Z_8d8799bb",
+            "object_count": 36
+          },
+          {
+            "index": 1,
+            "ref": "file:smoke-missing/absent.ome.tif",
+            "state": "failed",
+            "error": {
+              "code": "SOURCE_INVALID",
+              "message": "Source path cannot be opened."
+            }
+          }
+        ]
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "same batch",
+          "passed": true,
+          "detail": "batch_20261210T080503Z_62118715"
+        },
+        {
+          "name": "resumes counted",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "succeeded item kept its run",
+          "passed": true,
+          "detail": [
+            {
+              "index": 0,
+              "ref": "file:demo/f2_synthetic.ome.tif",
+              "state": "succeeded",
+              "run_id": "run_20261210T080504Z_8d8799bb",
+              "object_count": 36
+            }
+          ]
+        },
+        {
+          "name": "still one structured error",
+          "passed": true,
+          "detail": {
+            "total": 2,
+            "queued": 0,
+            "running": 0,
+            "succeeded": 1,
+            "failed": 1,
+            "cancelled": 0
+          }
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 608
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 694
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 694
+        }
+      ]
+    },
+    {
+      "step": "segment_batch_cursor_expired",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 66.88,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 274,
+          "latency_ms": 66.21,
+          "ok": false,
+          "error_code": "CURSOR_EXPIRED"
+        }
+      ],
+      "summary": {
+        "error": {
+          "code": "CURSOR_EXPIRED",
+          "message": "The cursor belongs to different query arguments or an older snapshot.",
+          "field": "cursor",
+          "recovery": "Repeat the call without cursor."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code CURSOR_EXPIRED",
+          "passed": true,
+          "detail": "CURSOR_EXPIRED"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "field cursor",
+          "passed": true,
+          "detail": "cursor"
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 274
+        }
+      ]
+    },
+    {
+      "step": "segment_batch_cancel",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 335.08,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 297,
+          "response_bytes": 612,
+          "latency_ms": 26.95,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 158,
+          "response_bytes": 626,
+          "latency_ms": 20.14,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 173,
+          "response_bytes": 745,
+          "latency_ms": 285.65,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "after_cancel": "running",
+        "final": "cancelled",
+        "counts": {
+          "total": 3,
+          "queued": 0,
+          "running": 0,
+          "succeeded": 1,
+          "failed": 0,
+          "cancelled": 2
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "cancel requested",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state cancelled",
+          "passed": true,
+          "detail": "cancelled"
+        },
+        {
+          "name": "items not started are cancelled",
+          "passed": true,
+          "detail": {
+            "total": 3,
+            "queued": 0,
+            "running": 0,
+            "succeeded": 1,
+            "failed": 0,
+            "cancelled": 2
+          }
+        },
+        {
+          "name": "no item left queued or running",
+          "passed": true,
+          "detail": {
+            "total": 3,
+            "queued": 0,
+            "running": 0,
+            "succeeded": 1,
+            "failed": 0,
+            "cancelled": 2
+          }
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 612
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 626
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 745
+        }
+      ]
+    }
+  ],
+  "failures": []
+}

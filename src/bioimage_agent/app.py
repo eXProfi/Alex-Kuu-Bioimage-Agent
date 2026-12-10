@@ -37,11 +37,17 @@ import numpy as np
 import pandas as pd
 
 from . import __version__, edits, evaluation, fixtures, groundtruth, labels_io, qc
+from .batches import BatchHooks, BatchManager, new_idempotency_key, summary_csv
 from .domain.errors import BiaError, ErrorCode, label_file_too_large
 from .domain.ports import CancelToken, ImageSource, PinnedModelProvider, ProgressFn, SegmentationEngine, Tracker
 from .domain.types import (
+    BATCH_MAX_ITEMS,
     IOU_THRESHOLDS,
     MEASUREMENT_COLUMNS,
+    AreaBox,
+    BatchInfo,
+    BatchRequest,
+    BatchSummary,
     ChannelRender,
     ColumnSummary,
     CompareReport,
@@ -119,6 +125,7 @@ MAX_FIND_LIMIT = 200
 MAX_RUNS_LIMIT = 500
 MAX_MEASUREMENTS_LIMIT = 5000
 MAX_SUMMARY_COLUMNS = 8
+BATCHES_DIR = ".batches"  # batch records beside the job records in the run store
 MIN_HISTOGRAM_BINS, MAX_HISTOGRAM_BINS = 2, 4096
 DEMO_RELATIVE_PATH = Path("demo") / "f2_synthetic.ome.tif"
 DEMO_REF = "file:demo/f2_synthetic.ome.tif"
@@ -334,6 +341,20 @@ class App:
                 owner_alive=self._store.owner_alive,
                 start=start_worker,
             )
+            self._batches = BatchManager(
+                records_dir=self._store.root / BATCHES_DIR,
+                hooks=BatchHooks(
+                    submit=self.start_segmentation,
+                    wait=self._jobs.wait,
+                    run=self._stored_run,
+                    item_area=self._item_area,
+                ),
+                capacity=settings.queue_capacity,
+                publish=self.events.publish,
+                owner_id=self._store.instance_id,
+                owner_alive=self._store.owner_alive,
+                start=start_worker,
+            )
         except BaseException:
             self._store.close()
             raise
@@ -358,7 +379,9 @@ class App:
                 return
             self._closed = True
         self._store.stop_watcher()
+        self._batches.stop()  # no new items; the running item's job is cancelled by the job manager
         self._jobs.close()
+        self._batches.close()
         self._tracker.close()  # flushes queued MLflow records of runs this process finished
         self._sources.close_all()
         self.events.close()
@@ -430,10 +453,19 @@ class App:
     ) -> ImagePage:
         _check_limit(limit, MAX_FIND_LIMIT)
         offset, token = read_cursor(cursor)
-        items, total = self._find(self.settings, query=query, folder=folder, offset=offset, limit=limit)
+        try:
+            items, total = self._find(self.settings, query=query, folder=folder, offset=offset, limit=limit)
+        except BiaError:
+            if token is None or offset == 0:
+                raise
+            # An edited cursor offset can make the listing itself fail (IDR answers HTTP 500 to a huge
+            # offset): check the cursor tag against the listing from its start before blaming the source.
+            _, total = self._find(self.settings, query=query, folder=folder, offset=0, limit=1)
+            check_digest(offset, token, query_digest("images", query, folder, total))
+            raise
         # Snapshot token: the listing size; a changed folder invalidates outstanding cursors.
         digest = query_digest("images", query, folder, total)
-        check_digest(token, digest)
+        check_digest(offset, token, digest)
         return ImagePage(items=items, next_cursor=next_cursor(offset, len(items), total, digest), total=total)
 
     def inspect_image(self, ref: str) -> ImageMetadata:
@@ -520,6 +552,123 @@ class App:
 
     def list_jobs(self) -> list[JobInfo]:
         return self._jobs.list()
+
+    # -- batches (task_0007) --------------------------------------------------------------
+
+    def start_batch(self, request: BatchRequest, client: str | None = None) -> BatchInfo:
+        """Create a batch, or with a known idempotency key return or resume it (``bia.batch/1``).
+
+        The selection (``refs``, or ``find_images`` with ``query``/``folder``) is
+        expanded once, at creation. Items are validated and run one at a time by
+        the batch coordinator, so an unreadable image fails only its own item.
+        A request without a key gets a generated one (returned in the result).
+        """
+        if "device" not in request.params.model_fields_set:
+            params = request.params.model_copy(update={"device": self.settings.device})
+            request = request.model_copy(update={"params": params})
+        if request.idempotency_key is None:
+            request = request.model_copy(update={"idempotency_key": new_idempotency_key()})
+
+        def expand() -> list[tuple[str, str]]:
+            self._check_engine(request.params.engine)
+            return self._expand_batch(request)
+
+        # Atomic per run store across processes: one batch per key, resumed by one process at a time.
+        return self._batches.submit(request, expand, client)
+
+    def batch(
+        self,
+        batch_id: str,
+        action: Literal["status", "wait", "cancel"] = "status",
+        timeout_s: float = MAX_WAIT_S,
+        limit: int = BATCH_MAX_ITEMS,
+        cursor: str | None = None,
+    ) -> BatchInfo:
+        """Status, wait (≤ 30 s) or cancel at the next item boundary; ``items`` is one page from ``cursor``."""
+        _check_limit(limit, BATCH_MAX_ITEMS)
+        if action == "status":
+            info = self._batches.get(batch_id)
+        elif action == "wait":
+            if not isinstance(timeout_s, int | float) or not math.isfinite(timeout_s) or timeout_s < 0:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT, "timeout_s must be a number of seconds ≥ 0.", field="timeout_s"
+                )
+            info = self._batches.wait(batch_id, min(float(timeout_s), MAX_WAIT_S))
+        elif action == "cancel":
+            info = self._batches.cancel(batch_id)
+        else:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Unknown action {action!r}.",
+                field="action",
+                recovery="Use status, wait or cancel.",
+            )
+        digest = query_digest("batch", info.batch_id, len(info.items))
+        offset = decode_cursor(cursor, digest)
+        page = info.items[offset : offset + limit]
+        return info.model_copy(
+            update={"items": page, "next_cursor": next_cursor(offset, len(page), len(info.items), digest)}
+        )
+
+    def list_batches(self, limit: int = 50) -> list[BatchSummary]:
+        _check_limit(limit, MAX_RUNS_LIMIT)
+        return self._batches.list(limit)
+
+    def batch_summary_csv(self, batch_id: str) -> str:
+        """The batch summary CSV (one row per item with status and error code)."""
+        return summary_csv(self._batches.get(batch_id))
+
+    def _expand_batch(self, request: BatchRequest) -> list[tuple[str, str]]:
+        if request.refs is not None:
+            refs = [ref.strip() for ref in request.refs]
+            if any(not ref for ref in refs):
+                raise BiaError(ErrorCode.INVALID_ARGUMENT, "refs contains an empty reference.", field="refs")
+            if len(set(refs)) != len(refs):
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    "refs lists the same image more than once.",
+                    field="refs",
+                    recovery="List every image once.",
+                )
+            return [(ref, ref.rstrip("/").rsplit("/", 1)[-1].split(":", 1)[-1] or ref) for ref in refs]
+        items, total = self._find(
+            self.settings, query=request.query, folder=request.folder, offset=0, limit=BATCH_MAX_ITEMS + 1
+        )
+        images = [(item.ref, item.name) for item in items if item.kind == "image"]
+        if len(images) > BATCH_MAX_ITEMS or total > BATCH_MAX_ITEMS:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"The selection holds {total} entries; a batch takes at most {BATCH_MAX_ITEMS} images.",
+                field="query" if request.query is not None else "folder",
+                recovery="Narrow the selection (a sub-folder, a name filter or one IDR dataset) or pass refs.",
+            )
+        return images
+
+    def _stored_run(self, run_id: str) -> RunManifest | None:
+        try:
+            return self._store.get(run_id)
+        except BiaError:
+            return None
+
+    def _item_area(self, run_id: str) -> AreaBox | None:
+        """Five-number summary of object areas in µm² (px when the run has no pixel size)."""
+        table = self._store.measurements(run_id)
+        for column, unit in (("area_um2", "µm²"), ("area_px", "px")):
+            if column not in table.columns:
+                continue
+            values = pd.to_numeric(table[column], errors="coerce").dropna().to_numpy(dtype=float)
+            if values.size == 0:
+                continue
+            low, q1, median, q3, high = np.percentile(values, [0, 25, 50, 75, 100])
+            return AreaBox(
+                unit=unit,  # type: ignore[arg-type]
+                min=round(float(low), 4),
+                q1=round(float(q1), 4),
+                median=round(float(median), 4),
+                q3=round(float(q3), 4),
+                max=round(float(high), 4),
+            )
+        return None
 
     # -- runs -----------------------------------------------------------------------------
 
@@ -1268,7 +1417,15 @@ class App:
         self.events.publish("run.created", summary)
 
     def _validate_request(self, request: SegmentRequest) -> None:
-        engine_name = request.params.engine
+        self._check_engine(request.params.engine)
+        if request.parent_run is not None:
+            self._run_or_error(request.parent_run, field="parent_run")
+        with self._sources.lease(request.ref) as source:
+            meta = source.metadata()
+            resolved = resolve_plane(meta, request.plane)
+            check_plane_size(meta, resolved.level, self.settings)
+
+    def _check_engine(self, engine_name: str) -> None:
         engine = self._engines.get(engine_name)
         if engine is None:
             raise BiaError(
@@ -1284,12 +1441,6 @@ class App:
                 descriptor.reason or f"The {engine_name} engine is unavailable.",
                 field="params.engine",
             )
-        if request.parent_run is not None:
-            self._run_or_error(request.parent_run, field="parent_run")
-        with self._sources.lease(request.ref) as source:
-            meta = source.metadata()
-            resolved = resolve_plane(meta, request.plane)
-            check_plane_size(meta, resolved.level, self.settings)
 
     def _run_or_error(self, run_id: str, *, field: str) -> RunManifest:
         try:

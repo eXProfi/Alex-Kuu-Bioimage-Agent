@@ -232,6 +232,56 @@ def owner_alive(owners_dir: Path, owner_id: str) -> bool:
         os.close(fd)
 
 
+class StoreLock:
+    """Reentrant lock shared by every thread and process that opens the same lock file.
+
+    A thread lock orders the threads of this process; an exclusive OS lock on
+    ``path`` orders the processes. The operating system drops the OS lock when
+    a process dies, so a crash never leaves the store locked.
+    """
+
+    _POLL_S = 0.02
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._thread_lock = threading.RLock()
+        self._depth = 0
+        self._fd: int | None = None
+
+    def acquire(self, timeout_s: float | None = None) -> bool:
+        """Wait up to ``timeout_s`` (forever when ``None``, not at all when 0); True when held."""
+        deadline = None if timeout_s is None else time.monotonic() + max(timeout_s, 0.0)
+        if not self._thread_lock.acquire(timeout=-1 if timeout_s is None else max(timeout_s, 0.0)):
+            return False
+        if self._depth:
+            self._depth += 1
+            return True
+        try:
+            fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+        except OSError:
+            self._thread_lock.release()
+            raise
+        while not _try_lock(fd):
+            if deadline is not None and time.monotonic() >= deadline:
+                os.close(fd)
+                self._thread_lock.release()
+                return False
+            time.sleep(self._POLL_S)
+        self._fd, self._depth = fd, 1
+        return True
+
+    def release(self) -> None:
+        self._depth -= 1
+        if self._depth == 0 and self._fd is not None:
+            fd, self._fd = self._fd, None
+            try:
+                _unlock(fd)
+            except OSError:
+                logger.debug("store lock %s already released", self.path, exc_info=True)
+            os.close(fd)
+        self._thread_lock.release()
+
+
 # --------------------------------------------------------------------------- caches
 
 

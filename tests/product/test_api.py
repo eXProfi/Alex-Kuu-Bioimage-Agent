@@ -215,10 +215,11 @@ def token_client(fake: FakeApp, tmp_path: Path) -> Any:
 # ---------------------------------------------------------------------------- basics and errors
 
 
-def test_health_and_domain_json(client: TestClient) -> None:
+def test_health_and_domain_json(client: TestClient, tmp_path: Path) -> None:
     assert client.get("/health/live").json() == {"status": "ok"}
     ready = client.get("/health/ready")
     assert ready.status_code == 200 and ready.json()["status"] == "ready"
+    assert ready.json()["store"] == settings_for(tmp_path).store_fingerprint
     status = client.get("/api/status")
     assert status.status_code == 200
     StatusInfo.model_validate(status.json())

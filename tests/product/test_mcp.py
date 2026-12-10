@@ -410,6 +410,7 @@ def test_schemas_match_argument_models() -> None:
             "segment",
             "job",
             "measurements",
+            "segment_batch",
             "compare_runs",
         )
     )
@@ -431,7 +432,7 @@ def test_schemas_match_argument_models() -> None:
                 assert prop.get("minimum") == _bound(info, "ge"), where
                 assert prop.get("maximum") == _bound(info, "le"), where
                 assert prop.get("minLength", prop.get("minItems")) == _bound(info, "min_length"), where
-                assert prop.get("maxLength") == _bound(info, "max_length"), where
+                assert prop.get("maxLength", prop.get("maxItems")) == _bound(info, "max_length"), where
     # Segmentation bounds and defaults equal the domain model they feed.
     segment = TOOLS["segment"].input_schema["properties"]
     for name, info in SegmentationParams.model_fields.items():
@@ -584,7 +585,7 @@ async def test_unknown_tool_is_a_protocol_error(settings: Settings) -> None:
     app = FakeApp(settings)
     async with connected(app) as client:
         with pytest.raises(MCPError) as caught:
-            await client.call_tool("segment_batch", {})
+            await client.call_tool("delete_runs", {})
     assert caught.value.code == types.INVALID_PARAMS
     assert caught.value.data["code"] == "INVALID_ARGUMENT" and caught.value.data["field"] == "name"
     assert app.record("tools/call").error_code == "INVALID_ARGUMENT"
@@ -880,7 +881,10 @@ async def test_stdio_bridge_relays_to_the_http_endpoint(settings: Settings) -> N
 class _Health(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         status: int = self.server.status  # type: ignore[attr-defined]
-        body = json.dumps({"status": "ready" if status == 200 else "starting"}).encode()
+        payload: dict[str, Any] = {"status": "ready" if status == 200 else "starting"}
+        if getattr(self.server, "store", None) is not None:
+            payload["store"] = self.server.store  # type: ignore[attr-defined]
+        body = json.dumps(payload).encode()
         self.send_response(status)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(body)))
@@ -892,9 +896,10 @@ class _Health(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def _health_server(status: int) -> Iterator[int]:
+def _health_server(status: int, store: str | None = None) -> Iterator[int]:
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Health)
     server.status = status  # type: ignore[attr-defined]
+    server.store = store  # type: ignore[attr-defined]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -926,6 +931,19 @@ def test_stdio_bridges_only_when_the_server_is_ready(settings: Settings) -> None
         assert choose_stdio_mode(settings, f"http://127.0.0.1:{port}/mcp").mode == "embedded"
     unreachable = choose_stdio_mode(settings, f"http://127.0.0.1:{_closed_port()}/mcp")
     assert unreachable.mode == "embedded" and "unreachable" in unreachable.reason
+
+
+def test_stdio_embeds_instead_of_bridging_to_a_server_of_another_store(settings: Settings) -> None:
+    other = settings.model_copy(update={"home": settings.home / "elsewhere"})
+    assert other.store_fingerprint != settings.store_fingerprint
+    with _health_server(200, store=settings.store_fingerprint) as port:
+        same = choose_stdio_mode(settings.model_copy(update={"port": port}))
+    assert same.mode == "proxy" and not same.other_store
+    with _health_server(200, store=other.store_fingerprint) as port:
+        foreign = choose_stdio_mode(settings.model_copy(update={"port": port}))
+        explicit = choose_stdio_mode(settings, f"http://127.0.0.1:{port}")
+    assert foreign.mode == "embedded" and foreign.other_store and "BIA_PORT" in foreign.reason
+    assert explicit.mode == "proxy" and explicit.other_store  # --server-url names the server on purpose
 
 
 def test_default_server_url_reaches_wildcard_binds_over_loopback(settings: Settings) -> None:

@@ -1,0 +1,280 @@
+{
+  "schema": "bia.batch/1",
+  "batch_id": "batch_20261210T065142Z_dcd2bfdf",
+  "state": "failed",
+  "idempotency_key": "proof-idr7754",
+  "client": "cli",
+  "created_at": "2026-12-10T06:51:42.457341Z",
+  "started_at": "2026-12-10T06:51:42.469369Z",
+  "finished_at": "2026-12-10T06:52:25.996060Z",
+  "resumes": 0,
+  "cancel_requested": false,
+  "message": null,
+  "current": null,
+  "counts": {
+    "total": 11,
+    "queued": 0,
+    "running": 0,
+    "succeeded": 0,
+    "failed": 11,
+    "cancelled": 0
+  },
+  "request": {
+    "refs": null,
+    "query": "idr-dataset:7754",
+    "folder": null,
+    "plane": {
+      "t": 0,
+      "c": 0,
+      "z": null,
+      "level": 0
+    },
+    "params": {
+      "engine": "cellpose",
+      "model": "nuclei",
+      "diameter_px": null,
+      "flow_threshold": 0.4,
+      "cellprob_threshold": 0.0,
+      "min_size_px": 15,
+      "norm_low": 1.0,
+      "norm_high": 99.8,
+      "tile_overlap": 0.1,
+      "device": "cpu"
+    },
+    "idempotency_key": "proof-idr7754"
+  },
+  "items": [
+    {
+      "index": 0,
+      "ref": "idr:6001240",
+      "name": "B1_C1.tif",
+      "state": "failed",
+      "attempts": 1,
+      "job_id": null,
+      "run_id": null,
+      "object_count": null,
+      "area": null,
+      "started_at": "2026-12-10T06:51:42.481325Z",
+      "finished_at": "2026-12-10T06:51:46.598703Z",
+      "duration_s": null,
+      "error": {
+        "code": "SOURCE_UNREACHABLE",
+        "message": "Could not reach uk1s3.embassy.ebi.ac.uk.",
+        "field": "ref",
+        "recovery": "Retry later; the remote source did not answer.",
+        "retry_after_s": null
+      }
+    },
+    {
+      "index": 1,
+      "ref": "idr:6001241",
+      "name": "B1_C2.tif",
+      "state": "failed",
+      "attempts": 1,
+      "job_id": null,
+      "run_id": null,
+      "object_count": null,
+      "area": null,
+      "started_at": "2026-12-10T06:51:46.630717Z",
+      "finished_at": "2026-12-10T06:51:50.531381Z",
+      "duration_s": null,
+      "error": {
+        "code": "SOURCE_UNREACHABLE",
+        "message": "Could not reach uk1s3.embassy.ebi.ac.uk.",
+        "field": "ref",
+        "recovery": "Retry later; the remote source did not answer.",
+        "retry_after_s": null
+      }
+    },
+    {
+      "index": 2,
+      "ref": "idr:6001242",
+      "name": "B2_C1.tif",
+      "state": "failed",
+      "attempts": 1,
+      "job_id": null,
+      "run_id": null,
+      "object_count": null,
+      "area": null,
+      "started_at": "2026-12-10T06:51:50.541381Z",
+      "finished_at": "2026-12-10T06:51:54.407371Z",
+      "duration_s": null,
+      "error": {
+        "code": "SOURCE_UNREACHABLE",
+        "message": "Could not reach uk1s3.embassy.ebi.ac.uk.",
+        "field": "ref",
+        "recovery": "Retry later; the remote source did not answer.",
+        "retry_after_s": null
+      }
+    },
+    {
+      "index": 3,
+      "ref": "idr:6001243",
+      "name": "B2_C2.tif",
+      "state": "failed",
+      "attempts": 1,
+      "job_id": null,
+      "run_id": null,
+      "object_count": null,
+      "area": null,
+      "started_at": "2026-12-10T06:51:54.416356Z",
+      "finished_at": "2026-12-10T06:51:58.283091Z",
+      "duration_s": null,
+      "error": {
+        "code": "SOURCE_UNREACHABLE",
+        "message": "Could not reach uk1s3.embassy.ebi.ac.uk.",
+        "field": "ref",
+        "recovery": "Retry later; the remote source did not answer.",
+        "retry_after_s": null
+      }
+    },
+    {
+      "index": 4,
+      "ref": "idr:6001244",
+      "name": "B3.tif",
+      "state": "failed",
+      "attempts": 1,
+      "job_id": null,
+      "run_id": null,
+      "object_count": null,
+      "area": null,
+      "started_at": "2026-12-10T06:51:58.293091Z",
+      "finished_at": "2026-12-10T06:52:02.180601Z",
+      "duration_s": null,
+      "error": {
+        "code": "SOURCE_UNREACHABLE",
+        "message": "Could not reach uk1s3.embassy.ebi.ac.uk.",
+        "field": "ref",
+        "recovery": "Retry later; the remote source did not answer.",
+        "retry_after_s": null
+      }
+    },
+    {
+      "index": 5,
+      "ref": "idr:6001245",
+      "name": "B4_C1.tif",
+      "state": "failed",
+      "attempts": 1,
+      "job_id": null,
+      "run_id": null,
+      "object_count": null,
+      "area": null,
+      "started_at": "2026-12-10T06:52:02.189601Z",
+      "finished_at": "2026-12-10T06:52:06.181659Z",
+      "duration_s": null,
+      "error": {
+        "code": "SOURCE_UNREACHABLE",
+        "message": "Could not reach uk1s3.embassy.ebi.ac.uk.",
+        "field": "ref",
+        "recovery": "Retry later; the remote source did not answer.",
+        "retry_after_s": null
+      }
+    },
+    {
+      "index": 6,
+      "ref": "idr:6001246",
+      "name": "B4_C2.tif",
+      "state": "failed",
+      "attempts": 1,
+      "job_id": null,
+      "run_id": null,
+      "object_count": null,
+      "area": null,
+      "started_at": "2026-12-10T06:52:06.190613Z",
+      "finished_at": "2026-12-10T06:52:10.048014Z",
+      "duration_s": null,
+      "error": {
+        "code": "SOURCE_UNREACHABLE",
+        "message": "Could not reach uk1s3.embassy.ebi.ac.uk.",
+        "field": "ref",
+        "recovery": "Retry later; the remote source did not answer.",
+        "retry_after_s": null
+      }
+    },
+    {
+      "index": 7,
+      "ref": "idr:6001247",
+      "name": "B4_C3.tif",
+      "state": "failed",
+      "attempts": 1,
+      "job_id": null,
+      "run_id": null,
+      "object_count": null,
+      "area": null,
+      "started_at": "2026-12-10T06:52:10.072558Z",
+      "finished_at": "2026-12-10T06:52:14.003040Z",
+      "duration_s": null,
+      "error": {
+        "code": "SOURCE_UNREACHABLE",
+        "message": "Could not reach uk1s3.embassy.ebi.ac.uk.",
+        "field": "ref",
+        "recovery": "Retry later; the remote source did not answer.",
+        "retry_after_s": null
+      }
+    },
+    {
+      "index": 8,
+      "ref": "idr:6001248",
+      "name": "B5_C1.tif",
+      "state": "failed",
+      "attempts": 1,
+      "job_id": null,
+      "run_id": null,
+      "object_count": null,
+      "area": null,
+      "started_at": "2026-12-10T06:52:14.018043Z",
+      "finished_at": "2026-12-10T06:52:17.959413Z",
+      "duration_s": null,
+      "error": {
+        "code": "SOURCE_UNREACHABLE",
+        "message": "Could not reach uk1s3.embassy.ebi.ac.uk.",
+        "field": "ref",
+        "recovery": "Retry later; the remote source did not answer.",
+        "retry_after_s": null
+      }
+    },
+    {
+      "index": 9,
+      "ref": "idr:6001249",
+      "name": "B5_C2.tif",
+      "state": "failed",
+      "attempts": 1,
+      "job_id": null,
+      "run_id": null,
+      "object_count": null,
+      "area": null,
+      "started_at": "2026-12-10T06:52:17.968369Z",
+      "finished_at": "2026-12-10T06:52:22.099135Z",
+      "duration_s": null,
+      "error": {
+        "code": "SOURCE_UNREACHABLE",
+        "message": "Could not reach uk1s3.embassy.ebi.ac.uk.",
+        "field": "ref",
+        "recovery": "Retry later; the remote source did not answer.",
+        "retry_after_s": null
+      }
+    },
+    {
+      "index": 10,
+      "ref": "idr:6001250",
+      "name": "B5_C3.tif",
+      "state": "failed",
+      "attempts": 1,
+      "job_id": null,
+      "run_id": null,
+      "object_count": null,
+      "area": null,
+      "started_at": "2026-12-10T06:52:22.108133Z",
+      "finished_at": "2026-12-10T06:52:25.987033Z",
+      "duration_s": null,
+      "error": {
+        "code": "SOURCE_UNREACHABLE",
+        "message": "Could not reach uk1s3.embassy.ebi.ac.uk.",
+        "field": "ref",
+        "recovery": "Retry later; the remote source did not answer.",
+        "retry_after_s": null
+      }
+    }
+  ],
+  "next_cursor": null
+}

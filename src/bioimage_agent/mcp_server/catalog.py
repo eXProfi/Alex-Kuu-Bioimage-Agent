@@ -1,4 +1,4 @@
-"""The cold MCP catalog: seven typed tools, their argument models, resource templates and instructions.
+"""The cold MCP catalog: eight typed tools, their argument models, resource templates and instructions.
 
 The JSON Schemas are written by hand so the complete ``tools/list`` stays well
 inside its 8 KiB budget (generated pydantic schemas carry titles and ``$defs``
@@ -31,6 +31,7 @@ __all__ = [
     "MeasurementsArgs",
     "OverviewArgs",
     "SegmentArgs",
+    "SegmentBatchArgs",
     "ToolSpec",
 ]
 
@@ -41,7 +42,8 @@ INSTRUCTIONS: Final = (
     "Bioimage Agent Studio segments and measures cell nuclei in microscopy images. "
     "Call overview first: it lists engines, accepted image references, recent runs and the next call. "
     "Typical flow: inspect_image, segment, job with action=wait until succeeded, then measurements "
-    "with a filter such as area_um2 > 30; compare_runs compares a parent and a child run. "
+    "with a filter such as area_um2 > 30; compare_runs compares a parent and a child run; "
+    "segment_batch runs a folder or an IDR dataset (find_images query idr-dataset:<id>). "
     "Failed calls return JSON {code,message,field,recovery}; follow recovery."
 )
 
@@ -49,6 +51,8 @@ MEASUREMENTS_DEFAULT_LIMIT: Final = 20
 FIND_IMAGES_MAX_LIMIT: Final = 25
 MEASUREMENTS_MAX_LIMIT: Final = 50
 JOB_MAX_TIMEOUT_S: Final = 30.0
+BATCH_MAX_REFS: Final = 200
+BATCH_PAGE_DEFAULT: Final = 50
 
 
 # --------------------------------------------------------------------------- argument models
@@ -114,6 +118,25 @@ class MeasurementsArgs(_Args):
     include_overlay: bool = False
 
 
+class SegmentBatchArgs(_Args):
+    refs: list[Annotated[str, Field(min_length=1)]] | None = Field(
+        default=None, min_length=1, max_length=BATCH_MAX_REFS
+    )
+    query: str | None = Field(default=None, min_length=1)
+    folder: str | None = Field(default=None, min_length=1)
+    channel: int = Field(default=0, ge=0)
+    z: Annotated[int, Field(ge=0)] | Literal["max"] | None = None
+    level: int = Field(default=0, ge=0)
+    engine: Literal["cellpose", "bioimageio", "baseline"] = "cellpose"
+    diameter_px: float | None = Field(default=None, ge=3, le=300)
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
+    batch_id: str | None = Field(default=None, min_length=1)
+    action: Literal["status", "wait", "cancel"] = "status"
+    timeout_s: float = Field(default=JOB_MAX_TIMEOUT_S, ge=0, le=JOB_MAX_TIMEOUT_S)
+    limit: int = Field(default=BATCH_PAGE_DEFAULT, ge=1, le=BATCH_PAGE_DEFAULT)
+    cursor: str | None = None
+
+
 class CompareRunsArgs(_Args):
     run_a: str = Field(min_length=1)
     run_b: str = Field(min_length=1)
@@ -143,7 +166,7 @@ _OVERVIEW_SCHEMA = _object({})
 
 _FIND_IMAGES_SCHEMA = _object(
     {
-        "query": {"type": "string", "description": "Case-insensitive name substring"},
+        "query": {"type": "string", "description": "Name substring, or idr-study:/idr-project:/idr-dataset:"},
         "folder": {"type": "string", "description": "Sub-folder of the data root (POSIX separators)"},
         "limit": {"type": "integer", "minimum": 1, "maximum": FIND_IMAGES_MAX_LIMIT, "default": FIND_IMAGES_MAX_LIMIT},
         "cursor": {"type": "string", "description": "next_cursor of the previous page"},
@@ -251,6 +274,25 @@ _MEASUREMENTS_SCHEMA = _object(
     ("run_id",),
 )
 
+_SEGMENT_BATCH_SCHEMA = _object(
+    {
+        "refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "maxItems": 200},
+        "query": {"type": "string", "minLength": 1, "description": "find_images query, e.g. idr-dataset:7754"},
+        "folder": {"type": "string", "minLength": 1, "description": "Data-root folder"},
+        "channel": {"type": "integer", "minimum": 0, "default": 0},
+        "z": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "string", "enum": ["max"]}]},
+        "level": {"type": "integer", "minimum": 0, "default": 0},
+        "engine": {"type": "string", "enum": ["cellpose", "bioimageio", "baseline"], "default": "cellpose"},
+        "diameter_px": {"type": "number", "minimum": 3, "maximum": 300},
+        "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128},
+        "batch_id": {"type": "string", "minLength": 1, "description": "Existing batch: status, wait or cancel"},
+        "action": {"type": "string", "enum": ["status", "wait", "cancel"], "default": "status"},
+        "timeout_s": {"type": "number", "minimum": 0, "maximum": JOB_MAX_TIMEOUT_S, "default": JOB_MAX_TIMEOUT_S},
+        "limit": {"type": "integer", "minimum": 1, "maximum": BATCH_PAGE_DEFAULT, "default": BATCH_PAGE_DEFAULT},
+        "cursor": {"type": "string", "description": "next_cursor of the item page"},
+    }
+)
+
 _COMPARE_RUNS_SCHEMA = _object(
     {
         "run_a": {"type": "string", "minLength": 1, "description": "Reference run, e.g. the parent"},
@@ -296,8 +338,9 @@ TOOLS: Final[dict[str, ToolSpec]] = {
         ),
         ToolSpec(
             "find_images",
-            "List images under the local data root by name. Returns items [{ref,name,format}], total "
-            "and next_cursor; pass it as cursor for the next page.",
+            "List images under the local data root by name, or browse IDR: query idr-study:<text> lists "
+            "projects, idr-project:<id> datasets, idr-dataset:<id> images. Returns items [{ref,name,kind}], "
+            "total and next_cursor; pass it as cursor for the next page.",
             _FIND_IMAGES_SCHEMA,
             FindImagesArgs,
             _READ_ONLY,
@@ -338,6 +381,17 @@ TOOLS: Final[dict[str, ToolSpec]] = {
             _MEASUREMENTS_SCHEMA,
             MeasurementsArgs,
             _READ_ONLY,
+        ),
+        ToolSpec(
+            "segment_batch",
+            "Segment up to 200 images as one batch, one image at a time; a failed image fails only its item. "
+            "Start with refs, or query/folder (as find_images), plus segment options; returns batch_id, "
+            "idempotency_key, counts and items. Same idempotency_key and arguments again = resume: only "
+            "failed or missing items run. With batch_id: action status, wait (timeout_s) or cancel (stops at "
+            "the next item); cursor pages items.",
+            _SEGMENT_BATCH_SCHEMA,
+            SegmentBatchArgs,
+            _ADDITIVE,
         ),
         ToolSpec(
             "compare_runs",

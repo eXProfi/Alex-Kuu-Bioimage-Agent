@@ -16,7 +16,7 @@ from bioimage_agent.domain.types import ImageFormat, ImageListItem
 from bioimage_agent.settings import Settings
 
 from .cache import load_json
-from .refs import ParsedRef, allowed_host, confine, parse_ref
+from .refs import BROWSE_PREFIXES, ParsedRef, allowed_host, confine, parse_ref
 
 __all__ = ["find_images", "parse_ref", "resolve_source"]
 
@@ -105,9 +105,13 @@ def find_images(
     offset: int,
     limit: int,
 ) -> tuple[list[ImageListItem], int]:
-    """List headers and filesystem metadata, never image pixels."""
+    """List headers and filesystem metadata (or IDR containers through the IDR JSON API), never image pixels."""
     if offset < 0 or limit < 0:
         raise BiaError(ErrorCode.INVALID_ARGUMENT, "Offset and limit must be non-negative.", field="pagination")
+    if query and query.startswith(BROWSE_PREFIXES):
+        from .idr import browse_idr
+
+        return browse_idr(query, settings, offset=offset, limit=limit)
     if query and query.startswith(("idr:", "zarr:", "file:")):
         source = resolve_source(query, settings)
         try:

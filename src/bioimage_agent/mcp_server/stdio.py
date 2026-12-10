@@ -67,6 +67,8 @@ class StdioPlan:
     mcp_url: str
     health_url: str
     reason: str
+    other_store: bool = False
+    """The server answered ready but serves a different run store or data root than ``settings``."""
 
 
 def default_server_url(settings: Settings) -> str:
@@ -88,18 +90,25 @@ def _health_url(mcp_url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, "/health/ready", "", ""))
 
 
-def _says_ready(response: httpx.Response) -> bool:
+def _ready_body(response: httpx.Response) -> dict[str, Any] | None:
     try:
         body = response.json()
     except ValueError:
-        return False
-    return isinstance(body, dict) and body.get("status") == "ready"
+        return None
+    return body if isinstance(body, dict) and body.get("status") == "ready" else None
 
 
 def choose_stdio_mode(
     settings: Settings, server_url: str | None = None, *, timeout_s: float = PROBE_TIMEOUT_S
 ) -> StdioPlan:
-    """Bridge when the server answers ``/health/ready`` with ready within ``timeout_s``; embed otherwise."""
+    """Bridge when the server answers ``/health/ready`` with ready within ``timeout_s``; embed otherwise.
+
+    The default server (no ``server_url``) is bridged to only when its ``store``
+    fingerprint equals ``settings.store_fingerprint``: a server of another
+    ``BIA_HOME``/``BIA_RUNS_DIR``/``BIA_DATA_ROOT`` on the same port would
+    otherwise receive this client's runs and batches. An explicit
+    ``server_url`` is always bridged to; a different store is then only reported.
+    """
     mcp_url = mcp_endpoint(server_url) if server_url else default_server_url(settings)
     health_url = _health_url(mcp_url)
     try:
@@ -111,10 +120,21 @@ def choose_stdio_mode(
             elapsed = time.monotonic() - started
     except (httpx.HTTPError, httpx.InvalidURL) as exc:
         return StdioPlan("embedded", mcp_url, health_url, f"{health_url} unreachable ({type(exc).__name__})")
-    if response.status_code != 200 or not _says_ready(response):
+    body = _ready_body(response) if response.status_code == 200 else None
+    if body is None:
         return StdioPlan("embedded", mcp_url, health_url, f"{health_url} answered HTTP {response.status_code}")
     if elapsed > timeout_s:
         return StdioPlan("embedded", mcp_url, health_url, f"{health_url} answered after {elapsed:.1f} s")
+    served, local = body.get("store"), settings.store_fingerprint
+    if served is not None and served != local:
+        detail = (
+            f"{health_url} serves run store {served}, this client's settings name store {local} "
+            f"({settings.resolved_runs_dir}, data {settings.resolved_data_root})"
+        )
+        if server_url is None:
+            hint = "; set BIA_PORT or --server-url to reach the server of this store"
+            return StdioPlan("embedded", mcp_url, health_url, detail + hint, other_store=True)
+        return StdioPlan("proxy", mcp_url, health_url, detail + "; bridging as --server-url asks", other_store=True)
     return StdioPlan("proxy", mcp_url, health_url, f"{health_url} is ready")
 
 
@@ -123,8 +143,11 @@ def run_stdio(settings: Settings, server_url: str | None = None) -> int:
     if not logging.getLogger().handlers:
         configure_logging(settings.log_level)
     plan = choose_stdio_mode(settings, server_url)
-    logger.info(
-        "stdio MCP %s: %s", "bridges to " + plan.mcp_url if plan.mode == "proxy" else "embeds an App", plan.reason
+    logger.log(
+        logging.WARNING if plan.other_store else logging.INFO,
+        "stdio MCP %s: %s",
+        "bridges to " + plan.mcp_url if plan.mode == "proxy" else "embeds an App",
+        plan.reason,
     )
     token = settings.token.get_secret_value() if settings.token is not None else None
     try:

@@ -21,6 +21,10 @@ from starlette.concurrency import run_in_threadpool
 from bioimage_agent import __version__
 from bioimage_agent.domain.errors import BiaError, ErrorCode, ErrorPayload, label_file_too_large
 from bioimage_agent.domain.types import (
+    BATCH_MAX_ITEMS,
+    BatchInfo,
+    BatchRequest,
+    BatchSummary,
     ChannelRender,
     CompareReport,
     EvalReport,
@@ -188,7 +192,7 @@ async def health_live() -> HealthLive:
 )
 async def health_ready(request: Request) -> Any:
     if getattr(request.app.state, "ready", False):
-        return HealthReady(status="ready", version=__version__)
+        return HealthReady(status="ready", version=__version__, store=request.app.state.store)
     return JSONResponse(status_code=503, content=HealthReady(status="starting", version=__version__).model_dump())
 
 
@@ -289,6 +293,64 @@ async def wait_job(
         # Every wait slot is busy: answer immediately instead of queueing behind other waiters.
         return await run_in_threadpool(bia.job, job_id, "status")
     return await anyio.to_thread.run_sync(functools.partial(bia.job, job_id, "wait", timeout_s), limiter=limiter)
+
+
+# ------------------------------------------------------------------ batches
+
+
+@router.post("/api/batches", status_code=202, response_model=BatchInfo, tags=["batches"])
+def start_batch(bia: BiaApp, body: BatchRequest, x_bia_client: ClientHeader = None) -> BatchInfo:
+    """Create a batch; the same idempotency_key and request again returns or resumes it (only missing items)."""
+    return bia.start_batch(body, client=client_label(x_bia_client))
+
+
+@router.get("/api/batches", response_model=list[BatchSummary], tags=["batches"])
+def list_batches(bia: BiaApp, limit: Annotated[int, Query(ge=1, le=500)] = 50) -> list[BatchSummary]:
+    return bia.list_batches(limit=limit)
+
+
+@router.get("/api/batches/{batch_id}", response_model=BatchInfo, tags=["batches"])
+def batch_status(
+    bia: BiaApp,
+    batch_id: str,
+    limit: Annotated[int, Query(ge=1, le=BATCH_MAX_ITEMS)] = BATCH_MAX_ITEMS,
+    cursor: Annotated[str | None, Query(max_length=256)] = None,
+) -> BatchInfo:
+    return bia.batch(batch_id, "status", limit=limit, cursor=cursor)
+
+
+@router.post("/api/batches/{batch_id}/cancel", response_model=BatchInfo, tags=["batches"])
+def cancel_batch(bia: BiaApp, batch_id: str) -> BatchInfo:
+    """Stop at the next item boundary: the running item finishes, the remaining items become cancelled."""
+    return bia.batch(batch_id, "cancel")
+
+
+@router.get("/api/batches/{batch_id}/wait", response_model=BatchInfo, tags=["batches"])
+async def wait_batch(
+    request: Request,
+    bia: BiaApp,
+    batch_id: str,
+    timeout_s: Annotated[float, Query(ge=0, le=30, allow_inf_nan=False)] = 30.0,
+) -> BatchInfo:
+    limiter = _wait_limiter(request)
+    if limiter.available_tokens < 1:
+        return await run_in_threadpool(bia.batch, batch_id, "status")
+    return await anyio.to_thread.run_sync(functools.partial(bia.batch, batch_id, "wait", timeout_s), limiter=limiter)
+
+
+@router.get(
+    "/api/batches/{batch_id}/summary.csv",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {}}, "description": "Batch summary, one row per item"}},
+    tags=["batches"],
+)
+def batch_summary_csv(bia: BiaApp, batch_id: str) -> Response:
+    text = bia.batch_summary_csv(batch_id)
+    return Response(
+        content=text.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{batch_id}_summary.csv"', "Cache-Control": "no-store"},
+    )
 
 
 # ------------------------------------------------------------------ runs

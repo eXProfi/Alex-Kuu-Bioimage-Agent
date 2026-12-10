@@ -5,7 +5,12 @@ initialize and tools/list (sizes and budgets), overview, inspect_image,
 segment, job wait loop, measurements, the overlay, manifest and CSV resources,
 a child run (``parent_run`` with a changed ``diameter_px``) compared to its
 parent with ``compare_runs``, then the failure boundaries (invalid argument, forbidden remote host, path
-escape) and a second job that is cancelled. Every JSON-RPC exchange is
+escape) and a second job that is cancelled. The batch steps (task_0007) page ``find_images`` over the data
+root (limit 1) and, online, over the IDR project ``idr-project:801`` (limit 2) by following the server's
+cursors to the end (pages disjoint, union = ``total``), send an issued cursor with another query and a forged
+one (``CURSOR_EXPIRED``), run ``segment_batch`` over the image plus one missing file (one run and one
+structured error, item pages by cursor), resume it with the same idempotency key (only the failed item runs
+again), and cancel a second batch at the next item boundary. Every JSON-RPC exchange is
 measured on the client side with the same compact serializer the server uses
 for its traffic log. The transcript (sizes, latencies, summaries and every
 check) is written as JSON; the exit code is 0 only when every check passed.
@@ -77,8 +82,14 @@ EXPECTED_TOOLS: Final = (
     "segment",
     "job",
     "measurements",
+    "segment_batch",
     "compare_runs",
 )
+BATCH_TERMINAL: Final = frozenset({"succeeded", "partial", "failed", "cancelled"})
+MISSING_IMAGE: Final = "file:smoke-missing/absent.ome.tif"
+# A well-formed cursor the server never issued for the query it is sent with ({"o":1,"q":"0000000000000000"}).
+# Server-issued cursors are paged too; this one covers a data root with a single image (no cursor issued).
+STALE_CURSOR: Final = "eyJvIjoxLCJxIjoiMDAwMDAwMDAwMDAwMDAwMCJ9"
 CHILD_DIAMETER_PX: Final = 25.0
 TERMINAL_STATES: Final = frozenset({"succeeded", "failed", "cancelled"})
 JOB_WAIT_S: Final = 30.0
@@ -87,6 +98,8 @@ NUCLEAR_STAIN: Final = re.compile(r"dapi|hoechst|dna|nuc", re.IGNORECASE)
 FORBIDDEN_REMOTE: Final = "zarr:https://example.com/x.zarr"
 FORBIDDEN_PATH: Final = "file:../../outside.tif"
 ONLINE_REF: Final = "idr:6001240"
+IDR_PAGING_QUERY: Final = "idr-project:801"  # idr0062 experiment A: 5 datasets
+MAX_PAGES: Final = 100
 DEMO_DATA_ARGS: Final = ("demo-data", "--json")
 DEMO_DATA_TIMEOUT_S: Final = 300.0
 OUTPUT_TAIL: Final = 2000
@@ -513,7 +526,7 @@ async def _transcript(
         listed = await client.list_tools()
         names = [tool.name for tool in listed.tools]
         step.summary = {"tools": names}
-        step.check("exactly the seven product tools", sorted(names) == sorted(EXPECTED_TOOLS), names)
+        step.check("exactly the eight product tools", sorted(names) == sorted(EXPECTED_TOOLS), names)
         step.check("object input schemas", all(tool.input_schema.get("type") == "object" for tool in listed.tools))
 
     async with smoke.step("overview", OVERVIEW_BUDGET) as step:
@@ -620,6 +633,149 @@ async def _transcript(
         final = cancelled if cancelled.get("state") in TERMINAL_STATES else await _wait(client, step, job_id, deadline)
         step.summary["final_state"] = final.get("state")
         step.check("state cancelled", final.get("state") == "cancelled", final.get("state"))
+
+    await _batch_steps(client, smoke, segment_args, deadline, online=not args.offline)
+
+
+async def _batch_wait(client: Client, step: Step, batch_id: str, deadline: float) -> dict[str, Any]:
+    """Repeat ``segment_batch action=wait`` until the batch stops or the transcript deadline."""
+    polls = 0
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            step.check("batch stopped before --timeout", False, f"{polls} wait calls")
+            raise StepAborted
+        timeout_s = round(min(JOB_WAIT_S, max(1.0, remaining)), 1)
+        arguments = {"batch_id": batch_id, "action": "wait", "timeout_s": timeout_s}
+        batch = _expect_success(step, await client.call_tool("segment_batch", arguments))
+        polls += 1
+        step.summary["wait_calls"] = polls
+        if batch.get("state") in BATCH_TERMINAL:
+            return batch
+
+
+def _items(data: dict[str, Any]) -> list[dict[str, Any]]:
+    return [item for item in data.get("items", []) if isinstance(item, dict)]
+
+
+async def _page_all(client: Client, step: Step, arguments: dict[str, Any], label: str) -> str | None:
+    """Follow ``find_images`` cursors to the end; check pages are disjoint and complete; return the first cursor."""
+    refs: list[str] = []
+    cursors: list[str] = []
+    total: Any = None
+    cursor: str | None = None
+    for _ in range(MAX_PAGES):
+        call = {**arguments, "cursor": cursor} if cursor else arguments
+        page = _expect_success(step, await client.call_tool("find_images", call))
+        total = page.get("total")
+        items = _items(page)
+        refs.extend(str(item.get("ref")) for item in items)
+        full = len(items) == arguments["limit"] or not page.get("next_cursor")  # only the last page may be short
+        step.check(f"{label}: page size", full and len(items) <= arguments["limit"], len(items))
+        cursor = page.get("next_cursor")
+        if not cursor:
+            break
+        cursors.append(str(cursor))
+    step.summary[label] = {"arguments": arguments, "total": total, "pages": len(cursors) + 1, "refs": refs}
+    step.check(f"{label}: pages disjoint", len(set(refs)) == len(refs), refs)
+    step.check(f"{label}: pages complete", len(refs) == total, {"seen": len(refs), "total": total})
+    return cursors[0] if cursors else None
+
+
+async def _batch_steps(
+    client: Client, smoke: Smoke, segment_args: dict[str, Any], deadline: float, *, online: bool
+) -> None:
+    """task_0007: paging with cursors, a batch with one broken item, resume by key, cancel at an item boundary."""
+    ref = str(segment_args["ref"])
+    options = {key: segment_args[key] for key in ("channel", "engine", "level") if key in segment_args}
+    state: dict[str, Any] = {}
+
+    async with smoke.step("find_images_paging") as step:
+        step.summary = {}
+        issued = await _page_all(client, step, {"limit": 1}, "data_root")
+        if online:
+            idr = await _page_all(client, step, {"query": IDR_PAGING_QUERY, "limit": 2}, "idr_project")
+            step.check("idr project pages with a cursor", idr is not None)
+            issued = issued or idr
+        step.summary["issued_cursor_checked"] = issued is not None
+        if issued is not None:  # a real cursor sent with other query arguments
+            other = {"query": "smoke-other-query", "limit": 1, "cursor": issued}
+            _expect_error(step, await client.call_tool("find_images", other), "CURSOR_EXPIRED", "cursor")
+        stale = await client.call_tool("find_images", {"limit": 1, "cursor": STALE_CURSOR})
+        _expect_error(step, stale, "CURSOR_EXPIRED", "cursor")
+
+    async with smoke.step("segment_batch_partial") as step:
+        key = f"smoke-batch-{uuid.uuid4().hex}"
+        start = {"refs": [ref, MISSING_IMAGE], **options, "idempotency_key": key, "limit": 1}
+        started = _expect_success(step, await client.call_tool("segment_batch", start))
+        batch_id = str(started.get("batch_id"))
+        step.summary = {"arguments": start, "started": started}
+        step.check("idempotency key echoed", started.get("idempotency_key") == key, started.get("idempotency_key"))
+        step.check("two items", (started.get("counts") or {}).get("total") == 2, started.get("counts"))
+        step.check(
+            "first page holds one item and a cursor", len(_items(started)) == 1 and bool(started.get("next_cursor"))
+        )
+        final = await _batch_wait(client, step, batch_id, deadline)
+        counts = final.get("counts") or {}
+        step.summary["final"] = {"state": final.get("state"), "counts": counts}
+        step.check("state partial", final.get("state") == "partial", final.get("state"))
+        step.check("one run and one failed item", (counts.get("succeeded"), counts.get("failed")) == (1, 1), counts)
+        arguments = {"batch_id": batch_id, "limit": 1, "cursor": started.get("next_cursor")}
+        second = _expect_success(step, await client.call_tool("segment_batch", arguments))
+        items = _items(second)
+        error = items[0].get("error") if items else None
+        step.summary["second_page"] = items
+        step.check("page two is the broken item", bool(items) and items[0].get("ref") == MISSING_IMAGE, items)
+        step.check(
+            "structured item error",
+            isinstance(error, dict) and error.get("code") in ("SOURCE_INVALID", "SOURCE_FORBIDDEN"),
+            error,
+        )
+        first = _items(final)[0] if _items(final) else {}
+        state.update(batch_id=batch_id, start=start, run_id=first.get("run_id"), cursor=started.get("next_cursor"))
+
+    if state.get("batch_id"):
+        async with smoke.step("segment_batch_resume") as step:
+            start = {**state["start"], "limit": 2}
+            resumed = _expect_success(step, await client.call_tool("segment_batch", start))
+            step.check("same batch", resumed.get("batch_id") == state["batch_id"], resumed.get("batch_id"))
+            step.check("resumes counted", resumed.get("resumes") == 1, resumed.get("resumes"))
+            final = await _batch_wait(client, step, state["batch_id"], deadline)
+            items = _items(
+                _expect_success(step, await client.call_tool("segment_batch", {"batch_id": state["batch_id"]}))
+            )
+            step.summary = {"state": final.get("state"), "items": items}
+            done = [item for item in items if item.get("state") == "succeeded"]
+            step.check("succeeded item kept its run", bool(done) and done[0].get("run_id") == state["run_id"], done)
+            step.check(
+                "still one structured error", (final.get("counts") or {}).get("failed") == 1, final.get("counts")
+            )
+
+        async with smoke.step("segment_batch_cursor_expired") as step:
+            arguments = {"query": "x", "cursor": state["cursor"]}
+            _expect_error(step, await client.call_tool("find_images", arguments), "CURSOR_EXPIRED", "cursor")
+    else:
+        for name in ("segment_batch_resume", "segment_batch_cursor_expired"):
+            smoke.failed(name, "skipped: segment_batch did not start")
+
+    async with smoke.step("segment_batch_cancel") as step:
+        refs = [ref, "file:smoke-missing/a.ome.tif", "file:smoke-missing/b.ome.tif"]
+        start = {"refs": refs, **options, "idempotency_key": f"smoke-cancel-{uuid.uuid4().hex}"}
+        started = _expect_success(step, await client.call_tool("segment_batch", start))
+        batch_id = str(started.get("batch_id"))
+        cancel = {"batch_id": batch_id, "action": "cancel"}
+        requested = _expect_success(step, await client.call_tool("segment_batch", cancel))
+        final = (
+            requested
+            if requested.get("state") in BATCH_TERMINAL
+            else await _batch_wait(client, step, batch_id, deadline)
+        )
+        counts = final.get("counts") or {}
+        step.summary = {"after_cancel": requested.get("state"), "final": final.get("state"), "counts": counts}
+        step.check("cancel requested", requested.get("cancel_requested") is True)
+        step.check("state cancelled", final.get("state") == "cancelled", final.get("state"))
+        step.check("items not started are cancelled", int(counts.get("cancelled") or 0) >= 1, counts)
+        step.check("no item left queued or running", not counts.get("queued") and not counts.get("running"), counts)
 
 
 async def _compare_child(

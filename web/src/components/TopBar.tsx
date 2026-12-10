@@ -162,12 +162,17 @@ function Notifications() {
     >
       <IconButton
         buttonRef={button}
-        label={unread > 0 ? t('topbar.notificationsUnread', { count: unread }) : t('topbar.notifications')}
+        // The name says what the badge shows ("9+"), so the visible text stays part of the accessible name.
+        label={unread > 0 ? t('topbar.notificationsUnread', { count: unread > 9 ? '9+' : unread }) : t('topbar.notifications')}
         tooltip={t('topbar.notifications')}
         icon={
           <span className="bell">
             <Bell size={14} aria-hidden="true" />
-            {unread > 0 ? <span className="badge-count">{unread > 9 ? '9+' : unread}</span> : null}
+            {unread > 0 ? (
+              <span className="badge-count" aria-hidden="true">
+                {unread > 9 ? '9+' : unread}
+              </span>
+            ) : null}
           </span>
         }
         aria-haspopup="dialog"

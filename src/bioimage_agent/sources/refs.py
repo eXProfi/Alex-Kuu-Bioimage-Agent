@@ -11,6 +11,9 @@ from bioimage_agent.domain.errors import BiaError, ErrorCode
 from bioimage_agent.domain.types import SourceKind
 from bioimage_agent.settings import Settings
 
+# find_images queries that browse IDR containers instead of naming one image (sources.idr.browse_idr).
+BROWSE_PREFIXES: tuple[str, ...] = ("idr-study:", "idr-project:", "idr-dataset:")
+
 
 @dataclass(frozen=True, slots=True)
 class ParsedRef:

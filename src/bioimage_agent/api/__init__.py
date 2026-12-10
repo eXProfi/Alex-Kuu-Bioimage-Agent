@@ -87,6 +87,7 @@ def _build(app: App | None, settings: Settings, *, mount_mcp: bool) -> FastAPI:
         async with AsyncExitStack() as stack:
             if handle is not None:
                 await stack.enter_async_context(handle.lifespan())
+            api.state.store = settings.store_fingerprint  # /health/ready: which run store this server serves
             api.state.ready = True
             logger.info("api ready", extra={"mcp": handle is not None, "version": __version__})
             try:

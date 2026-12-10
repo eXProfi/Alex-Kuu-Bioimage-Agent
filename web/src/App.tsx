@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from './api/client';
 import { useEventBridge } from './api/events';
 import { useRun, useRunsForRef, useStatus } from './api/queries';
+import { BatchTab } from './components/batch/BatchTab';
 import { CommandPalette } from './components/CommandPalette';
 import { ImageHeader } from './components/ImageHeader';
 import { EvaluationTab } from './components/evaluation/EvaluationTab';
@@ -124,6 +125,8 @@ function ActiveTab({ tab }: { tab: TabId }) {
       return <RunsTab />;
     case 'evaluation':
       return <EvaluationTab />;
+    case 'batch':
+      return <BatchTab />;
     case 'mcp':
       return <McpConsoleTab />;
     default:

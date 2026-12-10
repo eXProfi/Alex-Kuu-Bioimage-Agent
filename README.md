@@ -154,9 +154,12 @@ The product MCP server has six tools — `overview`, `find_images`,
 `bia://runs/{run_id}/manifest.json`. Start with `overview`; its answer names the
 next call. Errors are tool errors whose text is
 `{"code","message","field","recovery"}`. `run-mcp.bat` / `bia mcp --transport stdio`
-proxies to a running Studio when `/health/ready` answers, so the host's runs
+proxies to a running Studio when `/health/ready` answers and that Studio serves
+the same run store and data root as the launching settings, so the host's runs
 appear in the open Studio; otherwise it serves an embedded application over
-stdio.
+stdio. A Studio of another `BIA_HOME` on the same port is never bridged to
+silently: the process embeds its own application and logs a warning that names
+both stores (set `BIA_PORT` or `--server-url` to reach the intended Studio).
 
 Claude Code (stdio through the launcher; `cmd /c` and an absolute path are required
 for BAT files). The Studio's Assistant panel shows a ready-to-copy command with the

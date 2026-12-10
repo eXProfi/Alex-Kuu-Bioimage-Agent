@@ -20,6 +20,10 @@ class HealthReady(BaseModel):
 
     status: Literal["ready", "starting"]
     version: str
+    store: str | None = Field(
+        default=None,
+        description="Fingerprint of the served run store and data root (Settings.store_fingerprint), once ready",
+    )
 
 
 class LabelAt(BaseModel):

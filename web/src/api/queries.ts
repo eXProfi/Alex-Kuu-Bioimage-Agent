@@ -6,13 +6,14 @@
 import {
   keepPreviousData,
   QueryClient,
+  useInfiniteQuery,
   useMutation,
   useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 import { ApiError, api, type MeasurementsQuery } from './client';
-import type { EvaluateRequest, JobInfo, McpCallRecord, SegmentRequest } from './types';
+import type { BatchInfo, BatchRequest, EvaluateRequest, JobInfo, McpCallRecord, SegmentRequest } from './types';
 
 export const qk = {
   status: ['status'] as const,
@@ -38,12 +39,19 @@ export const qk = {
   mcpCalls: ['mcp', 'calls'] as const,
   mcpClients: ['mcp', 'clients'] as const,
   images: (query: string) => ['images', query] as const,
+  browse: (query: string, folder: string) => ['browse', query, folder] as const,
+  batches: ['batches'] as const,
+  batchList: ['batches', 'list'] as const,
+  batch: (batchId: string) => ['batches', 'detail', batchId] as const,
 };
 
 export const MCP_CALL_LIMIT = 500;
 export const RUN_HISTORY_LIMIT = 500;
 export const TRACKING_LIMIT = 50;
 export const MEASUREMENT_ROW_LIMIT = 5000;
+export const BATCH_LIST_LIMIT = 50;
+/** Page size of the image browser (IDR containers and data-root folders). */
+export const BROWSE_PAGE = 25;
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -294,4 +302,56 @@ export function useEvaluate() {
       void client.invalidateQueries({ queryKey: qk.tracking });
     },
   });
+}
+
+// ----------------------------------------------------------------------------- batches and browsing (task_0007)
+
+/**
+ * One level of the image browser: IDR projects of a study, datasets of a
+ * project, images of a dataset (`query`), or images of a data-root folder
+ * (`folder`). Pages follow the server's opaque cursor.
+ */
+export function useBrowse(query: string | null, folder: string | null, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: qk.browse(query ?? '', folder ?? ''),
+    queryFn: ({ signal, pageParam }) =>
+      api.images(
+        { query: query ?? undefined, folder: folder ?? undefined, limit: BROWSE_PAGE, cursor: pageParam ?? undefined },
+        signal,
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next_cursor ?? null,
+    enabled: enabled && (query !== null || folder !== null),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useBatches() {
+  return useQuery({ queryKey: qk.batchList, queryFn: ({ signal }) => api.batches(BATCH_LIST_LIMIT, signal) });
+}
+
+export function useBatch(batchId: string | null) {
+  return useQuery({
+    queryKey: qk.batch(batchId ?? ''),
+    queryFn: ({ signal }) => api.batch(batchId as string, signal),
+    enabled: batchId !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+function storeBatch(client: QueryClient, info: BatchInfo): void {
+  client.setQueryData(qk.batch(info.batch_id), info);
+  void client.invalidateQueries({ queryKey: qk.batchList });
+}
+
+/** Starts a batch, or with the key and request of a stopped batch resumes its missing items. */
+export function useStartBatch() {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: (request: BatchRequest) => api.startBatch(request), onSuccess: (info) => storeBatch(client, info) });
+}
+
+/** Cancels at the next item boundary: the running item finishes. */
+export function useCancelBatch() {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: (batchId: string) => api.cancelBatch(batchId), onSuccess: (info) => storeBatch(client, info) });
 }

@@ -1,0 +1,696 @@
+{
+  "$defs": {
+    "AreaBox": {
+      "additionalProperties": false,
+      "description": "Five-number summary of object areas of one batch item (box plot).",
+      "properties": {
+        "max": {
+          "title": "Max",
+          "type": "number"
+        },
+        "median": {
+          "title": "Median",
+          "type": "number"
+        },
+        "min": {
+          "title": "Min",
+          "type": "number"
+        },
+        "q1": {
+          "title": "Q1",
+          "type": "number"
+        },
+        "q3": {
+          "title": "Q3",
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "µm²",
+            "px"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit",
+        "min",
+        "q1",
+        "median",
+        "q3",
+        "max"
+      ],
+      "title": "AreaBox",
+      "type": "object"
+    },
+    "BatchCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "cancelled": {
+          "description": "Not processed because the batch was cancelled or interrupted",
+          "minimum": 0,
+          "title": "Cancelled",
+          "type": "integer"
+        },
+        "failed": {
+          "minimum": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "queued": {
+          "minimum": 0,
+          "title": "Queued",
+          "type": "integer"
+        },
+        "running": {
+          "minimum": 0,
+          "title": "Running",
+          "type": "integer"
+        },
+        "succeeded": {
+          "minimum": 0,
+          "title": "Succeeded",
+          "type": "integer"
+        },
+        "total": {
+          "minimum": 0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "queued",
+        "running",
+        "succeeded",
+        "failed",
+        "cancelled"
+      ],
+      "title": "BatchCounts",
+      "type": "object"
+    },
+    "BatchItem": {
+      "additionalProperties": false,
+      "properties": {
+        "area": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AreaBox"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "attempts": {
+          "default": 0,
+          "description": "Times the item was started (resumes add attempts)",
+          "minimum": 0,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "duration_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Job runtime of the last attempt",
+          "title": "Duration S"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorPayload"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished At"
+        },
+        "index": {
+          "description": "Position in the batch, 0-based",
+          "minimum": 0,
+          "title": "Index",
+          "type": "integer"
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Job Id"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "object_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Object Count"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Run of the last attempt (succeeded or failed run)",
+          "title": "Run Id"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "state": {
+          "default": "queued",
+          "enum": [
+            "queued",
+            "running",
+            "succeeded",
+            "failed",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "ref",
+        "name"
+      ],
+      "title": "BatchItem",
+      "type": "object"
+    },
+    "BatchRequest": {
+      "additionalProperties": false,
+      "description": "Segment many images with one plane selection and one parameter set.\n\nThe images are ``refs``, or the result of ``find_images`` with ``query``\n(e.g. ``idr-dataset:7754``) and/or ``folder``; the selection is expanded once\nwhen the batch is created and stored with it. The ``idempotency_key`` is\nbound to the other fields: the same key with the same request resumes the\nbatch (only items that are not succeeded run again); with a different\nrequest it is ``INVALID_ARGUMENT``.",
+      "properties": {
+        "folder": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Generated when absent; returned in BatchInfo",
+          "title": "Idempotency Key"
+        },
+        "params": {
+          "$ref": "#/$defs/SegmentationParams"
+        },
+        "plane": {
+          "$ref": "#/$defs/PlaneSelection"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Query"
+        },
+        "refs": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 200,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Refs"
+        }
+      },
+      "title": "BatchRequest",
+      "type": "object"
+    },
+    "ErrorCode": {
+      "enum": [
+        "INVALID_ARGUMENT",
+        "SOURCE_FORBIDDEN",
+        "SOURCE_UNREACHABLE",
+        "SOURCE_INVALID",
+        "INPUT_TOO_LARGE",
+        "UNITS_UNAVAILABLE",
+        "MODEL_UNAVAILABLE",
+        "MODEL_INVALID",
+        "BUSY",
+        "JOB_NOT_FOUND",
+        "RUN_NOT_FOUND",
+        "CURSOR_EXPIRED",
+        "CANCELLED",
+        "UNAUTHORIZED",
+        "INTERNAL"
+      ],
+      "title": "ErrorCode",
+      "type": "string"
+    },
+    "ErrorPayload": {
+      "description": "Public JSON form of an error (REST body, MCP tool-error text, job/run error field).",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "recovery": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recovery"
+        },
+        "retry_after_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry After S"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ErrorPayload",
+      "type": "object"
+    },
+    "PlaneSelection": {
+      "additionalProperties": false,
+      "description": "The 2-D plane an analysis reads. ``z='max'`` requests a maximum projection.",
+      "properties": {
+        "c": {
+          "default": 0,
+          "description": "Channel analysed (nuclear stain for nuclei)",
+          "minimum": 0,
+          "title": "C",
+          "type": "integer"
+        },
+        "level": {
+          "default": 0,
+          "description": "Pyramid level the plane is read at",
+          "minimum": 0,
+          "title": "Level",
+          "type": "integer"
+        },
+        "t": {
+          "default": 0,
+          "minimum": 0,
+          "title": "T",
+          "type": "integer"
+        },
+        "z": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "const": "max",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Z index, 'max' for a maximum projection, null for the middle plane",
+          "title": "Z"
+        }
+      },
+      "title": "PlaneSelection",
+      "type": "object"
+    },
+    "SegmentationParams": {
+      "additionalProperties": false,
+      "properties": {
+        "cellprob_threshold": {
+          "default": 0.0,
+          "description": "cellpose only",
+          "maximum": 6,
+          "minimum": -6,
+          "title": "Cellprob Threshold",
+          "type": "number"
+        },
+        "device": {
+          "default": "cpu",
+          "enum": [
+            "cpu",
+            "cuda",
+            "auto"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "diameter_px": {
+          "anyOf": [
+            {
+              "maximum": 300,
+              "minimum": 3,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Expected object diameter in analysis pixels; null = engine default. cellpose and baseline only; bioimageio ignores it (native scale) and lists it in effective_params.ignored_params",
+          "title": "Diameter Px"
+        },
+        "engine": {
+          "default": "cellpose",
+          "enum": [
+            "cellpose",
+            "bioimageio",
+            "baseline"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "flow_threshold": {
+          "default": 0.4,
+          "description": "cellpose only",
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Flow Threshold",
+          "type": "number"
+        },
+        "min_size_px": {
+          "default": 15,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Min Size Px",
+          "type": "integer"
+        },
+        "model": {
+          "default": "nuclei",
+          "description": "Cellpose model type, 'otsu-watershed' (baseline), or the pinned bioimage.io RDF ID ('nuclei' selects the engine's pinned nuclei model)",
+          "title": "Model",
+          "type": "string"
+        },
+        "norm_high": {
+          "default": 99.8,
+          "description": "Upper normalisation percentile",
+          "exclusiveMinimum": 50,
+          "maximum": 100,
+          "title": "Norm High",
+          "type": "number"
+        },
+        "norm_low": {
+          "default": 1.0,
+          "description": "Lower normalisation percentile",
+          "exclusiveMaximum": 50,
+          "minimum": 0,
+          "title": "Norm Low",
+          "type": "number"
+        },
+        "tile_overlap": {
+          "default": 0.1,
+          "maximum": 0.5,
+          "minimum": 0.05,
+          "title": "Tile Overlap",
+          "type": "number"
+        }
+      },
+      "title": "SegmentationParams",
+      "type": "object"
+    }
+  },
+  "$id": "urn:bioimage-agent:schema:bia.batch/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``bia.batch/1``: the batch summary document with its items (one page of them for MCP).",
+  "properties": {
+    "batch_id": {
+      "pattern": "^batch_\\d{8}T\\d{6}Z_[0-9a-f]{8}$",
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "cancel_requested": {
+      "default": false,
+      "title": "Cancel Requested",
+      "type": "boolean"
+    },
+    "client": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Client"
+    },
+    "counts": {
+      "$ref": "#/$defs/BatchCounts"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "current": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Index of the running item",
+      "title": "Current"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finished At"
+    },
+    "idempotency_key": {
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/BatchItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "message": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Why the batch stopped early, e.g. server restart",
+      "title": "Message"
+    },
+    "next_cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Continue the item list (MCP pages)",
+      "title": "Next Cursor"
+    },
+    "request": {
+      "$ref": "#/$defs/BatchRequest"
+    },
+    "resumes": {
+      "default": 0,
+      "description": "Times the batch was resumed with its idempotency key",
+      "minimum": 0,
+      "title": "Resumes",
+      "type": "integer"
+    },
+    "schema": {
+      "const": "bia.batch/1",
+      "default": "bia.batch/1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Started At"
+    },
+    "state": {
+      "enum": [
+        "queued",
+        "running",
+        "succeeded",
+        "partial",
+        "failed",
+        "cancelled"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "stop_reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "cancel_requested",
+            "server_restart",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Machine-readable reason of a cancelled batch (localized by clients)",
+      "title": "Stop Reason"
+    }
+  },
+  "required": [
+    "batch_id",
+    "state",
+    "idempotency_key",
+    "created_at",
+    "counts",
+    "request",
+    "items"
+  ],
+  "title": "bia.batch/1",
+  "type": "object"
+}

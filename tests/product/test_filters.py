@@ -128,7 +128,8 @@ def test_cursor_round_trip_and_end_of_list() -> None:
     cursor = next_cursor(0, 50, 120, digest)
     assert cursor is not None and "=" not in cursor and "/" not in cursor and "+" not in cursor
     assert decode_cursor(cursor, digest) == 50
-    assert read_cursor(cursor) == (50, digest)
+    offset, tag = read_cursor(cursor)
+    assert offset == 50 and tag is not None and tag != digest
     assert next_cursor(100, 20, 120, digest) is None
     assert next_cursor(0, 0, 0, digest) is None
     assert decode_cursor(None, digest) == 0
@@ -139,6 +140,17 @@ def test_cursor_bound_to_other_arguments_expires() -> None:
     with pytest.raises(BiaError) as error:
         decode_cursor(cursor, query_digest("runs", None, "run_newer"))
     assert (error.value.code, error.value.field) == (ErrorCode.CURSOR_EXPIRED, "cursor")
+
+
+def test_cursor_with_an_edited_offset_expires() -> None:
+    digest = query_digest("images", "idr-dataset:7754", None, 11)
+    cursor = encode_cursor(5, digest)
+    data = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+    tampered = base64.urlsafe_b64encode(json.dumps({"o": 0, "q": data["q"]}).encode()).decode().rstrip("=")
+    assert decode_cursor(cursor, digest) == 5
+    with pytest.raises(BiaError) as error:
+        decode_cursor(tampered, digest)
+    assert error.value.code is ErrorCode.CURSOR_EXPIRED
 
 
 @pytest.mark.parametrize(

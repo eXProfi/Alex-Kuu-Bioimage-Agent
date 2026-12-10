@@ -6,8 +6,10 @@ down explicitly; modules never read the environment themselves.
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import json
+import os
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -121,6 +123,12 @@ class Settings(BaseSettings):
     @property
     def resolved_data_root(self) -> Path:
         return (self.data_root or self.home / "data").resolve()
+
+    @property
+    def store_fingerprint(self) -> str:
+        """Short digest of the resolved run store and data root; equal for processes sharing both."""
+        paths = [os.path.normcase(str(p)) for p in (self.resolved_runs_dir, self.resolved_data_root)]
+        return hashlib.sha256(json.dumps(paths).encode("utf-8")).hexdigest()[:16]
 
     @property
     def resolved_cache_dir(self) -> Path:

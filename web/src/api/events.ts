@@ -24,7 +24,7 @@ import { useSession } from '../state/session';
 import { useStudio } from '../state/studio';
 import { urls } from './client';
 import { qk, upsertJob } from './queries';
-import type { BiaEvent, EventType, JobInfo, McpCallRecord, RunSummary, StatusInfo } from './types';
+import type { BatchEventData, BiaEvent, EventType, JobInfo, McpCallRecord, RunSummary, StatusInfo } from './types';
 
 const EVENT_TYPES: readonly EventType[] = [
   'job.created',
@@ -34,6 +34,9 @@ const EVENT_TYPES: readonly EventType[] = [
   'mcp.call',
   'mcp.client',
   'status.changed',
+  'batch.created',
+  'batch.updated',
+  'batch.finished',
 ];
 
 const MCP_CACHE_LIMIT = 2000;
@@ -149,6 +152,26 @@ function applyEvent(event: BiaEvent, client: QueryClient): void {
     case 'status.changed':
       client.setQueryData<StatusInfo>(qk.status, event.data as unknown as StatusInfo);
       break;
+    case 'batch.created':
+    case 'batch.updated':
+    case 'batch.finished': {
+      const batch = event.data as unknown as BatchEventData;
+      void client.invalidateQueries({ queryKey: qk.batchList });
+      void client.invalidateQueries({ queryKey: qk.batch(batch.batch_id) });
+      if (event.type === 'batch.finished') {
+        const { counts } = batch;
+        session.addActivity(
+          {
+            id,
+            ts: event.ts,
+            kind: 'batch.finished',
+            params: { batch: batch.batch_id, state: batch.state, succeeded: counts.succeeded, failed: counts.failed, cancelled: counts.cancelled, total: counts.total },
+          },
+          true,
+        );
+      }
+      break;
+    }
   }
 }
 
@@ -205,7 +228,7 @@ class EventStream {
       this.delay = RECONNECT_MIN_MS;
       useSession.getState().setConnection('open');
       // Resynchronise snapshots that may have changed before the subscription existed or while disconnected.
-      for (const key of [qk.jobs, qk.status, qk.mcpCalls, qk.mcpClients, qk.runs]) {
+      for (const key of [qk.jobs, qk.status, qk.mcpCalls, qk.mcpClients, qk.runs, qk.batches]) {
         void this.client.invalidateQueries({ queryKey: key });
       }
       if (reconnected) {

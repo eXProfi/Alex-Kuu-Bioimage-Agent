@@ -37,6 +37,9 @@ from typer.exceptions import TyperException
 from bioimage_agent import __version__
 from bioimage_agent.domain.errors import EXIT_CODE, BiaError, ErrorCode, ErrorPayload, label_file_too_large
 from bioimage_agent.domain.types import (
+    BatchInfo,
+    BatchRequest,
+    BatchSummary,
     CompareReport,
     EvalReport,
     EvalSummary,
@@ -293,8 +296,20 @@ def _print_overview(ov: Overview) -> None:
 
 
 def _print_images(page: ImagePage) -> None:
-    rows = [(i.ref, i.name, i.format, i.size_bytes, i.modified) for i in page.items]
-    typer.echo(_table(("ref", "name", "format", "bytes", "modified"), rows))
+    rows = [
+        (
+            i.ref,
+            i.name,
+            i.kind,
+            i.format,
+            i.children,
+            "x".join(str(v) for v in i.shape) if i.shape else None,
+            i.size_bytes,
+            i.modified,
+        )
+        for i in page.items
+    ]
+    typer.echo(_table(("ref", "name", "kind", "format", "children", "tczyx", "bytes", "modified"), rows))
     if page.total is not None:
         typer.echo(f"{len(page.items)} of {page.total}")
     if page.next_cursor:
@@ -436,13 +451,19 @@ def overview(json_out: JsonFlag = False) -> None:
 
 @cli.command()
 def find(
-    query: Annotated[str | None, typer.Argument(help="Text to match in image names.")] = None,
+    query: Annotated[
+        str | None,
+        typer.Argument(
+            help="Text to match in image names, or an IDR browse query: idr-study:<text>, idr-project:<id>, "
+            "idr-dataset:<id>."
+        ),
+    ] = None,
     folder: Annotated[str | None, typer.Option(help="Folder under the data root.")] = None,
     limit: Annotated[int, typer.Option(min=1, max=200)] = 25,
     cursor: Annotated[str | None, typer.Option(help="Cursor from the previous page.")] = None,
     json_out: JsonFlag = False,
 ) -> None:
-    """List images under the data root."""
+    """List images under the data root, or browse IDR studies, datasets and their images."""
     with _embedded_app(json_out) as bia:
         _output(bia.find_images(query=query, folder=folder, limit=limit, cursor=cursor), json_out, _print_images)
 
@@ -580,6 +601,195 @@ def jobs(json_out: JsonFlag = False) -> None:
     """Known jobs and their states."""
     with _embedded_app(json_out) as bia:
         _output(bia.list_jobs(), json_out, _print_jobs)
+
+
+BATCH_TERMINAL = frozenset({"succeeded", "partial", "failed", "cancelled"})
+
+
+def _read_ref_list(path: Path) -> list[str]:
+    """One image reference per line; blank lines and lines starting with # are skipped."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except OSError as exc:
+        raise BiaError(ErrorCode.INVALID_ARGUMENT, f"Cannot read {path}: {exc}", field="from_file") from exc
+    return [line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+
+
+def _batch_exit_code(info: BatchInfo) -> int:
+    if info.state == "succeeded":
+        return 0
+    if info.state == "cancelled":
+        return EXIT_CODE[ErrorCode.CANCELLED]
+    errors = [item.error for item in info.items if item.error is not None]
+    return EXIT_CODE.get(errors[0].code, EXIT_CODE[ErrorCode.INTERNAL]) if errors else EXIT_CODE[ErrorCode.INTERNAL]
+
+
+def _print_batch(info: BatchInfo) -> None:
+    c = info.counts
+    typer.echo(f"batch {info.batch_id}: {info.state}  key: {info.idempotency_key}  resumes: {info.resumes}")
+    if info.message:
+        typer.echo(f"note: {info.message}")
+    rows = [
+        (
+            item.index + 1,
+            item.name,
+            item.state,
+            item.attempts,
+            item.object_count,
+            f"{item.area.median:.4g} {item.area.unit}" if item.area else None,
+            f"{item.duration_s:.1f}" if item.duration_s is not None else None,
+            item.run_id,
+            item.error.code.value if item.error else None,
+        )
+        for item in info.items
+    ]
+    typer.echo(_table(("#", "image", "status", "tries", "objects", "median area", "s", "run", "error"), rows))
+    typer.echo(
+        f"{c.total} images: {c.succeeded} done, {c.failed} failed, {c.cancelled} cancelled, "
+        f"{c.running} running, {c.queued} queued"
+    )
+
+
+def _print_batches(items: list[BatchSummary]) -> None:
+    if not items:
+        typer.echo("no batches")
+        return
+    rows = [
+        (
+            b.batch_id,
+            b.state,
+            b.counts.succeeded,
+            b.counts.failed,
+            b.counts.cancelled,
+            b.counts.total,
+            b.idempotency_key,
+        )
+        for b in items
+    ]
+    typer.echo(_table(("batch", "state", "done", "failed", "cancelled", "total", "key"), rows))
+
+
+def _follow_batch(bia: App, info: BatchInfo, *, progress: bool) -> BatchInfo:
+    """Wait until the batch stops, printing each item as it changes; Ctrl+C cancels at the next item boundary."""
+    shown: dict[int, tuple[str, int]] = {}
+    total = len(info.items)
+    cancelling = False
+    while True:
+        if progress:
+            for item in info.items:
+                key = (item.state, item.attempts)
+                if shown.get(item.index) == key or item.state == "queued":
+                    continue
+                shown[item.index] = key
+                detail = ""
+                if item.state == "succeeded":
+                    detail = f" {item.object_count} objects"
+                    if item.duration_s is not None:
+                        detail += f" in {item.duration_s:.1f} s"
+                elif item.error is not None:
+                    detail = f" {item.error.code.value}: {item.error.message}"
+                _err(f"[{item.index + 1}/{total}] {item.name}: {item.state}{detail}")
+        if info.state in BATCH_TERMINAL:
+            return info
+        try:
+            info = bia.batch(info.batch_id, "wait", PROGRESS_WAIT_S)
+        except KeyboardInterrupt:
+            if cancelling:
+                raise typer.Exit(EXIT_CODE[ErrorCode.CANCELLED]) from None
+            cancelling = True
+            info = bia.batch(info.batch_id, "cancel")
+            _err(f"{info.batch_id}: cancelling at the next item boundary (Ctrl+C again to stop at once)")
+
+
+@cli.command()
+def batch(
+    refs: Annotated[list[str] | None, typer.Argument(help="Image references (idr:<id>, zarr:..., file:...).")] = None,
+    dataset: Annotated[
+        str | None, typer.Option(help="IDR dataset: idr-dataset:<id> or the numeric dataset ID.")
+    ] = None,
+    query: Annotated[str | None, typer.Option(help="find_images query selecting the images.")] = None,
+    folder: Annotated[str | None, typer.Option(help="Folder under the data root (its images and sub-folders).")] = None,
+    from_file: Annotated[Path | None, typer.Option(help="Text file with one image reference per line.")] = None,
+    channel: Annotated[int, typer.Option(min=0, help="Channel to segment.")] = 0,
+    z: Annotated[str, typer.Option(help="Z index, 'mid' (middle plane) or 'max' (projection).")] = "mid",
+    level: Annotated[int, typer.Option(min=0, help="Pyramid level to analyse.")] = 0,
+    engine: Annotated[EngineChoice | None, typer.Option(help="Segmentation engine (default cellpose).")] = None,
+    diameter: Annotated[float | None, typer.Option(help="Expected object diameter in analysis pixels.")] = None,
+    flow_threshold: Annotated[float | None, typer.Option(help="Cellpose flow threshold.")] = None,
+    cellprob_threshold: Annotated[float | None, typer.Option(help="Cellpose cell-probability threshold.")] = None,
+    min_size: Annotated[int | None, typer.Option(help="Remove objects smaller than this many pixels.")] = None,
+    idempotency_key: Annotated[
+        str | None, typer.Option(help="Repeat with the same key and selection to resume only the missing items.")
+    ] = None,
+    summary_csv: Annotated[Path | None, typer.Option(help="Write the batch summary CSV here.")] = None,
+    summary_json: Annotated[Path | None, typer.Option(help="Write the bia.batch/1 summary JSON here.")] = None,
+    cancel: Annotated[
+        str | None, typer.Option(help="Cancel this batch at its next item boundary (also in another process).")
+    ] = None,
+    status: Annotated[str | None, typer.Option(help="Print this batch's status.")] = None,
+    list_batches: Annotated[bool, typer.Option("--list", help="List known batches.")] = False,
+    json_out: JsonFlag = False,
+) -> None:
+    """Segment many images as one batch: per-item status, partial failures, cancel and resume.
+
+    The images come from REFS, --dataset, --query, --folder or --from-file. Items
+    run one at a time; an unreadable image fails only its own item. Ctrl+C (or
+    ``bia batch --cancel ID`` from another terminal) stops at the next item
+    boundary; repeating the command with the same --idempotency-key resumes:
+    only failed or cancelled items run again. Exit code: 0 when every item
+    succeeded, 5 when cancelled, otherwise the code of the first item error.
+    """
+    if list_batches or cancel or status:
+        with _embedded_app(json_out) as bia:
+            if list_batches:
+                _output(bia.list_batches(), json_out, _print_batches)
+                return
+            info = bia.batch(cancel, "cancel") if cancel else bia.batch(str(status), "status")
+            _output(info, json_out, _print_batch)
+        return
+    plane_z = parse_z(z)
+    with _embedded_app(json_out, start_worker=True) as bia:
+        selection: dict[str, Any] = {}
+        listed = list(refs or [])
+        if from_file is not None:
+            listed += _read_ref_list(from_file)
+        if listed:
+            selection["refs"] = listed
+        if dataset is not None:
+            text = dataset.strip()
+            selection["query"] = f"idr-dataset:{text}" if text.isdigit() else text
+        if query is not None:
+            if "query" in selection:
+                raise BiaError(ErrorCode.INVALID_ARGUMENT, "Give --dataset or --query, not both.", field="query")
+            selection["query"] = query
+        if folder is not None:
+            selection["folder"] = folder
+        params: dict[str, Any] = {
+            "engine": engine.value if engine is not None else None,
+            "diameter_px": diameter,
+            "flow_threshold": flow_threshold,
+            "cellprob_threshold": cellprob_threshold,
+            "min_size_px": min_size,
+        }
+        request = BatchRequest.model_validate(
+            {
+                **selection,
+                "plane": {"c": channel, "z": plane_z, "level": level},
+                "params": {k: v for k, v in params.items() if v is not None},
+                "idempotency_key": idempotency_key,
+            }
+        )
+        info = bia.start_batch(request, client="cli")
+        if not json_out:
+            pending = sum(1 for item in info.items if item.state == "queued")
+            _err(f"{info.batch_id}: {len(info.items)} images, {pending} to run (key {info.idempotency_key})")
+        info = _follow_batch(bia, info, progress=not json_out)
+        if summary_csv is not None:
+            summary_csv.write_text(bia.batch_summary_csv(info.batch_id), encoding="utf-8", newline="")
+        if summary_json is not None:
+            summary_json.write_text(info.model_dump_json(by_alias=True, indent=2) + "\n", encoding="utf-8")
+        _output(info, json_out, _print_batch)
+    raise typer.Exit(_batch_exit_code(info))
 
 
 @cli.command("demo-data")

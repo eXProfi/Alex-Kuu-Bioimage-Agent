@@ -15,9 +15,9 @@ settings               ``settings``                                         doma
 leaf                   ``sources``, ``engines``, ``measure``, ``qc``,       domain, settings, root
                        ``labels_io``, ``render``, ``fixtures``,
                        ``evaluation``, ``groundtruth``, ``tracking``
-service                ``store``, ``jobs``, ``events``, ``pipeline``,       leaf, service, domain,
-                       ``paging``, ``filters``, ``environment``,            settings, root
-                       ``edits``, ``launcher``
+service                ``store``, ``jobs``, ``batches``, ``events``,        leaf, service, domain,
+                       ``pipeline``, ``paging``, ``filters``,               settings, root
+                       ``environment``, ``edits``, ``launcher``
 app                    ``app``                                              service, leaf, domain,
                                                                             settings, root
 interface              ``api``, ``mcp_server``, ``cli``, ``__main__``,      app, interface, domain,
@@ -67,7 +67,18 @@ LAYER_PARTS: dict[str, frozenset[str]] = {
         }
     ),
     "service": frozenset(
-        {"store", "jobs", "events", "pipeline", "paging", "filters", "environment", "edits", "launcher"}
+        {
+            "store",
+            "jobs",
+            "batches",
+            "events",
+            "pipeline",
+            "paging",
+            "filters",
+            "environment",
+            "edits",
+            "launcher",
+        }
     ),
     "app": frozenset({"app"}),
     "interface": frozenset({"api", "mcp_server", "cli", "__main__", "logging_setup", "napari_viewer"}),

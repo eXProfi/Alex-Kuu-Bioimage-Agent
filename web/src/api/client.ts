@@ -6,6 +6,9 @@
 
 import { encodeChannels } from '../lib/tileGeometry';
 import type {
+  BatchInfo,
+  BatchRequest,
+  BatchSummary,
   ChannelRender,
   CompareReport,
   ErrorCode,
@@ -200,6 +203,10 @@ export const api = {
   evaluation: (evalId: string, signal?: AbortSignal) => request<EvalReport>('GET', `/api/evaluations/${enc(evalId)}`, { signal }),
   evaluate: (body: EvaluateRequest) => request<EvalReport>('POST', '/api/evaluations', { body }),
   tracking: (limit: number, signal?: AbortSignal) => request<TrackingStatus>('GET', '/api/tracking', { query: { limit }, signal }),
+  batches: (limit: number, signal?: AbortSignal) => request<BatchSummary[]>('GET', '/api/batches', { query: { limit }, signal }),
+  batch: (batchId: string, signal?: AbortSignal) => request<BatchInfo>('GET', `/api/batches/${enc(batchId)}`, { signal }),
+  startBatch: (body: BatchRequest) => request<BatchInfo>('POST', '/api/batches', { body }),
+  cancelBatch: (batchId: string) => request<BatchInfo>('POST', `/api/batches/${enc(batchId)}/cancel`),
 };
 
 export const urls = {
@@ -220,6 +227,7 @@ export const urls = {
     buildUrl(`/api/runs/${enc(runId)}/label-tile`, { scale: p.scale, x: p.x, y: p.y, mode: p.mode }),
   artifact: (runId: string, name: string): string => `/api/runs/${enc(runId)}/artifacts/${enc(name)}`,
   evalArtifact: (evalId: string, name: string): string => `/api/evaluations/${enc(evalId)}/artifacts/${enc(name)}`,
+  batchSummaryCsv: (batchId: string): string => `/api/batches/${enc(batchId)}/summary.csv`,
   /** Event stream URL: live events only without `since`; buffered events after `since` first otherwise. */
   events: (since: number | null): string => {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

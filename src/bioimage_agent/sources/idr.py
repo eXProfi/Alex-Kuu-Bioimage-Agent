@@ -1,11 +1,13 @@
-"""Resolve public IDR image IDs to their NGFF 0.4 image groups."""
+"""Resolve public IDR image IDs to their NGFF 0.4 image groups; browse IDR projects and datasets."""
 
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Iterator
 
 from bioimage_agent.domain.errors import BiaError, ErrorCode
+from bioimage_agent.domain.types import ImageListItem
 from bioimage_agent.settings import Settings
 
 from .cache import load_json, save_json
@@ -104,3 +106,132 @@ def resolve_idr(ref: ParsedRef, settings: Settings) -> tuple[str, dict[str, str]
             details.setdefault("licence" if normalized in {"license", "licence"} else "organism", item.strip())
     details.setdefault("licence", f"See IDR study {study}")
     return f"{_ZARR}/{study}/{ref.value}.zarr", details
+
+
+# --------------------------------------------------------------------------- browsing (task_0007)
+
+_PROJECT_LIST_TTL_S = 24 * 3600.0
+_PROJECT_LIST_LIMIT = 1000  # the API's maxLimit; IDR has about 150 projects
+_ID = re.compile(r"[0-9]{1,24}")
+
+
+def _browse_invalid(message: str) -> BiaError:
+    return BiaError(
+        ErrorCode.INVALID_ARGUMENT,
+        message,
+        field="query",
+        recovery="Use idr-study:<text> (e.g. idr-study:idr0062), idr-project:<id> or idr-dataset:<id>.",
+    )
+
+
+def _api_json(path: str, settings: Settings) -> dict[str, object]:
+    allowed_host(f"{_API}/api/v0", settings)
+    url = f"{_API}{path}"
+    if settings.offline:
+        raise BiaError(ErrorCode.SOURCE_UNREACHABLE, "offline mode", field="query")
+    payload = get_json(url)
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        raise BiaError(ErrorCode.SOURCE_INVALID, "Unexpected IDR API response.", field="query")
+    return payload
+
+
+def _total(payload: dict[str, object], fallback: int) -> int:
+    meta = payload.get("meta")
+    count = meta.get("totalCount") if isinstance(meta, dict) else None
+    return count if isinstance(count, int) and count >= 0 else fallback
+
+
+def _records(payload: dict[str, object]) -> list[dict[str, object]]:
+    data = payload.get("data")
+    return [r for r in data if isinstance(r, dict) and isinstance(r.get("@id"), int)] if isinstance(data, list) else []
+
+
+def _child_count(record: dict[str, object]) -> int | None:
+    count = record.get("omero:childCount")
+    return count if isinstance(count, int) and count >= 0 else None
+
+
+def _projects(settings: Settings) -> list[dict[str, object]]:
+    """Every IDR project as ``{id, name, children}``, cached for a day (one ~0.4 MB API call)."""
+    cache_path = settings.resolved_cache_dir / "sources" / "idr-projects.json"
+    cached = load_json(cache_path) or {}
+    fetched, projects = cached.get("fetched"), cached.get("projects")
+    if isinstance(fetched, (int, float)) and isinstance(projects, list) and time.time() - fetched < _PROJECT_LIST_TTL_S:
+        return [p for p in projects if isinstance(p, dict)]
+    payload = _api_json(f"/api/v0/m/projects/?limit={_PROJECT_LIST_LIMIT}&childCount=true", settings)
+    projects = [
+        {"id": r["@id"], "name": text(r.get("Name")) or str(r["@id"]), "children": _child_count(r)}
+        for r in _records(payload)
+    ]
+    save_json(cache_path, {"fetched": time.time(), "projects": projects})
+    return projects
+
+
+def _shape(pixels: object) -> tuple[int, int, int, int, int] | None:
+    if not isinstance(pixels, dict):
+        return None
+    sizes = [pixels.get(key) for key in ("SizeT", "SizeC", "SizeZ", "SizeY", "SizeX")]
+    if not all(isinstance(v, int) and v > 0 for v in sizes):
+        return None
+    t, c, z, y, x = (int(v) for v in sizes)  # type: ignore[arg-type]
+    return t, c, z, y, x
+
+
+def browse_idr(query: str, settings: Settings, *, offset: int, limit: int) -> tuple[list[ImageListItem], int]:
+    """One page of an IDR container listing: projects of a study, datasets of a project, images of a dataset.
+
+    Paging is passed through to the IDR JSON API (``offset``/``limit``), so a
+    dataset of any size costs one request per page; the total is the API's
+    ``totalCount``.
+    """
+    kind, _, value = query.partition(":")
+    value = value.strip()
+    if kind == "idr-study":
+        needle = value.casefold()
+        matches = sorted(
+            (p for p in _projects(settings) if needle in str(p.get("name", "")).casefold()),
+            key=lambda p: str(p.get("name", "")).casefold(),
+        )
+        items = [
+            ImageListItem(
+                ref=f"idr-project:{p['id']}",
+                name=str(p["name"]),
+                kind="project",
+                children=p["children"] if isinstance(p.get("children"), int) else None,
+            )
+            for p in matches[offset : offset + limit]
+        ]
+        return items, len(matches)
+    if not _ID.fullmatch(value):
+        raise _browse_invalid(f"{kind}: expects a numeric IDR ID.")
+    limit_arg = max(limit, 1)  # the API needs a positive limit; with limit 0 only the total is used
+    if kind == "idr-project":
+        payload = _api_json(
+            f"/api/v0/m/projects/{value}/datasets/?offset={offset}&limit={limit_arg}&childCount=true", settings
+        )
+        records = _records(payload)[:limit]
+        items = [
+            ImageListItem(
+                ref=f"idr-dataset:{r['@id']}",
+                name=text(r.get("Name")) or str(r["@id"]),
+                kind="dataset",
+                children=_child_count(r),
+            )
+            for r in records
+        ]
+        return items, _total(payload, offset + len(records))
+    if kind == "idr-dataset":
+        payload = _api_json(f"/api/v0/m/datasets/{value}/images/?offset={offset}&limit={limit_arg}", settings)
+        records = _records(payload)[:limit]
+        items = [
+            ImageListItem(
+                ref=f"idr:{r['@id']}",
+                name=text(r.get("Name")) or str(r["@id"]),
+                kind="image",
+                format="ome-zarr",
+                shape=_shape(r.get("Pixels")),
+            )
+            for r in records
+        ]
+        return items, _total(payload, offset + len(records))
+    raise _browse_invalid(f"Unknown IDR listing {kind!r}.")

@@ -30,6 +30,8 @@ MEASUREMENTS_SCHEMA = "bia.measurements/1"
 EVENTS_SCHEMA = "bia.events/1"
 EVAL_SCHEMA = "bia.eval/1"
 COMPARE_SCHEMA = "bia.compare/1"
+BATCH_SCHEMA = "bia.batch/1"
+BATCH_MAX_ITEMS = 200
 
 # IoU thresholds of every evaluation: 0.50, 0.55, …, 0.95.
 IOU_THRESHOLDS: tuple[float, ...] = tuple(round(0.5 + 0.05 * i, 2) for i in range(10))
@@ -139,11 +141,21 @@ class ImageMetadata(_Model):
 
 
 class ImageListItem(_Model):
-    ref: str
+    """One ``find_images`` entry: an image, or an IDR container to browse (project or dataset)."""
+
+    ref: str = Field(
+        description="idr:<id>, zarr:<url> or file:<path> for images; idr-project:<id> or idr-dataset:<id> "
+        "for containers (pass it as query to list its children)"
+    )
     name: str
+    kind: Literal["image", "project", "dataset"] = "image"
     format: ImageFormat | None = None
     size_bytes: int | None = None
     modified: datetime | None = None
+    children: int | None = Field(default=None, ge=0, description="Datasets of a project or images of a dataset")
+    shape: tuple[int, int, int, int, int] | None = Field(
+        default=None, description="(t, c, z, y, x) sizes when the listing reports them (IDR)"
+    )
 
 
 class ImagePage(_Model):
@@ -887,6 +899,107 @@ class Overview(_Model):
     next: str = Field(description="Suggested next call with an example argument")
 
 
+# --------------------------------------------------------------------------- batches (task_0007)
+
+BatchState = Literal["queued", "running", "succeeded", "partial", "failed", "cancelled"]
+BatchItemState = Literal["queued", "running", "succeeded", "failed", "cancelled"]
+BatchStopReason = Literal["cancel_requested", "server_restart", "internal_error"]
+
+
+class BatchRequest(_Model):
+    """Segment many images with one plane selection and one parameter set.
+
+    The images are ``refs``, or the result of ``find_images`` with ``query``
+    (e.g. ``idr-dataset:7754``) and/or ``folder``; the selection is expanded once
+    when the batch is created and stored with it. The ``idempotency_key`` is
+    bound to the other fields: the same key with the same request resumes the
+    batch (only items that are not succeeded run again); with a different
+    request it is ``INVALID_ARGUMENT``.
+    """
+
+    refs: list[str] | None = Field(default=None, min_length=1, max_length=BATCH_MAX_ITEMS)
+    query: str | None = Field(default=None, min_length=1, max_length=512)
+    folder: str | None = Field(default=None, min_length=1, max_length=1024)
+    plane: PlaneSelection = Field(default_factory=PlaneSelection)
+    params: SegmentationParams = Field(default_factory=SegmentationParams)
+    idempotency_key: str | None = Field(
+        default=None, min_length=1, max_length=128, description="Generated when absent; returned in BatchInfo"
+    )
+
+    @model_validator(mode="after")
+    def _selection(self) -> BatchRequest:
+        if self.refs is None and self.query is None and self.folder is None:
+            raise ValueError("give refs, or query and/or folder")
+        if self.refs is not None and (self.query is not None or self.folder is not None):
+            raise ValueError("refs cannot be combined with query or folder")
+        return self
+
+
+class AreaBox(_Model):
+    """Five-number summary of object areas of one batch item (box plot)."""
+
+    unit: Literal["µm²", "px"]
+    min: float
+    q1: float
+    median: float
+    q3: float
+    max: float
+
+
+class BatchItem(_Model):
+    index: int = Field(ge=0, description="Position in the batch, 0-based")
+    ref: str
+    name: str
+    state: BatchItemState = "queued"
+    attempts: int = Field(default=0, ge=0, description="Times the item was started (resumes add attempts)")
+    job_id: str | None = None
+    run_id: str | None = Field(default=None, description="Run of the last attempt (succeeded or failed run)")
+    object_count: int | None = Field(default=None, ge=0)
+    area: AreaBox | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    duration_s: float | None = Field(default=None, ge=0, description="Job runtime of the last attempt")
+    error: ErrorPayload | None = None
+
+
+class BatchCounts(_Model):
+    total: int = Field(ge=0)
+    queued: int = Field(ge=0)
+    running: int = Field(ge=0)
+    succeeded: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    cancelled: int = Field(ge=0, description="Not processed because the batch was cancelled or interrupted")
+
+
+class BatchSummary(_Model):
+    """A batch without its items (lists and events)."""
+
+    schema_: Literal["bia.batch/1"] = Field(default=BATCH_SCHEMA, alias="schema")
+    batch_id: str = Field(pattern=r"^batch_\d{8}T\d{6}Z_[0-9a-f]{8}$")
+    state: BatchState
+    idempotency_key: str
+    client: str | None = None
+    created_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    resumes: int = Field(default=0, ge=0, description="Times the batch was resumed with its idempotency key")
+    cancel_requested: bool = False
+    message: str | None = Field(default=None, description="Why the batch stopped early, e.g. server restart")
+    stop_reason: BatchStopReason | None = Field(
+        default=None, description="Machine-readable reason of a cancelled batch (localized by clients)"
+    )
+    current: int | None = Field(default=None, description="Index of the running item")
+    counts: BatchCounts
+    request: BatchRequest
+
+
+class BatchInfo(BatchSummary):
+    """``bia.batch/1``: the batch summary document with its items (one page of them for MCP)."""
+
+    items: list[BatchItem]
+    next_cursor: str | None = Field(default=None, description="Continue the item list (MCP pages)")
+
+
 # --------------------------------------------------------------------------- events
 
 
@@ -898,6 +1011,9 @@ EventType = Literal[
     "mcp.call",
     "mcp.client",
     "status.changed",
+    "batch.created",
+    "batch.updated",
+    "batch.finished",
 ]
 
 
@@ -909,7 +1025,8 @@ class Event(_Model):
     ts: datetime
     type: EventType
     data: Annotated[
-        dict[str, Any], Field(description="JobInfo, RunSummary, McpCallRecord, McpClientInfo or StatusInfo")
+        dict[str, Any],
+        Field(description="JobInfo, RunSummary, McpCallRecord, McpClientInfo, StatusInfo or BatchSummary"),
     ]
 
     @field_validator("data")

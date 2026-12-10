@@ -6,7 +6,7 @@
   "properties": {
     "data": {
       "additionalProperties": true,
-      "description": "JobInfo, RunSummary, McpCallRecord, McpClientInfo or StatusInfo",
+      "description": "JobInfo, RunSummary, McpCallRecord, McpClientInfo, StatusInfo or BatchSummary",
       "title": "Data",
       "type": "object"
     },
@@ -34,7 +34,10 @@
         "run.created",
         "mcp.call",
         "mcp.client",
-        "status.changed"
+        "status.changed",
+        "batch.created",
+        "batch.updated",
+        "batch.finished"
       ],
       "title": "Type",
       "type": "string"

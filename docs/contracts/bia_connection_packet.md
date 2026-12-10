@@ -49,12 +49,13 @@ change there, describe it in your final report.
 | `web/**` | worker **web** |
 | `groundtruth/**`, `evaluation.py`, `tracking.py`, `tests/product/test_evaluation.py`, `web/src/components/runs/**`, `web/src/components/evaluation/**`, `web/e2e/provenance.spec.ts` (task_0005) | lead |
 | `edits.py`, `launcher.py`, `napari_viewer.py`, `tests/product/test_manual_edit.py`, `web/e2e/napari.spec.ts` (task_0006) | lead |
+| `batches.py`, `groundtruth/b20_bbbc039.json`, `tests/product/test_batches.py`, `web/src/components/batch/**`, `web/e2e/batch.spec.ts` (task_0007) | lead |
 | `docker/**`, `.dockerignore`, `docs/project-entrypoints.json`, `build.bat`, `run.bat`, `run-mcp.bat`, `build.sh`, `run.sh`, `run-mcp.sh`, `scripts/build_product.py`, `scripts/check_architecture.py`, `docs/VERSIONS.md`, `README.md`, `THIRD_PARTY.md`, `tests/fixtures/**` | worker **packaging** |
 
 Inward dependency rule (enforced by `scripts/check_architecture.py`):
 `domain` imports nothing from the package; `sources`, `engines`, `measure`,
 `qc`, `labels_io`, `render`, `fixtures`, `evaluation`, `groundtruth`, `tracking` import only `domain` and `settings`;
-`store`, `jobs`, `events`, `pipeline`, `paging`, `filters`, `environment`, `edits`, `launcher` import
+`store`, `jobs`, `batches`, `events`, `pipeline`, `paging`, `filters`, `environment`, `edits`, `launcher` import
 those plus `domain`/`settings`; `app` composes everything below it; `api`,
 `mcp_server`, `cli` import only `app`, `domain`, `settings` (and
 `logging_setup`); `napari_viewer` (interface, imported lazily by `cli view`) imports
@@ -244,10 +245,13 @@ Measurement filters (`filters.py`): clauses `<column> <op> <number>` joined by
 anything else → `INVALID_ARGUMENT` field `filter`. A µm column in a run without
 pixel size → `UNITS_UNAVAILABLE` field `filter`. Sort by one column.
 
-Cursors (`paging.py`): opaque URL-safe base64 JSON `{"o": offset, "q": digest}`
-where the digest binds the query arguments and a snapshot token (run ID for
-measurements; newest run ID at the first page for run lists; folder listing
-digest for images); mismatch → `CURSOR_EXPIRED`.
+Cursors (`paging.py`): opaque URL-safe base64 JSON `{"o": offset, "q": tag}`
+where the tag is `sha256("<offset>:<digest>")[:16]` and the digest binds the
+query arguments and a snapshot token (run ID for measurements; newest run ID at
+the first page for run lists; listing size for image folders and IDR
+containers; item count for batch items); a different query, a changed snapshot
+or an edited offset or tag → `CURSOR_EXPIRED` (field `cursor`, "repeat without
+cursor"); text that is not a cursor at all → `INVALID_ARGUMENT`.
 
 ```python
 # app.py — the only state owner; every interface calls these methods.
@@ -316,6 +320,102 @@ class App:
 
 `client` strings: `studio`, `cli`, `api`, `mcp:<clientInfo.name>`.
 
+### batches and IDR browsing (task_0007)
+
+```python
+class App:
+    def start_batch(self, request: BatchRequest, client: str | None = None) -> BatchInfo   # create, return or resume
+    def batch(self, batch_id: str, action: Literal["status", "wait", "cancel"] = "status",
+              timeout_s: float = 30.0, limit: int = 200, cursor: str | None = None) -> BatchInfo  # items = one page
+    def list_batches(self, limit: int = 50) -> list[BatchSummary]                          # newest first
+    def batch_summary_csv(self, batch_id: str) -> str
+```
+
+`BatchRequest`: `refs` (1–200 image references) **or** `query` and/or
+`folder` (a `find_images` selection, e.g. `query="idr-dataset:7754"` or
+`folder="b20/images"`), `plane`, `params`, `idempotency_key` (generated as
+`batch-<16 hex>` when absent). The selection is expanded once at creation (only
+`kind == "image"` entries; more than 200 → `INVALID_ARGUMENT`; none →
+`INVALID_ARGUMENT`; duplicate refs → `INVALID_ARGUMENT` field `refs`); the
+engine must be available (`MODEL_UNAVAILABLE`). A request without a `device`
+runs on `settings.device`, resolved before the idempotency lookup.
+
+`BatchManager` (`batches.py`, service layer, owned by the App): one coordinator
+thread runs queued batches in order (at most `settings.queue_capacity` queued →
+`BUSY`), one item at a time. Each item is submitted through
+`App.start_segmentation` (validation reads the metadata; `BUSY` is retried after
+`retry_after_s`, at most 5 s) and waited on, so a batch never has more than one
+remote read in flight and its items are ordinary jobs and runs (job `client` =
+the batch's client). Item states: `queued`, `running`, `succeeded`, `failed`
+(with `ErrorPayload`; a validation failure has no job and no run; a failed run
+keeps its `run_id`), `cancelled`. Batch states: `queued`, `running`, then
+`succeeded` (all items), `failed` (none succeeded), `partial`, or `cancelled`
+(some items not processed; `stop_reason` says why: `cancel_requested`,
+`server_restart` or `internal_error`, which clients localize; `message` is the
+English text for agents). Cancel (`action="cancel"`,
+`POST /api/batches/{id}/cancel`, `bia batch --cancel ID`, Ctrl+C in `bia batch`)
+lets the running item finish and marks the remaining items `cancelled`; a
+queued batch is cancelled at once; a batch owned by another live process is
+cancelled through `<runs_dir>/.batches/<batch_id>.cancel`, read by its
+coordinator between items.
+
+Idempotency scope: `(key, canonical JSON of the request without the key)` per
+run store, the same rule as segmentation jobs. Same key and request: while the
+batch is queued or running the call returns it; once it has stopped the call
+**resumes** it: items that are not `succeeded` (or whose run is no longer
+stored) are requeued, `resumes` and each item's `attempts` count up, succeeded
+items keep their `run_id`, timestamps and attempt count. Same key with another
+request → `INVALID_ARGUMENT` field `idempotency_key`. Batch keys survive
+restarts (unlike job keys): records persist atomically in
+`<runs_dir>/.batches/<batch_id>.json` (`{"version":1,"owner":…,"batch":BatchInfo}`);
+at start-up an unfinished batch whose owner lock is free becomes `cancelled`
+(`stop_reason` `server_restart`, message `server restart`); a running item whose
+run was committed takes that run's status, `object_count`, `finished_at` and
+duration (a failed run's `error`), a running item without a stored run ends
+`cancelled` without `run_id` (its `job_id` stays), and the batch can be resumed
+by key. Several processes on one run store (a CLI beside `bia serve`): the
+record on disk is the truth for every batch a process is not running itself
+(reads reload a changed record), and every claim (start with a key, resume,
+cancel, recovery of a dead owner's batch) runs under the exclusive OS lock
+`<runs_dir>/.batches/.claim.lock` after re-reading the record, so a key names
+one batch per store, a batch runs in one process at a time, and a resume of a
+batch another live process queued or runs returns it. A claim waits up to 30 s
+for the lock (`BUSY`, `retry_after_s` 1, after that). Records that share a key
+from before this rule resolve to the oldest. The 200 newest finished batches
+are kept (a record another process resumed is never evicted). Batch IDs: `batch_<YYYYMMDDTHHMMSSZ>_<8 hex>`.
+Unknown batch → `JOB_NOT_FOUND` field `batch_id`.
+
+`BatchInfo` (`bia.batch/1`, `schemas/batch.schema.json`): `batch_id`, `state`,
+`idempotency_key`, `client`, `created_at`, `started_at`, `finished_at`,
+`resumes`, `cancel_requested`, `message`, `stop_reason`, `current` (running item index),
+`counts` (`total`, `queued`, `running`, `succeeded`, `failed`, `cancelled`),
+`request`, `items` (`BatchItem`: `index`, `ref`, `name`, `state`, `attempts`,
+`job_id`, `run_id`, `object_count`, `area` = `AreaBox {unit µm²|px, min, q1,
+median, q3, max}` of object areas, `started_at`, `finished_at`, `duration_s`
+= job runtime, `error`) and `next_cursor` for item pages. `BatchSummary` is the
+same without `items`. Summary CSV (UTF-8, comma, header, one row per item):
+`index,ref,name,status,attempts,run_id,object_count,area_unit,area_median,area_q1,area_q3,duration_s,started_at,finished_at,error_code,error_message`
+(`area_unit` `um2` or `px`). Events on the existing bus: `batch.created`,
+`batch.updated` (start, each item change, cancel request, resume),
+`batch.finished`; `data` = `BatchSummary` without `request`.
+
+IDR browsing (`sources.idr.browse_idr`, through `find_images`): `query`
+`idr-study:<text>` → IDR projects whose name contains the text (the project list
+is cached for a day under `<cache_dir>/sources/idr-projects.json`),
+`idr-project:<id>` → its datasets, `idr-dataset:<id>` → its images. Paging is
+passed to the IDR JSON API (`/api/v0/m/...?offset=&limit=`), one request per
+page; `total` is the API's `totalCount` and is the cursor snapshot.
+`ImageListItem` gains `kind` (`image`, `project`, `dataset`), `children`
+(datasets of a project, images of a dataset) and `shape` (`(t, c, z, y, x)` of
+an IDR image from the listing). A non-numeric ID → `INVALID_ARGUMENT` field
+`query`; offline → `SOURCE_UNREACHABLE`. IDR pixel data still comes from the
+EMBL-EBI S3 endpoint; when it refuses connections every IDR item of a batch
+fails with `SOURCE_UNREACHABLE` and the batch completes.
+
+3-D stacks: a batch analyses one 2-D plane per image (`plane.z` index, middle
+plane by default, or `max` projection) within the existing working-set limits;
+volumetric 3-D segmentation is out of scope of task_0007.
+
 Manifest engine record (`EngineRecord`): `name`, `version`, `model_id`,
 `model_sha256`, `device`, `effective_params` and, for engines that run a pinned
 published model, `model` = `ModelIdentity {rdf_id, version, weights_format,
@@ -329,7 +429,8 @@ the Studio engine selector shows.
 `evaluation.py` is pure computation on label images: per-threshold matching and
 metrics, set totals, the TP/FP/FN error overlay, area statistics with the
 1-D Wasserstein distance and object matching between two runs. `groundtruth/`
-owns the pinned sets (`GROUND_TRUTH_SETS = {"f3": "f3_bbbc039.json"}`), their
+owns the pinned sets (`GROUND_TRUTH_SETS = {"f3": "f3_bbbc039.json", "b20": "b20_bbbc039.json"}`; `b20`
+pins BBBC039 test images 11–30 for the task_0007 batch proof, disjoint from F3), their
 download, extraction and SHA-256 verification, and mask decoding (BBBC039
 masks are PNGs whose red channel holds small values that differ between touching
 nuclei; instances are the 8-connected components of equal value).
@@ -454,7 +555,7 @@ from `HTTP_STATUS`, body `ErrorPayload`. Request validation failures map to
 | Method and path | Result |
 |---|---|
 | `GET /health/live` | `{"status":"ok"}` |
-| `GET /health/ready` | `{"status":"ready","version":...}` once the App is built |
+| `GET /health/ready` | `{"status":"ready","version":...,"store":...}` once the App is built; `store` = `Settings.store_fingerprint` (16 hex of SHA-256 over the resolved runs dir and data root) |
 | `GET /api/status` | `StatusInfo` |
 | `GET /api/overview` | `Overview` |
 | `GET /api/images?query=&folder=&limit=&cursor=` | `ImagePage` |
@@ -466,6 +567,12 @@ from `HTTP_STATUS`, body `ErrorPayload`. Request validation failures map to
 | `GET /api/jobs/{job_id}` | `JobInfo` |
 | `POST /api/jobs/{job_id}/cancel` | `JobInfo` |
 | `GET /api/jobs/{job_id}/wait?timeout_s=` | `JobInfo` |
+| `POST /api/batches` (body `BatchRequest`) | `202 BatchInfo`; the same `idempotency_key` and request returns or resumes the batch |
+| `GET /api/batches?limit=` | `list[BatchSummary]` (`limit` ≤ 500) |
+| `GET /api/batches/{batch_id}?limit=&cursor=` | `BatchInfo` (`limit` ≤ 200 items, default all) |
+| `POST /api/batches/{batch_id}/cancel` | `BatchInfo` (stops at the next item boundary) |
+| `GET /api/batches/{batch_id}/wait?timeout_s=` | `BatchInfo` |
+| `GET /api/batches/{batch_id}/summary.csv` | `text/csv` download `<batch_id>_summary.csv` |
 | `GET /api/runs?limit=&cursor=&ref=` | `RunPage` |
 | `GET /api/runs/{run_id}` | `RunManifest` |
 | `GET /api/runs/{run_id}/measurements?filter=&sort=&descending=&columns=&limit=&cursor=` | `MeasurementsPage`; `columns` comma-separated; `limit` ≤ 5000 for the UI table (MCP keeps ≤ 50) |
@@ -508,18 +615,25 @@ only way to meet the byte budgets. Same `App` instance as the REST API.
 Streamable HTTP mounted at `/mcp` inside the FastAPI process (stateful
 sessions, JSON responses allowed); `bia mcp --transport stdio` bridges stdio to
 `http://<host>:<port>/mcp` when `/health/ready` answers (forwarding the bearer
-token), otherwise serves an embedded `App` over stdio.
+token), otherwise serves an embedded `App` over stdio. Without `--server-url`
+the bridge also requires the server's `store` fingerprint to equal the client's
+own settings (same runs dir and data root); a server of another store on that
+port is not bridged to: the process embeds its own `App` and logs a WARNING
+naming both stores (use `BIA_PORT` or `--server-url` to reach the right server).
+An explicit `--server-url` is always bridged to; a different store is then only
+logged as a WARNING.
 
-Cold catalog, seven tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes):
+Cold catalog, eight tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes; 7.8 KiB with `segment_batch`):
 
 | Tool | Arguments | Result |
 |---|---|---|
 | `overview` | — | `Overview` (≤ 4 KiB) |
-| `find_images` | `query?`, `folder?`, `limit?` (≤ 25), `cursor?` | `ImagePage` |
+| `find_images` | `query?` (name substring, or `idr-study:`/`idr-project:`/`idr-dataset:`), `folder?`, `limit?` (≤ 25), `cursor?` | `ImagePage` |
 | `inspect_image` | `ref` | `ImageMetadata` (≤ 8 KiB) |
 | `segment` | `ref`, `channel?`, `z?` (int or `"max"`), `t?`, `level?`, `engine?` (`cellpose`/`bioimageio`/`baseline`), `diameter_px?`, `flow_threshold?`, `cellprob_threshold?`, `min_size_px?`, `parent_run?`, `idempotency_key?` | `{job_id, run_id, state, queue_position}` |
 | `job` | `job_id`, `action?` (`status`/`wait`/`cancel`), `timeout_s?` (≤ 30) | compact `JobInfo` |
 | `measurements` | `run_id`, `filter?`, `sort?`, `descending?`, `columns?`, `limit?` (≤ 50), `cursor?`, `include_overlay?` | `MeasurementsPage` (+ PNG image content when `include_overlay`) |
+| `segment_batch` | start: `refs?` (≤ 200) or `query?`/`folder?`, `channel?`, `z?`, `level?`, `engine?`, `diameter_px?`, `idempotency_key?`; existing batch: `batch_id`, `action?` (`status`/`wait`/`cancel`), `timeout_s?` (≤ 30), `cursor?`; both: `limit?` (items per page ≤ 50) | `{batch_id, state, idempotency_key, counts, resumes, cancel_requested, message?, current?, items:[{index, ref, state, run_id?, object_count?, error?:{code,message}}], next_cursor?}` ≤ 16 KiB (the page shrinks to fit); start arguments with `batch_id`, or `action`/`timeout_s`/`cursor` without it → `INVALID_ARGUMENT` |
 | `compare_runs` | `run_a`, `run_b` | `CompareReport`, read-only, inline JSON ≤ 8 KiB (`COMPARE_BUDGET`): larger results drop the area histogram (`bin_edges`, `counts_a`, `counts_b`; summaries and `wasserstein` stay) and then trim the diff (`diff_truncated`); `run_a == run_b` is `INVALID_ARGUMENT` |
 
 Resource templates: `bia://runs/{run_id}/measurements.csv` (`text/csv`),
@@ -547,6 +661,12 @@ latency; sessions through `mcp_client_seen`/`mcp_client_gone`. Byte budgets:
 `--segment-missing` first segments set images without a run and exits with the job's code if one fails) · `bia compare RUN_A RUN_B` (prints `CompareReport`) ·
 `bia import-labels RUN_ID FILE` (OME-TIFF/TIFF/PNG/NPY; prints the child run and edit summary) ·
 `bia view RUN_ID [--screenshot PATH]` (napari extra; opens or captures the three layers) ·
+`bia batch [REF ...] [--dataset idr-dataset:ID|ID] [--query Q] [--folder F] [--from-file LIST] [--channel N] [--z N|mid|max]
+[--level N] [--engine E] [--diameter PX] [--flow-threshold F] [--cellprob-threshold F] [--min-size PX] [--idempotency-key K]
+[--summary-csv PATH] [--summary-json PATH]` (embedded App; prints one line per item on stderr; Ctrl+C cancels at the next
+item boundary; exit 0 all succeeded, 5 cancelled, otherwise the exit code of the first item error) ·
+`bia batch --cancel BATCH_ID` (also for a batch running in another process) · `bia batch --status BATCH_ID` · `bia batch --list` ·
+`bia find QUERY` accepts the IDR browse queries and prints `kind`, `children` and `tczyx` ·
 `bia models list` (pinned models, file pins, cache state) ·
 `bia models pull [RDF_ID]` (default every pinned model: download missing files,
 verify every SHA-256, run the self-test; `MODEL_INVALID`/`MODEL_UNAVAILABLE`

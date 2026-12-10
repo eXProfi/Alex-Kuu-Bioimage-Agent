@@ -143,12 +143,20 @@ export interface ImageMetadata {
   organism?: string | null;
 }
 
+export type ImageListKind = 'image' | 'project' | 'dataset';
+
 export interface ImageListItem {
   ref: string;
   name: string;
   format?: ImageFormat | null;
   size_bytes?: number | null;
   modified?: string | null;
+  /** `project` and `dataset` entries come from IDR browse queries; their `ref` is the next query. */
+  kind?: ImageListKind;
+  /** Datasets of a project, images of a dataset. */
+  children?: number | null;
+  /** (t, c, z, y, x) of an IDR image from the listing. */
+  shape?: [number, number, number, number, number] | null;
 }
 
 export interface ImagePage {
@@ -513,6 +521,88 @@ export interface Overview {
   next: string;
 }
 
+// ----------------------------------------------------------------------------- batches (task_0007)
+
+export const BATCH_SCHEMA = 'bia.batch/1';
+export const BATCH_MAX_ITEMS = 200;
+export type BatchState = 'queued' | 'running' | 'succeeded' | 'failed' | 'partial' | 'cancelled';
+export type BatchItemState = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+/** Machine-readable reason of a cancelled batch; clients localize it (`message` is the English text). */
+export type BatchStopReason = 'cancel_requested' | 'server_restart' | 'internal_error';
+
+/** One plane selection and one parameter set over `refs`, or over a `find_images` selection (`query`, `folder`). */
+export interface BatchRequest {
+  refs?: string[] | null;
+  query?: string | null;
+  folder?: string | null;
+  plane?: Partial<PlaneSelection>;
+  params?: Partial<SegmentationParams>;
+  /** Same key and request: returns the batch, or resumes it once stopped. */
+  idempotency_key?: string | null;
+}
+
+/** Five-number summary of the object areas of one item. */
+export interface AreaBox {
+  unit: 'µm²' | 'px';
+  min: number;
+  q1: number;
+  median: number;
+  q3: number;
+  max: number;
+}
+
+export interface BatchItem {
+  index: number;
+  ref: string;
+  name: string;
+  state: BatchItemState;
+  attempts: number;
+  job_id?: string | null;
+  run_id?: string | null;
+  object_count?: number | null;
+  area?: AreaBox | null;
+  started_at?: string | null;
+  finished_at?: string | null;
+  duration_s?: number | null;
+  error?: ErrorPayload | null;
+}
+
+export interface BatchCounts {
+  total: number;
+  queued: number;
+  running: number;
+  succeeded: number;
+  failed: number;
+  cancelled: number;
+}
+
+export interface BatchSummary {
+  schema: typeof BATCH_SCHEMA;
+  batch_id: string;
+  state: BatchState;
+  idempotency_key: string;
+  client?: string | null;
+  created_at: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  resumes: number;
+  cancel_requested: boolean;
+  message?: string | null;
+  stop_reason?: BatchStopReason | null;
+  current?: number | null;
+  counts: BatchCounts;
+  request: BatchRequest;
+}
+
+/** `bia.batch/1` with its items. */
+export interface BatchInfo extends BatchSummary {
+  items: BatchItem[];
+  next_cursor?: string | null;
+}
+
+/** Payload of `batch.*` events: the summary without `request`. */
+export type BatchEventData = Omit<BatchSummary, 'request'>;
+
 // ----------------------------------------------------------------------------- events
 
 export type EventType =
@@ -522,7 +612,10 @@ export type EventType =
   | 'run.created'
   | 'mcp.call'
   | 'mcp.client'
-  | 'status.changed';
+  | 'status.changed'
+  | 'batch.created'
+  | 'batch.updated'
+  | 'batch.finished';
 
 /** Envelope of the `bia.events/1` WebSocket stream; `seq` is strictly increasing. */
 export interface BiaEvent {
@@ -542,6 +635,9 @@ export interface EventPayloads {
   'mcp.call': McpCallRecord;
   'mcp.client': McpClientInfo;
   'status.changed': StatusInfo;
+  'batch.created': BatchEventData;
+  'batch.updated': BatchEventData;
+  'batch.finished': BatchEventData;
 }
 
 /** `GET /api/runs/{run_id}/label-at` result. */

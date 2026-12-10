@@ -42,6 +42,7 @@ PROGRESS_INTERVAL_S = 0.1
 HISTORY_LIMIT = 200
 DEFAULT_JOB_SECONDS = 10.0
 RESTART_MESSAGE = "server restart"
+STALE_TMP_S = 60.0
 CANCEL_MESSAGE = "Cancelled by request."
 RECORD_VERSION = 1
 
@@ -508,7 +509,12 @@ class JobManager:
     def _recover(self) -> None:
         """Load job records; unfinished ones of dead owners become cancelled ("server restart")."""
         for stale in self._records_dir.glob(".job_*.tmp"):
-            _unlink_quietly(stale)
+            try:
+                young = time.time() - stale.stat().st_mtime <= STALE_TMP_S
+            except OSError:
+                continue
+            if not young:  # a younger one may be another live process's write in flight
+                _unlink_quietly(stale)
         now = datetime.now(UTC)
         for path in sorted(self._records_dir.glob("job_*.json")):
             try:

@@ -1,4 +1,4 @@
-"""Product MCP server: seven typed tools and three resource templates over the shared App.
+"""Product MCP server: eight typed tools and three resource templates over the shared App.
 
 One :class:`McpServerHandle` serves the same handlers on two transports:
 
@@ -52,6 +52,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from bioimage_agent import __version__
 from bioimage_agent.domain.errors import BiaError, ErrorCode
 from bioimage_agent.domain.types import (
+    BatchInfo,
+    BatchRequest,
     CompareReport,
     ImageMetadata,
     ImagePage,
@@ -79,6 +81,7 @@ from .catalog import (
     JobArgs,
     MeasurementsArgs,
     SegmentArgs,
+    SegmentBatchArgs,
 )
 from .wire import (
     COMPARE_BUDGET,
@@ -131,6 +134,17 @@ _RUN_URI = re.compile(r"bia://runs/(?P<run_id>[^/]+)/(?P<name>[^/]+)")
 
 _PLANE_ARGS: Final = {"channel": "c", "z": "z", "t": "t", "level": "level"}
 _PARAM_ARGS: Final = ("engine", "diameter_px", "flow_threshold", "cellprob_threshold", "min_size_px")
+_BATCH_START_ARGS: Final = (
+    "refs",
+    "query",
+    "folder",
+    "channel",
+    "z",
+    "level",
+    "engine",
+    "diameter_px",
+    "idempotency_key",
+)
 
 _T = TypeVar("_T")
 _PageT = TypeVar("_PageT", bound=BaseModel)
@@ -174,6 +188,17 @@ class McpApp(Protocol):
     def overlay_png(self, run_id: str) -> bytes: ...
 
     def compare_runs(self, run_a: str, run_b: str) -> CompareReport: ...
+
+    def start_batch(self, request: BatchRequest, client: str | None = None) -> BatchInfo: ...
+
+    def batch(
+        self,
+        batch_id: str,
+        action: Literal["status", "wait", "cancel"] = "status",
+        timeout_s: float = 30.0,
+        limit: int = 200,
+        cursor: str | None = None,
+    ) -> BatchInfo: ...
 
     def get_run(self, run_id: str) -> RunManifest: ...
 
@@ -559,6 +584,7 @@ class McpServerHandle:
             "job": self._job,
             "measurements": self._measurements,
             "compare_runs": self._compare_runs,
+            "segment_batch": self._segment_batch,
         }
         self._http_server = self._build_server(None)
         self._manager: StreamableHTTPSessionManager | None = None
@@ -827,6 +853,63 @@ class McpServerHandle:
             result = _text_result(dumps(data))
         return result
 
+    async def _segment_batch(
+        self, ctx: ServerRequestContext[Any, Any], args: SegmentBatchArgs, outcome: _CallOutcome
+    ) -> types.CallToolResult:
+        given = args.model_fields_set
+        if args.batch_id is None:
+            control = [name for name in ("action", "timeout_s", "cursor") if name in given]  # limit pages both
+            if control:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    f"{control[0]} needs batch_id.",
+                    field=control[0],
+                    recovery="Pass the batch_id returned when the batch started.",
+                )
+            try:
+                plane = PlaneSelection(
+                    **{name: getattr(args, arg) for arg, name in _PLANE_ARGS.items() if arg in given}
+                )
+                params = SegmentationParams(**{name: getattr(args, name) for name in _PARAM_ARGS if name in given})
+                request = BatchRequest(
+                    refs=args.refs,
+                    query=args.query,
+                    folder=args.folder,
+                    plane=plane,
+                    params=params,
+                    idempotency_key=args.idempotency_key,
+                )
+            except ValidationError as exc:
+                raise _invalid_argument(exc, domain=True) from None
+            info = _client_info(ctx)
+            client = f"mcp:{info[0] if info is not None else 'unknown'}"
+            started = await self._call(partial(self._app.start_batch, request, client), abandon=False)
+            batch_id, action, timeout_s = started.batch_id, "status", 0.0
+        else:
+            selection = [name for name in _BATCH_START_ARGS if name in given]
+            if selection:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    f"{selection[0]} cannot be combined with batch_id.",
+                    field=selection[0],
+                    recovery="Repeat the original start arguments with the same idempotency_key to resume.",
+                )
+            batch_id, action, timeout_s = args.batch_id, args.action, args.timeout_s
+
+        def fetch(limit: int, action: Literal["status", "wait", "cancel"] = action) -> BatchInfo:
+            return self._app.batch(batch_id, action, timeout_s, limit, args.cursor)
+
+        limit = args.limit
+        page = await self._call(partial(fetch, limit), abandon=action != "cancel")
+        result = _text_result(dumps(_batch_result(page)))
+        while (total := _budget_size(result)) > RESULT_BUDGET and len(page.items) > 1:
+            per_item = max(1.0, total / len(page.items))
+            limit = max(1, min(len(page.items) - 1, int(RESULT_BUDGET // per_item) - 1))
+            page = await self._call(partial(fetch, limit, "status"))  # the action already took effect
+            result = _text_result(dumps(_batch_result(page)))
+        outcome.job_id = page.batch_id
+        return result
+
     async def _fit_page(
         self, fetch: Callable[[int], _PageT], rows_field: str, limit: int
     ) -> tuple[_PageT, types.CallToolResult]:
@@ -929,6 +1012,36 @@ class McpServerHandle:
         path = await self._call(partial(self._app.artifact_path, run_id, name))
         data = await anyio.to_thread.run_sync(_read_bounded, path, _MAX_CSV_RESOURCE_BYTES, run_id)
         return types.TextResourceContents(uri=uri, mime_type=mime_type, text=data.decode("utf-8"))
+
+
+def _batch_result(info: BatchInfo) -> dict[str, Any]:
+    """Compact ``segment_batch`` result: the summary without the request, one item page."""
+    data: dict[str, Any] = {
+        "batch_id": info.batch_id,
+        "state": info.state,
+        "idempotency_key": info.idempotency_key,
+        "counts": model_dict(info.counts),
+        "resumes": info.resumes,
+        "cancel_requested": info.cancel_requested,
+    }
+    if info.message:
+        data["message"] = info.message
+    if info.current is not None:
+        data["current"] = info.current
+    items = []
+    for item in info.items:
+        entry: dict[str, Any] = {"index": item.index, "ref": item.ref, "state": item.state}
+        if item.run_id:
+            entry["run_id"] = item.run_id
+        if item.object_count is not None:
+            entry["object_count"] = item.object_count
+        if item.error is not None:
+            entry["error"] = {"code": item.error.code.value, "message": item.error.message}
+        items.append(entry)
+    data["items"] = items
+    if info.next_cursor:
+        data["next_cursor"] = info.next_cursor
+    return data
 
 
 def build_mcp_server(app: McpApp) -> McpServerHandle:

@@ -24,6 +24,7 @@
   /* Accents */
   --cyan: #22d3ee;
   --magenta: #ff3ea5;
+  --magenta-strong: #c2187a; /* fill behind white text: 5.7:1 */
   --amber: #ffb020;
   --violet: #8b5cf6;
   --violet-text: #a78bfa;

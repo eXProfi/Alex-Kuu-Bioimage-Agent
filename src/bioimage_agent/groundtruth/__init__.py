@@ -1,4 +1,4 @@
-"""Annotated ground-truth sets for evaluation (fixture F3) and their pinned download.
+"""Annotated ground-truth sets (fixture F3 for evaluation, b20 for the batch proof) and their pinned download.
 
 A set is defined by a committed JSON pin file next to this module: the source
 archives, licence, citation and, for every image and mask, the ZIP member name,
@@ -48,7 +48,7 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-GROUND_TRUTH_SETS: Final[dict[str, str]] = {"f3": "f3_bbbc039.json"}
+GROUND_TRUTH_SETS: Final[dict[str, str]] = {"f3": "f3_bbbc039.json", "b20": "b20_bbbc039.json"}
 IMAGES_DIR: Final = "images"
 MASKS_DIR: Final = "ground_truth"
 _BUFFER_BYTES: Final = 2 * 1024 * 1024

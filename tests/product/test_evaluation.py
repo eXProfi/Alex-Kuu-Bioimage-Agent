@@ -365,7 +365,7 @@ def _segment(app: App, request: SegmentRequest, client: str = "test") -> str:
 
 
 def test_evaluate_writes_report_csv_and_overlays(t3_app: App) -> None:
-    assert [g.id for g in t3_app.ground_truth_sets()] == ["f3", "t3"]
+    assert [g.id for g in t3_app.ground_truth_sets()] == ["f3", "b20", "t3"]
     pending = t3_app.missing_segmentations(EvaluateRequest(ground_truth="t3", engines=["baseline"]))
     assert [(r.params.engine, r.ref) for r in pending] == [
         ("baseline", "file:t3/images/img_a.tif"),
