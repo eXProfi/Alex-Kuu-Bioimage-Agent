@@ -1907,6 +1907,135 @@
         "title": "EvaluateRequest",
         "type": "object"
       },
+      "FilterCheck": {
+        "additionalProperties": false,
+        "description": "Result of validating filter text against one run (``bia.filter/1``); never an HTTP error.",
+        "properties": {
+          "clauses": {
+            "items": {
+              "$ref": "#/components/schemas/FilterClause"
+            },
+            "title": "Clauses",
+            "type": "array"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Canonical filter text; null for an empty filter",
+            "title": "Filter"
+          },
+          "grammar": {
+            "const": "bia.filter/1",
+            "default": "bia.filter/1",
+            "title": "Grammar",
+            "type": "string"
+          },
+          "matched": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Objects matching a valid filter",
+            "title": "Matched"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "[start, end) character offsets of the offending clause in the submitted text",
+            "title": "Span"
+          },
+          "total": {
+            "description": "Objects in the run",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "ok",
+          "total"
+        ],
+        "title": "FilterCheck",
+        "type": "object"
+      },
+      "FilterClause": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              ">",
+              ">=",
+              "<",
+              "<=",
+              "==",
+              "!="
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "column",
+          "op",
+          "value"
+        ],
+        "title": "FilterClause",
+        "type": "object"
+      },
       "FrozenGate": {
         "additionalProperties": false,
         "description": "The quality gate frozen before the first run on the set.",
@@ -2159,6 +2288,47 @@
           "p99_8"
         ],
         "title": "Histogram",
+        "type": "object"
+      },
+      "HistogramBins": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "description": "Objects per bin, all objects",
+            "items": {
+              "type": "integer"
+            },
+            "title": "All",
+            "type": "array"
+          },
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "edges": {
+            "description": "Bin edges (bins + 1) over the finite values of all objects",
+            "items": {
+              "type": "number"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "matched": {
+            "description": "Objects per bin, objects matching the filter",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Matched",
+            "type": "array"
+          }
+        },
+        "required": [
+          "column",
+          "edges",
+          "all",
+          "matched"
+        ],
+        "title": "HistogramBins",
         "type": "object"
       },
       "ImageEvaluation": {
@@ -3422,6 +3592,72 @@
         "title": "McpClientInfo",
         "type": "object"
       },
+      "MeasurementSummary": {
+        "additionalProperties": false,
+        "description": "Server-side chart data of a filtered measurement table (the Studio never loads every row).",
+        "properties": {
+          "filter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filter"
+          },
+          "histogram": {
+            "$ref": "#/components/schemas/HistogramBins"
+          },
+          "matched": {
+            "minimum": 0.0,
+            "title": "Matched",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "scatter": {
+            "$ref": "#/components/schemas/ScatterSample"
+          },
+          "schema": {
+            "const": "bia.measurements/1",
+            "default": "bia.measurements/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "stats": {
+            "description": "Statistics over matched rows",
+            "items": {
+              "$ref": "#/components/schemas/ColumnSummary"
+            },
+            "title": "Stats",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "units_available": {
+            "title": "Units Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "run_id",
+          "total",
+          "matched",
+          "units_available",
+          "stats",
+          "histogram",
+          "scatter"
+        ],
+        "title": "MeasurementSummary",
+        "type": "object"
+      },
       "MeasurementsPage": {
         "additionalProperties": false,
         "properties": {
@@ -4590,6 +4826,140 @@
           "duration_s"
         ],
         "title": "RunSummary",
+        "type": "object"
+      },
+      "SaveFilterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "filter": {
+            "description": "bia.filter/1 text (the grammar itself allows 1024 characters)",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Filter",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filter"
+        ],
+        "title": "SaveFilterRequest",
+        "type": "object"
+      },
+      "SavedFilter": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "filter": {
+            "description": "Canonical bia.filter/1 text",
+            "title": "Filter",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "filter",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SavedFilter",
+        "type": "object"
+      },
+      "SavedFilters": {
+        "additionalProperties": false,
+        "description": "Named filters of one run, stored outside the immutable run directory (``bia.saved-filters/1``).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedFilter"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "schema": {
+            "const": "bia.saved-filters/1",
+            "default": "bia.saved-filters/1",
+            "title": "Schema",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "SavedFilters",
+        "type": "object"
+      },
+      "ScatterSample": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "Matching objects with finite x and y",
+            "minimum": 0.0,
+            "title": "Available",
+            "type": "integer"
+          },
+          "points": {
+            "description": "(x, y, label) of matching objects",
+            "items": {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "sampled": {
+            "description": "points is a deterministic random subset of the available objects",
+            "title": "Sampled",
+            "type": "boolean"
+          },
+          "x": {
+            "title": "X",
+            "type": "string"
+          },
+          "y": {
+            "title": "Y",
+            "type": "string"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "points",
+          "available",
+          "sampled"
+        ],
+        "title": "ScatterSample",
         "type": "object"
       },
       "SegmentParamsInfo": {
@@ -6779,6 +7149,162 @@
         ]
       }
     },
+    "/api/runs/{run_id}/filters": {
+      "get": {
+        "operationId": "saved_filters_api_runs__run_id__filters_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedFilters"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Saved Filters",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/filters/{name}": {
+      "delete": {
+        "description": "Remove a named filter (idempotent); returns every saved filter.",
+        "operationId": "delete_filter_api_runs__run_id__filters__name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedFilters"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Delete Filter",
+        "tags": [
+          "runs"
+        ]
+      },
+      "put": {
+        "description": "Create or replace a named filter of the run (stored canonical); returns every saved filter.",
+        "operationId": "save_filter_api_runs__run_id__filters__name__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveFilterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedFilters"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Save Filter",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/api/runs/{run_id}/import-labels": {
       "post": {
         "description": "Store edited labels of ``run_id`` as a re-measured ``manual-edit`` child run (controls C9 and J6).",
@@ -7144,21 +7670,21 @@
             }
           },
           {
-            "description": "Clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'",
+            "description": "bia.filter/1: clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'",
             "in": "query",
             "name": "filter",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 1024,
+                  "maxLength": 4096,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'",
+              "description": "bia.filter/1: clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'",
               "title": "Filter"
             }
           },
@@ -7236,6 +7762,25 @@
               ],
               "title": "Cursor"
             }
+          },
+          {
+            "description": "Row index of the page start instead of a cursor (virtualised tables)",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Row index of the page start instead of a cursor (virtualised tables)",
+              "title": "Offset"
+            }
           }
         ],
         "responses": {
@@ -7261,6 +7806,310 @@
           }
         },
         "summary": "Measurements",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/measurements.csv": {
+      "get": {
+        "description": "The rows matching ``filter`` streamed as CSV; ``X-BIA-Rows`` and ``X-BIA-Filter`` echo the result.",
+        "operationId": "export_measurements_api_runs__run_id__measurements_csv_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "bia.filter/1: clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "bia.filter/1: clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'",
+              "title": "Filter"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "descending",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Descending",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Comma-separated column names (default: all, in order)",
+            "in": "query",
+            "name": "columns",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated column names (default: all, in order)",
+              "title": "Columns"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {}
+            },
+            "description": "Filtered measurement table (bia.measurements/1)"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Export Measurements",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/measurements/check": {
+      "get": {
+        "description": "Validate filter text against the run: canonical text, clauses and matched count, or the error and\nthe span of the offending clause (``ok: false``; answered with 200 so editors can validate while typing).",
+        "operationId": "check_filter_api_runs__run_id__measurements_check_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "bia.filter/1: clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "bia.filter/1: clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'",
+              "title": "Filter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Check Filter",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/runs/{run_id}/measurements/summary": {
+      "get": {
+        "operationId": "measurement_summary_api_runs__run_id__measurements_summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "bia.filter/1: clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "bia.filter/1: clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'",
+              "title": "Filter"
+            }
+          },
+          {
+            "description": "A bia.measurements/1 column (default: area)",
+            "in": "query",
+            "name": "histogram",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A bia.measurements/1 column (default: area)",
+              "title": "Histogram"
+            }
+          },
+          {
+            "description": "A bia.measurements/1 column (default: area)",
+            "in": "query",
+            "name": "x",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A bia.measurements/1 column (default: area)",
+              "title": "X"
+            }
+          },
+          {
+            "description": "A bia.measurements/1 column",
+            "in": "query",
+            "name": "y",
+            "required": false,
+            "schema": {
+              "default": "mean_intensity",
+              "description": "A bia.measurements/1 column",
+              "maxLength": 64,
+              "title": "Y",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bins",
+            "required": false,
+            "schema": {
+              "default": 40,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Bins",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Most scatter points returned",
+            "in": "query",
+            "name": "sample",
+            "required": false,
+            "schema": {
+              "default": 2000,
+              "description": "Most scatter points returned",
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Sample",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeasurementSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Measurement Summary",
         "tags": [
           "runs"
         ]

@@ -32,6 +32,8 @@ EVENTS_SCHEMA = "bia.events/1"
 EVAL_SCHEMA = "bia.eval/1"
 COMPARE_SCHEMA = "bia.compare/1"
 BATCH_SCHEMA = "bia.batch/1"
+FILTER_GRAMMAR = "bia.filter/1"
+SAVED_FILTERS_SCHEMA = "bia.saved-filters/1"
 BATCH_MAX_ITEMS = 200
 
 # IoU thresholds of every evaluation: 0.50, 0.55, …, 0.95.
@@ -886,6 +888,83 @@ class MeasurementsPage(_Model):
     columns: list[str]
     rows: list[list[float | int | None]]
     next_cursor: str | None = None
+
+
+FilterOp = Literal[">", ">=", "<", "<=", "==", "!="]
+SAVED_FILTER_NAME_MAX = 60
+SAVED_FILTERS_PER_RUN = 50
+
+
+class FilterClause(_Model):
+    column: str
+    op: FilterOp
+    value: float
+
+
+class FilterCheck(_Model):
+    """Result of validating filter text against one run (``bia.filter/1``); never an HTTP error."""
+
+    grammar: Literal["bia.filter/1"] = FILTER_GRAMMAR
+    run_id: str
+    ok: bool
+    filter: str | None = Field(default=None, description="Canonical filter text; null for an empty filter")
+    clauses: list[FilterClause] = Field(default_factory=list)
+    total: int = Field(ge=0, description="Objects in the run")
+    matched: int | None = Field(default=None, ge=0, description="Objects matching a valid filter")
+    error: ErrorPayload | None = None
+    span: tuple[int, int] | None = Field(
+        default=None, description="[start, end) character offsets of the offending clause in the submitted text"
+    )
+
+
+class HistogramBins(_Model):
+    column: str
+    edges: list[float] = Field(description="Bin edges (bins + 1) over the finite values of all objects")
+    all: list[int] = Field(description="Objects per bin, all objects")
+    matched: list[int] = Field(description="Objects per bin, objects matching the filter")
+
+
+class ScatterSample(_Model):
+    x: str
+    y: str
+    points: list[tuple[float, float, int]] = Field(description="(x, y, label) of matching objects")
+    available: int = Field(ge=0, description="Matching objects with finite x and y")
+    sampled: bool = Field(description="points is a deterministic random subset of the available objects")
+
+
+class MeasurementSummary(_Model):
+    """Server-side chart data of a filtered measurement table (the Studio never loads every row)."""
+
+    run_id: str
+    schema_: Literal["bia.measurements/1"] = Field(default=MEASUREMENTS_SCHEMA, alias="schema")
+    total: int = Field(ge=0)
+    matched: int = Field(ge=0)
+    filter: str | None = None
+    units_available: bool
+    stats: list[ColumnSummary] = Field(description="Statistics over matched rows")
+    histogram: HistogramBins
+    scatter: ScatterSample
+
+
+class SavedFilter(_Model):
+    name: str = Field(min_length=1, max_length=SAVED_FILTER_NAME_MAX)
+    filter: str = Field(description="Canonical bia.filter/1 text")
+    created_at: datetime
+    updated_at: datetime
+
+
+class SavedFilters(_Model):
+    """Named filters of one run, stored outside the immutable run directory (``bia.saved-filters/1``)."""
+
+    schema_: Literal["bia.saved-filters/1"] = Field(default=SAVED_FILTERS_SCHEMA, alias="schema")
+    run_id: str
+    items: list[SavedFilter] = Field(default_factory=list, max_length=SAVED_FILTERS_PER_RUN)
+
+
+class SaveFilterRequest(_Model):
+    filter: str = Field(
+        min_length=1, max_length=4096, description="bia.filter/1 text (the grammar itself allows 1024 characters)"
+    )
 
 
 class Point(_Model):

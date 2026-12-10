@@ -8,6 +8,7 @@ Layout::
     <runs_dir>/.partial/<run_id>.owner     store instance that writes it
     <runs_dir>/.jobs/<job_id>.json         job records (written by the JobManager)
     <runs_dir>/.owners/<instance>.lock     OS-locked while that store instance is alive
+    <runs_dir>/.filters/<run_id>.json      saved measurement filters of a run (mutable user state, never in the run)
 
 Several processes may share one store (the server and standalone CLI
 invocations). Each :class:`FsRunStore` holds an exclusive OS lock on its own
@@ -47,7 +48,7 @@ from pydantic import ValidationError
 
 from . import labels_io, measure
 from .domain.errors import BiaError, ErrorCode
-from .domain.types import ArtifactInfo, EvalReport, RunManifest, RunSummary
+from .domain.types import ArtifactInfo, EvalReport, RunManifest, RunSummary, SavedFilter, SavedFilters
 
 logger = logging.getLogger(__name__)
 
@@ -928,3 +929,61 @@ def _eval_not_found(eval_id: object) -> BiaError:
         field="eval_id",
         recovery="List evaluations with GET /api/evaluations or bia eval --list.",
     )
+
+
+# --------------------------------------------------------------------------- saved filters
+
+FILTERS_DIR = ".filters"
+
+
+class FsSavedFilterStore:
+    """Named measurement filters per run in ``<runs_dir>/.filters/<run_id>.json`` (``bia.saved-filters/1``).
+
+    Runs are immutable, so this user state lives beside them, not inside the run
+    directory. Each write replaces the whole document atomically; the server is
+    the only writer (a concurrent second server would be last-writer-wins).
+    """
+
+    def __init__(self, runs_root: Path) -> None:
+        self.root = Path(runs_root).resolve() / FILTERS_DIR
+        self.root.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+
+    def get(self, run_id: str) -> SavedFilters:
+        _require_run_id(run_id)
+        with self._lock:
+            return self._read(run_id)
+
+    def update(self, run_id: str, change: Callable[[list[SavedFilter]], list[SavedFilter]]) -> SavedFilters:
+        """Apply ``change`` to the run's items under the lock and write the result atomically."""
+        _require_run_id(run_id)
+        with self._lock:
+            current = self._read(run_id)
+            document = SavedFilters(run_id=run_id, items=change(list(current.items)))
+            path = self.root / f"{run_id}.json"
+            partial = path.with_name(f".{run_id}.{secrets.token_hex(4)}.json")
+            try:
+                partial.write_text(document.model_dump_json(by_alias=True, indent=2) + "\n", encoding="utf-8")
+                replace_with_retry(partial, path)
+            finally:
+                partial.unlink(missing_ok=True)
+            return document
+
+    def _read(self, run_id: str) -> SavedFilters:
+        path = self.root / f"{run_id}.json"
+        try:
+            text = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return SavedFilters(run_id=run_id)
+        try:
+            document = SavedFilters.model_validate_json(text)
+        except ValidationError as exc:
+            raise BiaError(
+                ErrorCode.INTERNAL,
+                f"Saved filters of run {run_id} cannot be read: {exc.errors()[0]['msg']}.",
+                field="filters",
+                recovery=f"Repair or delete {path}.",
+            ) from exc
+        if document.run_id != run_id:
+            raise BiaError(ErrorCode.INTERNAL, f"{path.name} belongs to run {document.run_id}.", field="filters")
+        return document

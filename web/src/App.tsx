@@ -15,6 +15,7 @@ import { ImageHeader } from './components/ImageHeader';
 import { EvaluationTab } from './components/evaluation/EvaluationTab';
 import { ImagesTab } from './components/images/ImagesTab';
 import { McpConsoleTab } from './components/mcp/McpConsoleTab';
+import { MeasurementsTab } from './components/measurements/MeasurementsTab';
 import { RunsTab } from './components/runs/RunsTab';
 import { SegmentationTab } from './components/segmentation/SegmentationTab';
 import { panelElementId, tabElementId, TabRow } from './components/TabRow';
@@ -124,6 +125,8 @@ function ActiveTab({ tab }: { tab: TabId }) {
       return <ImagesTab />;
     case 'segmentation':
       return <SegmentationTab />;
+    case 'measurements':
+      return <MeasurementsTab />;
     case 'runs':
       return <RunsTab />;
     case 'evaluation':

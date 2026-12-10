@@ -12,7 +12,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { ApiError, api, type MeasurementsQuery } from './client';
+import { ApiError, api, type MeasurementsQuery, type SummaryQuery } from './client';
 import { parseNpy } from '../lib/npy';
 import type {
   BatchInfo,
@@ -42,7 +42,11 @@ export const qk = {
   tracking: ['evaluation', 'tracking'] as const,
   run: (runId: string) => ['run', runId] as const,
   measurements: (runId: string, q: MeasurementsQuery) =>
-    ['measurements', runId, q.filter ?? '', q.sort ?? '', q.descending ?? false, (q.columns ?? []).join(','), q.limit ?? 0] as const,
+    ['measurements', runId, q.filter ?? '', q.sort ?? '', q.descending ?? false, (q.columns ?? []).join(','), q.limit ?? 0, q.offset ?? -1] as const,
+  measurementSummary: (runId: string, q: SummaryQuery) =>
+    ['measurements', runId, 'summary', q.filter ?? '', q.histogram ?? '', q.x ?? '', q.y ?? '', q.bins ?? 0, q.sample ?? 0] as const,
+  filterCheck: (runId: string, text: string) => ['measurements', runId, 'check', text] as const,
+  savedFilters: (runId: string) => ['saved-filters', runId] as const,
   object: (runId: string, label: number) => ['object', runId, label] as const,
   qc: (runId: string) => ['qc', runId] as const,
   jobs: ['jobs'] as const,
@@ -148,6 +152,51 @@ export function useMeasurements(runId: string | null, q: MeasurementsQuery, enab
     enabled: runId !== null && enabled,
     staleTime: Infinity,
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useMeasurementSummary(runId: string | null, q: SummaryQuery) {
+  return useQuery({
+    queryKey: qk.measurementSummary(runId ?? '', q),
+    queryFn: ({ signal }) => api.measurementSummary(runId as string, q, signal),
+    enabled: runId !== null,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Server validation of filter text (runs are immutable, so results never go stale). */
+export function useFilterCheck(runId: string | null, text: string, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.filterCheck(runId ?? '', text),
+    queryFn: ({ signal }) => api.checkFilter(runId as string, text, signal),
+    enabled: runId !== null && enabled,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useSavedFilters(runId: string | null) {
+  return useQuery({
+    queryKey: qk.savedFilters(runId ?? ''),
+    queryFn: ({ signal }) => api.savedFilters(runId as string, signal),
+    enabled: runId !== null,
+  });
+}
+
+export function useSaveFilter(runId: string | null) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, filter }: { name: string; filter: string }) => api.saveFilter(runId as string, name, filter),
+    onSuccess: (data) => client.setQueryData(qk.savedFilters(data.run_id), data),
+  });
+}
+
+export function useDeleteFilter(runId: string | null) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.deleteFilter(runId as string, name),
+    onSuccess: (data) => client.setQueryData(qk.savedFilters(data.run_id), data),
   });
 }
 

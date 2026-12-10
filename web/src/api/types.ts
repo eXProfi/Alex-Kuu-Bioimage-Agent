@@ -477,6 +477,67 @@ export interface MeasurementsPage {
   next_cursor?: string | null;
 }
 
+/** Filter grammar of every interface (schemas/measurements.md). */
+export const FILTER_GRAMMAR = 'bia.filter/1';
+
+export type FilterOperator = '>' | '>=' | '<' | '<=' | '==' | '!=';
+
+export interface FilterCheck {
+  grammar: 'bia.filter/1';
+  run_id: string;
+  ok: boolean;
+  /** Canonical filter text; null for an empty filter. */
+  filter?: string | null;
+  clauses: { column: string; op: FilterOperator; value: number }[];
+  total: number;
+  matched?: number | null;
+  error?: ErrorPayload | null;
+  /** [start, end) character offsets of the offending clause in the submitted text. */
+  span?: [number, number] | null;
+}
+
+export interface HistogramBins {
+  column: string;
+  /** Bin edges over the finite values of all objects (bins + 1). */
+  edges: number[];
+  all: number[];
+  matched: number[];
+}
+
+export interface ScatterSample {
+  x: string;
+  y: string;
+  /** [x, y, label] of matching objects. */
+  points: [number, number, number][];
+  available: number;
+  sampled: boolean;
+}
+
+export interface MeasurementSummary {
+  run_id: string;
+  schema: 'bia.measurements/1';
+  total: number;
+  matched: number;
+  filter?: string | null;
+  units_available: boolean;
+  stats: ColumnSummary[];
+  histogram: HistogramBins;
+  scatter: ScatterSample;
+}
+
+export interface SavedFilter {
+  name: string;
+  filter: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SavedFilters {
+  schema: 'bia.saved-filters/1';
+  run_id: string;
+  items: SavedFilter[];
+}
+
 export interface Point {
   x: number;
   y: number;

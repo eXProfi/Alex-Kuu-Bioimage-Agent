@@ -29,8 +29,10 @@ import type {
   LabelTileMode,
   Lineage,
   McpCallRecord,
+  FilterCheck,
   McpClientInfo,
   MeasurementsPage,
+  MeasurementSummary,
   NapariLaunch,
   ObjectDetail,
   QcFinding,
@@ -38,6 +40,7 @@ import type {
   RunHistoryItem,
   RunManifest,
   RunPage,
+  SavedFilters,
   SegmentParamsInfo,
   SegmentRequest,
   StatusInfo,
@@ -105,7 +108,7 @@ export function buildUrl(path: string, query?: Record<string, QueryValue>): stri
 }
 
 async function request<T>(
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   options: { query?: Record<string, QueryValue>; body?: unknown; signal?: AbortSignal | undefined } = {},
 ): Promise<T> {
@@ -192,6 +195,24 @@ export interface MeasurementsQuery {
   columns?: readonly string[];
   limit?: number;
   cursor?: string | null;
+  /** Row index of the page start (virtualised table); excludes cursor. */
+  offset?: number;
+}
+
+export interface SummaryQuery {
+  filter?: string | null;
+  histogram?: string | null;
+  x?: string | null;
+  y?: string | null;
+  bins?: number;
+  sample?: number;
+}
+
+export interface ExportQuery {
+  filter?: string | null;
+  sort?: string | null;
+  descending?: boolean;
+  columns?: readonly string[];
 }
 
 export const api = {
@@ -230,9 +251,21 @@ export const api = {
         columns: q.columns ? q.columns.join(',') : undefined,
         limit: q.limit,
         cursor: q.cursor ?? undefined,
+        offset: q.offset,
       },
       signal,
     }),
+  checkFilter: (runId: string, filter: string, signal?: AbortSignal) =>
+    request<FilterCheck>('GET', `/api/runs/${enc(runId)}/measurements/check`, { query: { filter }, signal }),
+  measurementSummary: (runId: string, q: SummaryQuery, signal?: AbortSignal) =>
+    request<MeasurementSummary>('GET', `/api/runs/${enc(runId)}/measurements/summary`, {
+      query: { filter: q.filter ?? undefined, histogram: q.histogram ?? undefined, x: q.x ?? undefined, y: q.y ?? undefined, bins: q.bins, sample: q.sample },
+      signal,
+    }),
+  savedFilters: (runId: string, signal?: AbortSignal) => request<SavedFilters>('GET', `/api/runs/${enc(runId)}/filters`, { signal }),
+  saveFilter: (runId: string, name: string, filter: string) =>
+    request<SavedFilters>('PUT', `/api/runs/${enc(runId)}/filters/${enc(name)}`, { body: { filter } }),
+  deleteFilter: (runId: string, name: string) => request<SavedFilters>('DELETE', `/api/runs/${enc(runId)}/filters/${enc(name)}`),
   object: (runId: string, label: number, signal?: AbortSignal) =>
     request<ObjectDetail>('GET', `/api/runs/${enc(runId)}/objects/${label}`, { signal }),
   labelAt: (runId: string, x: number, y: number, signal?: AbortSignal) =>
@@ -285,6 +318,14 @@ export const urls = {
   qcThumbnail: (runId: string, index: number): string => `/api/runs/${enc(runId)}/qc/${index}/thumbnail`,
   evalArtifact: (evalId: string, name: string): string => `/api/evaluations/${enc(evalId)}/artifacts/${enc(name)}`,
   batchSummaryCsv: (batchId: string): string => `/api/batches/${enc(batchId)}/summary.csv`,
+  /** Filtered measurement CSV with the same filter, sort and columns as the table. */
+  measurementsCsv: (runId: string, q: ExportQuery): string =>
+    buildUrl(`/api/runs/${enc(runId)}/measurements.csv`, {
+      filter: q.filter ?? undefined,
+      sort: q.sort ?? undefined,
+      descending: q.descending ? true : undefined,
+      columns: q.columns ? q.columns.join(',') : undefined,
+    }),
   /** Event stream URL: live events only without `since`; buffered events after `since` first otherwise. */
   events: (since: number | null): string => {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

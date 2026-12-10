@@ -8,7 +8,7 @@
 
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { ENGINE_NAMES, type EngineName } from '../api/types';
+import { ENGINE_NAMES, MEASUREMENT_COLUMNS, type EngineName } from '../api/types';
 import { isLocale, type Locale } from '../lib/locale';
 import type { PlaneState } from '../lib/plane';
 import { isTabId, type TabId } from './tabs';
@@ -43,6 +43,13 @@ export interface TableState {
 
 export type JobFilter = 'all' | 'active' | 'failed' | 'finished';
 
+/** Columns charted by the Measurements tab; null follows the run's area column. */
+export interface MeasureCharts {
+  histogram: string | null;
+  x: string | null;
+  y: string;
+}
+
 export const INSPECTOR_MIN = 300;
 export const INSPECTOR_MAX = 480;
 export const INSPECTOR_DEFAULT = 360;
@@ -58,6 +65,9 @@ export interface StudioState {
   labelOpacity: number;
   selection: number[];
   table: TableState;
+  /** Columns of the Measurements tab table; null = the default set. */
+  measureColumns: string[] | null;
+  measureCharts: MeasureCharts;
   inspectorWidth: number;
   locale: Locale | null;
   showEngineering: boolean;
@@ -88,6 +98,8 @@ export interface StudioState {
   setSelection: (labels: number[]) => void;
   clearSelection: () => void;
   setTable: (patch: Partial<TableState>) => void;
+  setMeasureColumns: (columns: string[] | null) => void;
+  setMeasureCharts: (patch: Partial<MeasureCharts>) => void;
   setInspectorWidth: (width: number) => void;
   setLocale: (locale: Locale) => void;
   setShowEngineering: (show: boolean) => void;
@@ -113,6 +125,8 @@ type PersistedStudio = Omit<
   | 'setSelection'
   | 'clearSelection'
   | 'setTable'
+  | 'setMeasureColumns'
+  | 'setMeasureCharts'
   | 'setInspectorWidth'
   | 'setLocale'
   | 'setShowEngineering'
@@ -133,6 +147,8 @@ export const DEFAULT_STUDIO: PersistedStudio = {
   labelOpacity: 0.7,
   selection: [],
   table: { sort: null, descending: false, filter: '' },
+  measureColumns: null,
+  measureCharts: { histogram: null, x: null, y: 'mean_intensity' },
   inspectorWidth: INSPECTOR_DEFAULT,
   locale: null,
   showEngineering: true,
@@ -170,6 +186,8 @@ export function sanitizePersisted(raw: unknown): PersistedStudio {
   const table = (s.table ?? {}) as Record<string, unknown>;
   const analysis = (s.analysis ?? {}) as Record<string, unknown>;
   const mcpFilter = (s.mcpFilter ?? {}) as Record<string, unknown>;
+  const charts = (s.measureCharts ?? {}) as Record<string, unknown>;
+  const column = (v: unknown): v is string => typeof v === 'string' && (MEASUREMENT_COLUMNS as readonly string[]).includes(v);
   const viewer = s.viewer as Record<string, unknown> | null | undefined;
   const display = s.display as Record<string, unknown> | null | undefined;
   return {
@@ -195,6 +213,12 @@ export function sanitizePersisted(raw: unknown): PersistedStudio {
       sort: typeof table.sort === 'string' ? table.sort : null,
       descending: table.descending === true,
       filter: typeof table.filter === 'string' ? table.filter : '',
+    },
+    measureColumns: Array.isArray(s.measureColumns) ? s.measureColumns.filter(column) : null,
+    measureCharts: {
+      histogram: column(charts.histogram) ? charts.histogram : null,
+      x: column(charts.x) ? charts.x : null,
+      y: column(charts.y) ? charts.y : d.measureCharts.y,
     },
     inspectorWidth: isFiniteNumber(s.inspectorWidth) ? clampInspectorWidth(s.inspectorWidth) : d.inspectorWidth,
     locale: isLocale(s.locale) ? s.locale : null,
@@ -258,6 +282,8 @@ export const useStudio = create<StudioState>()(
       setSelection: (labels) => set({ selection: labels.slice(-MAX_SELECTION) }),
       clearSelection: () => set({ selection: [] }),
       setTable: (patch) => set((s) => ({ table: { ...s.table, ...patch } })),
+      setMeasureColumns: (measureColumns) => set({ measureColumns }),
+      setMeasureCharts: (patch) => set((s) => ({ measureCharts: { ...s.measureCharts, ...patch } })),
       setInspectorWidth: (width) => set({ inspectorWidth: clampInspectorWidth(width) }),
       setLocale: (locale) => set({ locale }),
       setShowEngineering: (showEngineering) => set({ showEngineering }),
@@ -292,6 +318,8 @@ export const useStudio = create<StudioState>()(
         labelOpacity: s.labelOpacity,
         selection: s.selection,
         table: s.table,
+        measureColumns: s.measureColumns,
+        measureCharts: s.measureCharts,
         inspectorWidth: s.inspectorWidth,
         locale: s.locale,
         showEngineering: s.showEngineering,

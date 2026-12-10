@@ -84,6 +84,8 @@ export class ViewerController {
   private height = 0;
   private maxLevel = 0;
   private pendingView: { x: number; y: number; zoom: number } | null = null;
+  /** A focus requested before the first layer opened; it wins over the initial view. */
+  private pendingFocus: [number, number, number, number] | null = null;
   private frame = 0;
   private loading = false;
   private destroyed = false;
@@ -253,11 +255,19 @@ export class ViewerController {
 
   /** Centres a level-0 rectangle with a margin, zooming in no further than 4 screen px per image px. */
   focusRect(x0: number, y0: number, x1: number, y1: number): void {
-    if (this.width === 0) return;
+    // Before the first layer opens the initial view would overwrite the focus, so keep it for then.
+    if (this.width === 0 || this.pendingView !== null || !this.hasAnyCurrent()) {
+      this.pendingFocus = [x0, y0, x1, y1];
+      return;
+    }
+    this.fitRect(x0, y0, x1, y1, false);
+  }
+
+  private fitRect(x0: number, y0: number, x1: number, y1: number, immediately: boolean): void {
     const pad = Math.max(x1 - x0, y1 - y0) * 1.5 + 24;
     const w = this.width;
     const rect = new OpenSeadragon.Rect((x0 - pad) / w, (y0 - pad) / w, (x1 - x0 + 2 * pad) / w, (y1 - y0 + 2 * pad) / w);
-    this.viewer.viewport.fitBoundsWithConstraints(rect);
+    this.viewer.viewport.fitBoundsWithConstraints(rect, immediately);
   }
 
   retryFailed(): void {
@@ -397,7 +407,13 @@ export class ViewerController {
 
   private applyInitialView(): void {
     const view = this.pendingView;
+    const focus = this.pendingFocus;
     this.pendingView = null;
+    this.pendingFocus = null;
+    if (focus) {
+      this.fitRect(...focus, true);
+      return;
+    }
     const vp = this.viewer.viewport;
     if (view && Number.isFinite(view.x) && Number.isFinite(view.y) && view.zoom > 0) {
       vp.zoomTo(view.zoom, undefined, true);

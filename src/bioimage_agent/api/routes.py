@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 import anyio
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi import Path as PathParam
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -34,6 +34,7 @@ from bioimage_agent.domain.types import (
     EvalReport,
     EvalSummary,
     EvaluateRequest,
+    FilterCheck,
     GroundTruthInfo,
     Histogram,
     ImageMetadata,
@@ -44,6 +45,7 @@ from bioimage_agent.domain.types import (
     McpCallRecord,
     McpClientInfo,
     MeasurementsPage,
+    MeasurementSummary,
     NapariLaunch,
     ObjectDetail,
     Overview,
@@ -53,6 +55,8 @@ from bioimage_agent.domain.types import (
     RunHistoryItem,
     RunManifest,
     RunPage,
+    SavedFilters,
+    SaveFilterRequest,
     SegmentParamsInfo,
     SegmentRequest,
     StatusInfo,
@@ -102,7 +106,13 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
     "default": {"model": ErrorPayload, "description": "Structured error (ErrorPayload)"},
 }
 _Z_HELP = "Z index, 'max' for a maximum projection, 'mid' or empty for the middle plane"
-_FILTER_HELP = "Clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'"
+_FILTER_HELP = (
+    "bia.filter/1: clauses '<column> <op> <number>' joined by 'and', e.g. 'area_um2 > 30 and solidity >= 0.9'"
+)
+# Transport cap above the grammar's 1024-character limit, so parse_filter reports over-long text
+# with the same error on every route and through MCP.
+_FILTER_QUERY_MAX = 4096
+_COLUMN_HELP = "A bia.measurements/1 column"
 _PNG: dict[int | str, dict[str, Any]] = {200: {"content": {"image/png": {}}, "description": "PNG image"}}
 
 router = APIRouter(responses=_ERRORS)
@@ -416,12 +426,15 @@ def get_run(bia: BiaApp, run_id: str) -> RunManifest:
 def measurements(
     bia: BiaApp,
     run_id: str,
-    filter: Annotated[str | None, Query(max_length=1024, description=_FILTER_HELP)] = None,
+    filter: Annotated[str | None, Query(max_length=_FILTER_QUERY_MAX, description=_FILTER_HELP)] = None,
     sort: Annotated[str | None, Query(max_length=64)] = None,
     descending: bool = False,
     columns: Annotated[str | None, Query(max_length=2048, description="Comma-separated column names")] = None,
     limit: Annotated[int, Query(ge=1, le=5000)] = 50,
     cursor: Annotated[str | None, Query(max_length=2048)] = None,
+    offset: Annotated[
+        int | None, Query(ge=0, description="Row index of the page start instead of a cursor (virtualised tables)")
+    ] = None,
 ) -> MeasurementsPage:
     return bia.measurements(
         run_id,
@@ -431,7 +444,80 @@ def measurements(
         columns=_columns(columns),
         limit=limit,
         cursor=cursor,
+        offset=offset,
     )
+
+
+@router.get("/api/runs/{run_id}/measurements/check", response_model=FilterCheck, tags=["runs"])
+def check_filter(
+    bia: BiaApp,
+    run_id: str,
+    filter: Annotated[str | None, Query(max_length=_FILTER_QUERY_MAX, description=_FILTER_HELP)] = None,
+) -> FilterCheck:
+    """Validate filter text against the run: canonical text, clauses and matched count, or the error and
+    the span of the offending clause (``ok: false``; answered with 200 so editors can validate while typing)."""
+    return bia.check_filter(run_id, filter)
+
+
+@router.get("/api/runs/{run_id}/measurements/summary", response_model=MeasurementSummary, tags=["runs"])
+def measurement_summary(
+    bia: BiaApp,
+    run_id: str,
+    filter: Annotated[str | None, Query(max_length=_FILTER_QUERY_MAX, description=_FILTER_HELP)] = None,
+    histogram: Annotated[str | None, Query(max_length=64, description=_COLUMN_HELP + " (default: area)")] = None,
+    x: Annotated[str | None, Query(max_length=64, description=_COLUMN_HELP + " (default: area)")] = None,
+    y: Annotated[str, Query(max_length=64, description=_COLUMN_HELP)] = "mean_intensity",
+    bins: Annotated[int, Query(ge=1, le=200)] = 40,
+    sample: Annotated[int, Query(ge=1, le=10_000, description="Most scatter points returned")] = 2000,
+) -> MeasurementSummary:
+    return bia.measurement_summary(run_id, filter=filter, histogram=histogram, x=x, y=y, bins=bins, sample=sample)
+
+
+@router.get(
+    "/api/runs/{run_id}/measurements.csv",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/csv": {}}, "description": "Filtered measurement table (bia.measurements/1)"}},
+    tags=["runs"],
+)
+def export_measurements(
+    bia: BiaApp,
+    run_id: str,
+    filter: Annotated[str | None, Query(max_length=_FILTER_QUERY_MAX, description=_FILTER_HELP)] = None,
+    sort: Annotated[str | None, Query(max_length=64)] = None,
+    descending: bool = False,
+    columns: Annotated[
+        str | None, Query(max_length=2048, description="Comma-separated column names (default: all, in order)")
+    ] = None,
+) -> StreamingResponse:
+    """The rows matching ``filter`` streamed as CSV; ``X-BIA-Rows`` and ``X-BIA-Filter`` echo the result."""
+    export = bia.export_measurements(run_id, filter=filter, sort=sort, descending=descending, columns=_columns(columns))
+    headers = {
+        "Content-Disposition": f'attachment; filename="{export.file_name}"',
+        "Cache-Control": "no-store",
+        "X-BIA-Rows": str(export.rows),
+    }
+    if export.filter is not None:
+        headers["X-BIA-Filter"] = export.filter
+    return StreamingResponse(export.chunks, media_type="text/csv; charset=utf-8", headers=headers)
+
+
+@router.get("/api/runs/{run_id}/filters", response_model=SavedFilters, tags=["runs"])
+def saved_filters(bia: BiaApp, run_id: str) -> SavedFilters:
+    return bia.saved_filters(run_id)
+
+
+@router.put("/api/runs/{run_id}/filters/{name}", response_model=SavedFilters, tags=["runs"])
+def save_filter(
+    bia: BiaApp, run_id: str, name: Annotated[str, PathParam(max_length=200)], body: SaveFilterRequest
+) -> SavedFilters:
+    """Create or replace a named filter of the run (stored canonical); returns every saved filter."""
+    return bia.save_filter(run_id, name, body.filter)
+
+
+@router.delete("/api/runs/{run_id}/filters/{name}", response_model=SavedFilters, tags=["runs"])
+def delete_filter(bia: BiaApp, run_id: str, name: Annotated[str, PathParam(max_length=200)]) -> SavedFilters:
+    """Remove a named filter (idempotent); returns every saved filter."""
+    return bia.delete_filter(run_id, name)
 
 
 @router.get("/api/runs/{run_id}/objects/{label}", response_model=ObjectDetail, tags=["runs"])

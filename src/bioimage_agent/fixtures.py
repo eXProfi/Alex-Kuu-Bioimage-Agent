@@ -106,3 +106,96 @@ def write_synthetic(path: Path, seed: int = 7) -> Path:
         },
     )
     return path
+
+
+# --------------------------------------------------------------------------- F2-XL: dense synthetic nuclei
+
+F2XL_PIXEL_SIZE_UM = 0.65
+F2XL_SIZE = 4096  # the default plane limit (BIA_MAX_PLANE_SIDE)
+F2XL_PITCH_PX = 18.35  # 223 × 223 = 49 729 nuclei on a 4096 px side, under the 50 000-object run limit
+
+
+def dense_synthetic_nuclei(
+    seed: int = 11, size: int = F2XL_SIZE, pitch: float = F2XL_PITCH_PX
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return ``(image, labels)`` of a dense nuclei field for table-scale tests (fixture F2-XL).
+
+    One nucleus per cell of a square grid with spacing ``pitch``: a rotated
+    ellipse (semi-major axis 3.8 to 6.4 px, aspect 0.55 to 1.0) jittered by up
+    to 1.5 px, so neighbours keep at least two background pixels between them
+    (``2 × (6.4 + 1.5) + 2 ≤ 17.8``). Brightness, dome profile, background,
+    blur and Poisson noise follow F2. Labels (``uint32``) are numbered in row-major
+    grid order and are the exact rasterised ellipses. Deterministic per seed.
+    """
+    if pitch < 2 * (6.4 + 1.5) + 2:
+        raise ValueError("pitch must keep two background pixels between neighbouring nuclei")
+    from scipy import ndimage  # loaded only when a fixture is generated
+
+    rng = np.random.default_rng(seed)
+    cells = int(size // pitch)
+    offset = (size - cells * pitch) / 2.0
+    labels = np.zeros((size, size), dtype=np.uint32)
+    signal = np.zeros((size, size), dtype=np.float64)
+    count = cells * cells
+    semi_major = rng.uniform(3.8, 6.4, count)
+    semi_minor = semi_major * rng.uniform(0.55, 1.0, count)
+    angle = rng.uniform(-math.pi / 2, math.pi / 2, count)
+    jitter = rng.uniform(-1.5, 1.5, (count, 2))
+    brightness = rng.uniform(700.0, 1800.0, count)
+    reach = 8  # covers semi-major + jitter
+    window = np.arange(-reach, reach + 1, dtype=np.float64)
+    for index in range(count):
+        row, col = divmod(index, cells)
+        cy = offset + (row + 0.5) * pitch + jitter[index, 0]
+        cx = offset + (col + 0.5) * pitch + jitter[index, 1]
+        y0, x0 = round(cy) - reach, round(cx) - reach
+        dy = (y0 + reach + window)[:, None] - cy
+        dx = (x0 + reach + window)[None, :] - cx
+        cos, sin = math.cos(angle[index]), math.sin(angle[index])
+        u = (dx * cos + dy * sin) / semi_major[index]
+        v = (-dx * sin + dy * cos) / semi_minor[index]
+        r2 = u * u + v * v
+        inside = r2 <= 1.0
+        if not inside.any():
+            continue
+        ys, xs = np.nonzero(inside)
+        labels[y0 + ys, x0 + xs] = index + 1
+        # Dome profile: 1.0 at the centre falling to 0.8 at the rim.
+        signal[y0 + ys, x0 + xs] = brightness[index] * (1.0 - 0.2 * r2[inside])
+
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float64) / size
+    background = 280.0 + 160.0 * xx + 80.0 * yy
+    expected = ndimage.gaussian_filter(background + signal, sigma=1.0)
+    noisy = rng.poisson(expected).astype(np.float64)
+    image = np.clip(noisy, 0, np.iinfo(np.uint16).max).astype(np.uint16)
+    return image, labels
+
+
+def write_dense_synthetic(image_path: Path, labels_path: Path | None = None, seed: int = 11) -> int:
+    """Write F2-XL as an OME-TIFF (0.65 µm pixels) and optionally its ground truth; return the nuclei count."""
+    image, labels = dense_synthetic_nuclei(seed)
+    for path, data, name in ((image_path, image, "image"), (labels_path, labels, "ground-truth labels")):
+        if path is None:
+            continue
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tifffile.imwrite(
+            path,
+            data,
+            ome=True,
+            photometric="minisblack",
+            compression="zlib",
+            tile=(512, 512),
+            metadata={
+                "axes": "YX",
+                "Name": f"F2-XL dense synthetic nuclei {name} (seed {seed})",
+                "Creator": "bioimage-agent",
+                "UUID": f"urn:uuid:00000000-0000-4000-9000-{seed % 10**12:012d}",
+                "PhysicalSizeX": F2XL_PIXEL_SIZE_UM,
+                "PhysicalSizeXUnit": "µm",
+                "PhysicalSizeY": F2XL_PIXEL_SIZE_UM,
+                "PhysicalSizeYUnit": "µm",
+                "Channel": {"Name": ["nuclei"]},
+            },
+        )
+    return int(labels.max())

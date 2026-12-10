@@ -54,6 +54,8 @@ from .domain.types import (
     DIAMETER_MIN_PX,
     IOU_THRESHOLDS,
     MEASUREMENT_COLUMNS,
+    SAVED_FILTER_NAME_MAX,
+    SAVED_FILTERS_PER_RUN,
     AreaBox,
     BatchInfo,
     BatchRequest,
@@ -71,6 +73,8 @@ from .domain.types import (
     EvalReport,
     EvalSummary,
     EvaluateRequest,
+    FilterCheck,
+    FilterClause,
     FrozenGate,
     GroundTruthInfo,
     Histogram,
@@ -86,6 +90,7 @@ from .domain.types import (
     McpCallRecord,
     McpClientInfo,
     MeasurementsPage,
+    MeasurementSummary,
     MergeGroup,
     ModelPullReport,
     NapariLaunch,
@@ -101,6 +106,8 @@ from .domain.types import (
     RunManifest,
     RunPage,
     RunSummary,
+    SavedFilter,
+    SavedFilters,
     SegmentationParams,
     SegmentParamsInfo,
     SegmentRequest,
@@ -111,7 +118,21 @@ from .domain.types import (
 )
 from .environment import environment_record
 from .events import EventBus
-from .filters import MeasurementFilter, parse_columns, parse_filter, parse_sort, sort_table
+from .filters import (
+    MAX_SCATTER_POINTS,
+    MAX_SUMMARY_BINS,
+    FilterTextError,
+    MeasurementFilter,
+    check_column,
+    column_summary,
+    csv_chunks,
+    histogram_bins,
+    parse_columns,
+    parse_filter,
+    parse_sort,
+    scatter_sample,
+    sort_table,
+)
 from .jobs import MAX_WAIT_S, JobContext, JobManager, JobOutcome
 from .launcher import ViewerLauncher
 from .paging import check_digest, decode_cursor, next_cursor, query_digest, read_cursor
@@ -131,6 +152,7 @@ from .store import (
     EvalDraft,
     FsEvalStore,
     FsRunStore,
+    FsSavedFilterStore,
     LruCache,
     new_eval_id,
     replace_with_retry,
@@ -164,6 +186,16 @@ DEMO_RELATIVE_PATH = Path("demo") / "f2_synthetic.ome.tif"
 DEMO_REF = "file:demo/f2_synthetic.ome.tif"
 EXAMPLE_IDR_REF = "idr:6001240"
 _KEY_SUMMARY_COLUMNS = ("area_um2", "area_px", "circularity", "mean_intensity")
+
+
+@dataclass(frozen=True)
+class MeasurementsExport:
+    """A filtered measurement table being exported: file name, row count and CSV byte chunks."""
+
+    file_name: str
+    filter: str | None
+    rows: int
+    chunks: Iterator[bytes]
 
 
 # --------------------------------------------------------------------------- collaborator ports
@@ -389,6 +421,7 @@ class App:
         self._viewers = ViewerLauncher(settings)
         self._store = FsRunStore(settings.resolved_runs_dir, on_created=self._on_run_created)
         self._evals = FsEvalStore(settings.resolved_runs_dir)
+        self._filters = FsSavedFilterStore(settings.resolved_runs_dir)
         try:
             self._pipeline = Pipeline(
                 settings,
@@ -837,20 +870,29 @@ class App:
         columns: list[str] | None = None,
         limit: int = 50,
         cursor: str | None = None,
+        offset: int | None = None,
     ) -> MeasurementsPage:
+        """One page of the filtered, sorted table. ``offset`` (REST only) starts the page at a row
+        index instead of a cursor, for a virtualised table that jumps to any position."""
         manifest = self._succeeded(run_id)
         units = manifest.input.pixel_size is not None
         flt = parse_filter(filter, units_available=units)
         sort_column = parse_sort(sort, units_available=units)
         selected = parse_columns(columns, units_available=units)
         _check_limit(limit, MAX_MEASUREMENTS_LIMIT)
+        if offset is not None and (offset < 0 or cursor):
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                "offset must be ≥ 0 and cannot be combined with cursor.",
+                field="offset",
+            )
         table = self._table(run_id)
         canonical = flt.canonical if flt is not None else None
         digest = query_digest("measurements", run_id, canonical, sort_column, bool(descending), selected)
-        offset = decode_cursor(cursor, digest)
+        start = offset if offset is not None else decode_cursor(cursor, digest)
         matched = table[flt.mask(table)] if flt is not None else table
         ordered = sort_table(matched, sort_column, bool(descending))
-        page = ordered.iloc[offset : offset + limit]
+        page = ordered.iloc[start : start + limit]
         return MeasurementsPage(
             run_id=run_id,
             total=len(table),
@@ -862,8 +904,132 @@ class App:
             summary=_summaries(matched, _summary_columns(units, flt, sort_column)),
             columns=selected,
             rows=_rows(page, selected),
-            next_cursor=next_cursor(offset, len(page), len(matched), digest),
+            next_cursor=next_cursor(start, len(page), len(matched), digest),
         )
+
+    def check_filter(self, run_id: str, filter: str | None) -> FilterCheck:
+        """Validate ``bia.filter/1`` text against a run: canonical text, clauses and matched count,
+        or the error with the span of the offending clause (never raises for bad filter text)."""
+        manifest = self._succeeded(run_id)
+        table = self._table(run_id)
+        try:
+            flt = parse_filter(filter, units_available=manifest.input.pixel_size is not None)
+        except FilterTextError as error:
+            return FilterCheck(run_id=run_id, ok=False, total=len(table), error=error.payload(), span=error.span)
+        if flt is None:
+            return FilterCheck(run_id=run_id, ok=True, total=len(table), matched=len(table))
+        return FilterCheck(
+            run_id=run_id,
+            ok=True,
+            filter=flt.canonical,
+            clauses=[FilterClause(column=c.column, op=c.op, value=c.value) for c in flt.clauses],  # type: ignore[arg-type]
+            total=len(table),
+            matched=int(flt.mask(table).sum()),
+        )
+
+    def measurement_summary(
+        self,
+        run_id: str,
+        filter: str | None = None,
+        histogram: str | None = None,
+        x: str | None = None,
+        y: str = "mean_intensity",
+        bins: int = 40,
+        sample: int = 2000,
+    ) -> MeasurementSummary:
+        """Chart data of the filtered table: histogram of one column (all vs. matching objects),
+        a seeded random sample of matching (x, y) points and statistics of the charted columns.
+        ``histogram`` and ``x`` default to the area column in the run's units."""
+        manifest = self._succeeded(run_id)
+        units = manifest.input.pixel_size is not None
+        area = "area_um2" if units else "area_px"
+        flt = parse_filter(filter, units_available=units)
+        hist_column = check_column(histogram or area, field="histogram", units_available=units)
+        x_column = check_column(x or area, field="x", units_available=units)
+        y_column = check_column(y, field="y", units_available=units)
+        if not 1 <= bins <= MAX_SUMMARY_BINS:
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, f"bins must be between 1 and {MAX_SUMMARY_BINS}.", field="bins")
+        if not 1 <= sample <= MAX_SCATTER_POINTS:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT, f"sample must be between 1 and {MAX_SCATTER_POINTS}.", field="sample"
+            )
+        table = self._table(run_id)
+        keep = flt.mask(table) if flt is not None else np.ones(len(table), dtype=bool)
+        matched = table[keep]
+        stat_columns = dict.fromkeys([hist_column, x_column, y_column, "touches_border"])
+        return MeasurementSummary(
+            run_id=run_id,
+            total=len(table),
+            matched=len(matched),
+            filter=flt.canonical if flt is not None else None,
+            units_available=units,
+            stats=[column_summary(matched, c) for c in stat_columns],
+            histogram=histogram_bins(table, keep, hist_column, bins),
+            scatter=scatter_sample(matched, x_column, y_column, sample),
+        )
+
+    def export_measurements(
+        self,
+        run_id: str,
+        filter: str | None = None,
+        sort: str | None = None,
+        descending: bool = False,
+        columns: list[str] | None = None,
+    ) -> MeasurementsExport:
+        """The filtered table as CSV chunks. Arguments are validated before the first chunk, so a
+        transport can still report an error. Without ``columns`` every column is written in
+        contract order, so the export is itself a ``bia.measurements/1`` file (a subset of rows)."""
+        manifest = self._succeeded(run_id)
+        units = manifest.input.pixel_size is not None
+        flt = parse_filter(filter, units_available=units)
+        sort_column = parse_sort(sort, units_available=units)
+        selected = list(MEASUREMENT_COLUMNS) if columns is None else parse_columns(columns, units_available=units)
+        table = self._table(run_id)
+        matched = table[flt.mask(table)] if flt is not None else table
+        ordered = sort_table(matched, sort_column, bool(descending))
+        suffix = "_filtered" if flt is not None else ""
+        return MeasurementsExport(
+            file_name=f"{run_id}_measurements{suffix}.csv",
+            filter=flt.canonical if flt is not None else None,
+            rows=len(ordered),
+            chunks=csv_chunks(ordered, selected),
+        )
+
+    def saved_filters(self, run_id: str) -> SavedFilters:
+        self._succeeded(run_id)
+        return self._filters.get(run_id)
+
+    def save_filter(self, run_id: str, name: str, filter: str) -> SavedFilters:
+        """Create or replace the named filter of a run; the stored text is the canonical form."""
+        manifest = self._succeeded(run_id)
+        clean = _saved_filter_name(name)
+        flt = parse_filter(filter, units_available=manifest.input.pixel_size is not None)
+        if flt is None:
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "A saved filter cannot be empty.", field="filter")
+        canonical = flt.canonical
+        now = datetime.now(UTC)
+
+        def change(items: list[SavedFilter]) -> list[SavedFilter]:
+            for i, item in enumerate(items):
+                if item.name == clean:
+                    items[i] = item.model_copy(update={"filter": canonical, "updated_at": now})
+                    return items
+            if len(items) >= SAVED_FILTERS_PER_RUN:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    f"A run keeps at most {SAVED_FILTERS_PER_RUN} saved filters.",
+                    field="name",
+                    recovery="Delete a saved filter first.",
+                )
+            return [*items, SavedFilter(name=clean, filter=canonical, created_at=now, updated_at=now)]
+
+        return self._filters.update(run_id, change)
+
+    def delete_filter(self, run_id: str, name: str) -> SavedFilters:
+        """Remove the named filter of a run; removing a name that is not saved changes nothing."""
+        self._succeeded(run_id)
+        clean = _saved_filter_name(name)
+        return self._filters.update(run_id, lambda items: [i for i in items if i.name != clean])
 
     def object_detail(self, run_id: str, label: int) -> ObjectDetail:
         manifest = self._succeeded(run_id)
@@ -2071,23 +2237,26 @@ def _summary_columns(units: bool, flt: MeasurementFilter | None, sort_column: st
 
 
 def _summaries(table: pd.DataFrame, columns: Sequence[str]) -> list[ColumnSummary]:
-    out: list[ColumnSummary] = []
-    for column in columns:
-        values = pd.to_numeric(table[column], errors="coerce").to_numpy(dtype=np.float64, na_value=np.nan)
-        values = values[np.isfinite(values)]
-        if values.size == 0:
-            out.append(ColumnSummary(column=column))
-            continue
-        out.append(
-            ColumnSummary(
-                column=column,
-                min=float(values.min()),
-                max=float(values.max()),
-                mean=float(values.mean()),
-                median=float(np.median(values)),
-            )
+    return [column_summary(table, column) for column in columns]
+
+
+def _saved_filter_name(name: str) -> str:
+    """Trimmed name with inner white space collapsed; it must fit one URL path segment of the REST routes."""
+    clean = " ".join(name.split())
+    if not 1 <= len(clean) <= SAVED_FILTER_NAME_MAX or any(not ch.isprintable() for ch in clean):
+        raise BiaError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"A filter name has 1 to {SAVED_FILTER_NAME_MAX} printable characters.",
+            field="name",
         )
-    return out
+    if "/" in clean or "\\" in clean or clean in {".", ".."}:
+        raise BiaError(
+            ErrorCode.INVALID_ARGUMENT,
+            "A filter name cannot contain '/' or '\\' or be '.' or '..'.",
+            field="name",
+            recovery="Choose another name, e.g. 'Large solid'.",
+        )
+    return clean
 
 
 def _object_contour(labels: np.ndarray, label: int, row: pd.Series, downsample: float) -> list[Point]:

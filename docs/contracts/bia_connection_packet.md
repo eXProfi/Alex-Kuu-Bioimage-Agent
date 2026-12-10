@@ -245,10 +245,15 @@ boundary. `wait` blocks up to `min(timeout_s, 30)`.
 ring buffer of the last 1000 events for `replay(since)`; asyncio subscribers
 receive events through `loop.call_soon_threadsafe`.
 
-Measurement filters (`filters.py`): clauses `<column> <op> <number>` joined by
+Measurement filters (`filters.py`, grammar `bia.filter/1` documented in
+`schemas/measurements.md`): clauses `<column> <op> <number>` joined by
 `and` (case-insensitive); ops `> >= < <= == !=`; column ∈ `MEASUREMENT_COLUMNS`;
+ASCII digits and white space only; at most 1024 characters and 16 clauses;
 anything else → `INVALID_ARGUMENT` field `filter`. A µm column in a run without
-pixel size → `UNITS_UNAVAILABLE` field `filter`. Sort by one column.
+pixel size → `UNITS_UNAVAILABLE` field `filter`. Errors are `FilterTextError`
+(a `BiaError`) carrying the `[start, end)` span of the offending clause. Sort by
+one column. The same module computes the Measurements tab views (histogram bins
+over all objects with matched counts, seeded scatter sample, CSV chunks).
 
 Cursors (`paging.py`): opaque URL-safe base64 JSON `{"o": offset, "q": tag}`
 where the tag is `sha256("<offset>:<digest>")[:16]` and the digest binds the
@@ -283,7 +288,18 @@ class App:
     def artifact_path(self, run_id: str, name: str) -> Path     # only names listed in the manifest
     def measurements(self, run_id: str, filter: str | None = None, sort: str | None = None,
                      descending: bool = False, columns: list[str] | None = None,
-                     limit: int = 50, cursor: str | None = None) -> MeasurementsPage
+                     limit: int = 50, cursor: str | None = None,
+                     offset: int | None = None) -> MeasurementsPage   # offset (REST only) excludes cursor
+    # Measurements tab (task_0012)
+    def check_filter(self, run_id: str, filter: str | None) -> FilterCheck   # never raises for bad text
+    def measurement_summary(self, run_id: str, filter: str | None = None, histogram: str | None = None,
+                            x: str | None = None, y: str = "mean_intensity", bins: int = 40,
+                            sample: int = 2000) -> MeasurementSummary
+    def export_measurements(self, run_id: str, filter: str | None = None, sort: str | None = None,
+                            descending: bool = False, columns: list[str] | None = None) -> MeasurementsExport
+    def saved_filters(self, run_id: str) -> SavedFilters     # <runs_dir>/.filters/<run_id>.json, bia.saved-filters/1
+    def save_filter(self, run_id: str, name: str, filter: str) -> SavedFilters
+    def delete_filter(self, run_id: str, name: str) -> SavedFilters   # idempotent
     def object_detail(self, run_id: str, label: int) -> ObjectDetail
     def label_at(self, run_id: str, x: float, y: float) -> int  # 0 = background
     def qc_findings(self, run_id: str) -> list[QcFinding]
@@ -653,7 +669,13 @@ required argument '<name>'.`), worded as the MCP adapter words it.
 | `GET /api/batches/{batch_id}/summary.csv` | `text/csv` download `<batch_id>_summary.csv` |
 | `GET /api/runs?limit=&cursor=&ref=` | `RunPage` |
 | `GET /api/runs/{run_id}` | `RunManifest` |
-| `GET /api/runs/{run_id}/measurements?filter=&sort=&descending=&columns=&limit=&cursor=` | `MeasurementsPage`; `columns` comma-separated; `limit` ≤ 5000 for the UI table (MCP keeps ≤ 50) |
+| `GET /api/runs/{run_id}/measurements?filter=&sort=&descending=&columns=&limit=&cursor=&offset=` | `MeasurementsPage`; `columns` comma-separated; `limit` ≤ 5000 for the UI table (MCP keeps ≤ 50); `offset` instead of `cursor` for the virtualised table |
+| `GET /api/runs/{run_id}/measurements/check?filter=` | `FilterCheck` (`bia.filter/1`): canonical text, clauses, matched count, or `error` + `span`; always 200 for bad text |
+| `GET /api/runs/{run_id}/measurements/summary?filter=&histogram=&x=&y=&bins=&sample=` | `MeasurementSummary`: stats, histogram (all vs. matched, edges over all objects, `bins` ≤ 200), scatter sample (≤ 10 000 points, seeded) |
+| `GET /api/runs/{run_id}/measurements.csv?filter=&sort=&descending=&columns=` | streamed `text/csv` of the matching rows (`<run_id>_measurements_filtered.csv`), headers `X-BIA-Rows`, `X-BIA-Filter` |
+| `GET /api/runs/{run_id}/filters` | `SavedFilters` (`bia.saved-filters/1`) |
+| `PUT /api/runs/{run_id}/filters/{name}` (body `{"filter"}`) | `SavedFilters`; validated and stored canonical; ≤ 50 per run; name 1–60 printable characters without `/` or `\`, not `.`/`..` |
+| `DELETE /api/runs/{run_id}/filters/{name}` | `SavedFilters` (idempotent) |
 | `GET /api/runs/{run_id}/objects/{label}` | `ObjectDetail` |
 | `GET /api/runs/{run_id}/label-at?x=&y=` | `{"label": int}` |
 | `GET /api/runs/{run_id}/qc` | `list[QcFinding]` |
@@ -787,6 +809,22 @@ frozen gate, MLflow runs and link, JSON/CSV exports; an empty state shows
 the `bia fixtures fetch f3` and `bia eval` commands). The Images tab shows a
 compact lineage graph of the open run. `web/e2e/provenance.spec.ts` checks
 both tabs, keyboard reachability and axe.
+
+Measurements tab (task_0012, R-20): the full table of the open run
+virtualised with TanStack Virtual over `offset` blocks of 200 rows (any size up
+to 50 000 rows, only visible blocks are fetched), header sorting and a column
+chooser (persisted); a filter builder whose rows (`column op value`, joined by
+AND) serialise to canonical `bia.filter/1` text, a text mode validated live by
+`/measurements/check` with the error span marked inline, saved filters per run,
+histogram (all vs. matching objects) and scatter (server sample) from
+`/measurements/summary` with ECharts brushing that writes `>=`/`<=` clauses,
+KPI tiles, Export CSV (`/measurements.csv` with the same filter and visible
+columns). Sort, filter and selection are the shared presentation state of the
+Images tab: selecting a row selects the object for the Images viewer and
+inspector; "Show in viewer" switches to Images and zooms to the object (a
+`requestFocus` issued before the viewer's first layer opens is kept by
+`ViewerController` and wins over the restored initial view).
+`web/e2e/measurements.spec.ts` covers the flow, keyboard and axe.
 
 Segmentation tab (task_0011, S9, controls C6–C9): engine cards from
 `StatusInfo.engines` (weights, licence, devices; estimated runtime = median

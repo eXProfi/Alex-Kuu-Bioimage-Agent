@@ -14,6 +14,8 @@ from bioimage_agent.domain.types import MEASUREMENT_COLUMNS
 from bioimage_agent.filters import (
     MAX_CLAUSES,
     UM_COLUMNS,
+    FilterTextError,
+    histogram_bins,
     parse_columns,
     parse_filter,
     parse_sort,
@@ -57,6 +59,11 @@ def test_filter_accepts_the_grammar(text: str, canonical: str) -> None:
         "area_px > 3; label < 2",
         "x" * 1100,
         " and ".join(["label > 1"] * (MAX_CLAUSES + 1)),
+        "area_px > \u0663\u0660",  # Arabic-Indic digits: the grammar's digits are ASCII
+        "area_px > \uff13\uff10",  # full-width digits
+        "area_px\u3000>\u30001",  # ideographic spaces around the operator
+        "area_px > 1\u3000and\u3000label > 1",  # ideographic spaces around "and"
+        "\u3000",  # Unicode white space is not blank text
     ],
 )
 def test_filter_rejects_everything_else(text: str) -> None:
@@ -168,3 +175,48 @@ def test_malformed_cursor_is_an_invalid_argument(cursor: str) -> None:
     with pytest.raises(BiaError) as error:
         decode_cursor(cursor, "x")
     assert (error.value.code, error.value.field) == (ErrorCode.INVALID_ARGUMENT, "cursor")
+
+
+@pytest.mark.parametrize(
+    ("text", "span"),
+    [
+        ("area_px > abc", (0, 13)),
+        ("label > 1 and area_px = 3", (14, 25)),
+        ("label > 1 AND   volume_px > 3  ", (16, 29)),
+        ("label > 1 and and label < 4", (14, 27)),
+        ("label > 1 and ", (14, 14)),
+        ("label > 1 and area_px > 1e400", (14, 29)),
+    ],
+)
+def test_filter_errors_carry_the_span_of_the_bad_clause(text: str, span: tuple[int, int]) -> None:
+    with pytest.raises(FilterTextError) as error:
+        parse_filter(text, units_available=True)
+    assert error.value.span == span and error.value.field == "filter"
+    assert error.value.code is ErrorCode.INVALID_ARGUMENT
+
+
+def test_units_error_carries_the_span_and_limits_have_none() -> None:
+    with pytest.raises(FilterTextError) as error:
+        parse_filter("area_px > 3 and Area_UM2 > 30", units_available=False)
+    assert error.value.code is ErrorCode.UNITS_UNAVAILABLE and error.value.span == (16, 29)
+    with pytest.raises(FilterTextError) as error:
+        parse_filter(" and ".join(["label > 1"] * (MAX_CLAUSES + 1)), units_available=True)
+    assert error.value.span is None
+
+
+def test_histogram_bins_keep_edges_of_the_whole_table() -> None:
+    table = pd.DataFrame({"label": [1, 2, 3, 4, 5], "area_px": [10.0, 20.0, np.nan, 30.0, 40.0]})
+    keep = np.array([False, True, True, True, False])
+    bins = histogram_bins(table, keep, "area_px", 3)
+    assert bins.edges == [10.0, 20.0, 30.0, 40.0]
+    assert bins.all == [1, 1, 2] and bins.matched == [0, 1, 1]  # NaN is never counted
+    constant = histogram_bins(table.assign(area_px=7.0), keep, "area_px", 2)
+    assert constant.edges == [6.5, 7.0, 7.5] and constant.all == [0, 5] and constant.matched == [0, 3]
+    empty = histogram_bins(table.assign(area_px=np.nan), keep, "area_px", 2)
+    assert (empty.edges, empty.all, empty.matched) == ([], [], [])
+
+
+def test_non_ascii_digits_are_rejected_with_the_span_of_the_clause() -> None:
+    with pytest.raises(FilterTextError) as error:
+        parse_filter("label > 1 and area_px > \u0663\u0660", units_available=True)
+    assert (error.value.code, error.value.field, error.value.span) == (ErrorCode.INVALID_ARGUMENT, "filter", (14, 26))

@@ -4214,3 +4214,274 @@ button.tree-label:hover,
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------- measurements tab (task_0012) */
+
+.mtab {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(460px, 1fr);
+  /* The right column (KPIs, then charts) flows independently of the taller filter panel. */
+  grid-template-areas:
+    'filter kpis'
+    'filter charts'
+    'table charts';
+  grid-template-rows: auto auto 1fr;
+  gap: var(--gutter);
+  align-items: start;
+}
+
+.mtab-filter {
+  grid-area: filter;
+}
+
+.mtab-kpis {
+  grid-area: kpis;
+}
+
+.mtab-table {
+  grid-area: table;
+}
+
+.mtab-charts {
+  grid-area: charts;
+}
+
+.mtab-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gutter);
+  align-content: start;
+}
+
+.mtab-table {
+  min-width: 0;
+}
+
+.mtab-table-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter);
+}
+
+.mtab-charts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter);
+  min-width: 0;
+}
+
+.mtab-chart-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px var(--pad) var(--pad);
+}
+
+.mtab-chart {
+  height: 250px;
+}
+
+.chart-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chart-select .select {
+  max-width: 160px;
+  height: var(--control);
+}
+
+.range-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gutter);
+}
+
+.range-form .input {
+  width: 84px;
+  height: var(--control);
+}
+
+/* Filter builder */
+
+.fbuilder,
+.fbuilder-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter);
+}
+
+.fbuilder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter);
+}
+
+.seg-toggle {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.fbuilder-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fbuilder-row {
+  display: grid;
+  grid-template-columns: 52px minmax(150px, 220px) 64px minmax(90px, 140px) var(--control) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gutter);
+}
+
+.fbuilder-row .select,
+.fbuilder-row .input {
+  height: var(--control);
+}
+
+.fbuilder-and {
+  color: var(--cyan);
+  font-size: var(--fs-2);
+  text-align: right;
+}
+
+.fbuilder-actions {
+  padding-left: 58px;
+}
+
+.fbuilder-preview,
+.fbuilder-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fbuilder-preview code {
+  padding: 3px 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: 3px;
+  background: var(--panel-sunken);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.fbuilder-text .input {
+  height: var(--control);
+}
+
+.fbuilder-mark {
+  padding: 2px 6px;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fbuilder-mark mark {
+  border-bottom: 2px solid var(--magenta);
+  background: var(--magenta-a16);
+  color: var(--text);
+}
+
+.fbuilder-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gutter);
+}
+
+.fbuilder-status {
+  flex: 1;
+  min-width: 200px;
+  font-size: var(--fs-2);
+}
+
+.filter-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--green);
+}
+
+.saved-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gutter);
+}
+
+.saved-filters .select {
+  max-width: 200px;
+  height: var(--control);
+}
+
+.saved-name {
+  width: 170px;
+  height: var(--control);
+}
+
+/* The name field and Save button form their own form (Enter saves) but lay out as items of the bar. */
+.saved-save {
+  display: contents;
+}
+
+/* Full table: the header row scrolls horizontally with the body and stays on top. */
+
+.ftable {
+  overflow: hidden;
+}
+
+.ftable-scroll {
+  position: relative;
+  overflow: auto;
+}
+
+.ftable-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+}
+
+.ftable-row {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  border-bottom: 1px solid rgba(22, 40, 74, 0.7);
+  cursor: pointer;
+}
+
+.ftable-row:hover {
+  background: var(--panel-raised);
+}
+
+.ftable-row.primary {
+  background: var(--magenta-a16);
+  box-shadow: inset 0 0 0 1px var(--magenta);
+}
+
+.ftable-row[aria-busy='true'] {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.mtable-cell.col-value {
+  text-align: right;
+}
+
+.col-value .sort-btn {
+  justify-content: flex-end;
+}
+
+.columns-menu .menu {
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+a.btn {
+  text-decoration: none;
+}

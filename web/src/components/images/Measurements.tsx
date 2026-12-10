@@ -21,6 +21,7 @@ import { binIndex, binValues, finiteValues, median, suggestedBinCount } from '..
 import { useStudio } from '../../state/studio';
 import type { Workspace } from '../../state/workspace';
 import { CHART, EChart, axisStyle, type ChartOption } from '../charts/EChart';
+import { filterIssueText } from '../measurements/filterIssue';
 import { ErrorNote, IconButton, Panel, Tooltip, useSyncedDraft } from '../ui';
 
 const ROW_HEIGHT = 22;
@@ -81,16 +82,7 @@ function FilterField({ unitsAvailable }: { unitsAvailable: boolean }) {
   const apply = () => {
     const parsed = parseFilter(draft, { unitsAvailable });
     if (!parsed.ok) {
-      const i = parsed.issue;
-      setIssue(
-        i.kind === 'syntax'
-          ? t('measurements.syntax', { clause: i.clause })
-          : i.kind === 'column'
-            ? t('measurements.unknownColumn', { column: i.column ?? '' })
-            : i.suggestion
-              ? t('measurements.units', { column: i.column ?? '', suggestion: i.suggestion })
-              : t('measurements.unitsNoSuggestion', { column: i.column ?? '' }),
-      );
+      setIssue(filterIssueText(t, parsed.issue));
       return;
     }
     setIssue(null);

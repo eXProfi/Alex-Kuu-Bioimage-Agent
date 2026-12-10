@@ -1,0 +1,97 @@
+{
+  "task": "task_0012",
+  "run_id": "run_20261210T112212Z_24a4b69e",
+  "image": "file:f2xl/f2xl_nuclei.ome.tif (fixture F2-XL, seed 11)",
+  "filter_entered": "area_um2 > 30 AND solidity > 0.9",
+  "mcp_stdio": {
+    "tools": [
+      "compare_runs",
+      "find_images",
+      "inspect_image",
+      "job",
+      "measurements",
+      "overview",
+      "segment",
+      "segment_batch"
+    ],
+    "call_ms": 47.0,
+    "mcp_is_error": false,
+    "mcp_total": 49516,
+    "mcp_matched": 14990,
+    "mcp_filter": "area_um2 > 30 and solidity > 0.9",
+    "mcp_columns": "28 columns (MEASUREMENT_COLUMNS)",
+    "mcp_first_labels": [
+      38216,
+      44421,
+      5772,
+      33730,
+      9551
+    ],
+    "mcp_keys": [
+      "columns",
+      "descending",
+      "filter",
+      "matched",
+      "next_cursor",
+      "rows",
+      "run_id",
+      "schema",
+      "sort",
+      "summary",
+      "total",
+      "units_available"
+    ],
+    "mcp_bad_filter": {
+      "is_error": true,
+      "code": "INVALID_ARGUMENT",
+      "field": "filter",
+      "message": "Cannot read the clause 'area_um2 >> 30'."
+    }
+  },
+  "pandas_on_run_csv": {
+    "run_csv_rows": 49516,
+    "pandas_matched": 14990,
+    "pandas_top5": [
+      38216,
+      44421,
+      5772,
+      33730,
+      9551
+    ]
+  },
+  "exported_csv_vs_pandas": {
+    "export_rows": 14990,
+    "export_columns": [
+      "label",
+      "area_um2",
+      "perimeter_um",
+      "eccentricity",
+      "solidity",
+      "circularity",
+      "mean_intensity",
+      "touches_border"
+    ],
+    "export_equals_pandas": true,
+    "export_labels_equal": true
+  },
+  "studio_playwright": {
+    "run_id": "run_20261210T112212Z_24a4b69e",
+    "total": 49516,
+    "filter": "area_um2 > 30 and solidity > 0.9",
+    "ui_count": 14990,
+    "api_count": 14990,
+    "export_rows": 14990,
+    "brushed_filter": "solidity > 0.9 and area_um2 >= 35.76 and area_um2 <= 48.3",
+    "brushed_count": 7326,
+    "selected_label": 4,
+    "scroll_ms": [
+      151,
+      190
+    ],
+    "summary_response_ms": [
+      39.065,
+      41.054,
+      51.935
+    ]
+  }
+}
