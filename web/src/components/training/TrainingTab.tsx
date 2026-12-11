@@ -987,7 +987,7 @@ function LogPanel({ job }: { job: TrainingJob | null }) {
   const { t } = useTranslation();
   const lines = job?.log ?? [];
   return (
-    <Panel title={t('training.log.title')} className="log-panel" bodyClassName="training-log-body" actions={job ? <span className="chip mono small">{`${job.epoch ?? 0} / ${job.hyperparameters.epochs ?? 100}`}</span> : null}>
+    <Panel title={t('training.log.title')} className="log-panel" bodyClassName="training-log-body" scrollable actions={job ? <span className="chip mono small">{`${job.epoch ?? 0} / ${job.hyperparameters.epochs ?? 100}`}</span> : null}>
       {lines.length === 0 ? <p className="muted small">{t('training.log.empty')}</p> : null}
       <ol className="training-log mono small" aria-live="off">
         {lines.slice(-60).map((line, i) => (

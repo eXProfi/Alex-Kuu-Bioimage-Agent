@@ -21,4 +21,62 @@ excluded). They are not changed after the numbers are known.
 | Classifier | Histogram gradient boosting on measurement features; ≥ **5** examples per class; 30 % of each class held out (seed 0); held-out accuracy must be **≥ 0.80** for the classifier to pass | `CLASSIFIER_MIN_EXAMPLES = 5`, `CLASSIFIER_ACCURACY_THRESHOLD = 0.8` |
 | Classifier proof data | F3 (BBBC039, CC0) Cellpose objects labelled from the ground truth: `single` (one GT nucleus, IoU ≥ 0.5), `merged` (covers ≥ 2 GT nuclei by ≥ 50 % each) and `fragment` (no GT nucleus with IoU ≥ 0.5 and none merged) | — |
 
-Results follow below this section once the runs exist.
+## F4 segmentation and registry
+
+The original Studio W8 run used 14 corrected F4 images (11 train, 3 validation). CUDA job
+`train_67af5f5b0331` on an NVIDIA GeForce RTX 3090 completed 100 epochs in 40.6 s
+of recorded training time. Candidate `v1` improved F1@0.5 from 0.0000 to 0.5045.
+The validation image deltas were +0.3741 (`0121d6759c5a.png`), +0.7458
+(`1631352dbafb.png`) and +0.6667 (`1e488c42eb1a.png`). Pause and resume are
+recorded in the job log. Studio promoted `v1`, then stopped job
+`train_4175dcad30d1` at epoch 3. Its checkpoint `v2` improved overall by
+0.0088 and regressed `1e488c42eb1a.png` by 0.0580. Promotion was refused
+and Studio rejected `v2`. Studio exported `v1` as a valid bioimage.io package
+and rolled back to `base` at registry revision 5.
+[Compare passing model](training_task_0015_w8__compare_v1.png) ·
+[Compare stopped model](training_task_0015_w8__compare_v2.png) ·
+[Registry](training_task_0015_w8__registry.png)
+
+A separate CLI run used 16 corrected F4 images (13 train, 3 validation). The
+100-epoch CUDA job `train_102461ad0c2f` took 28 s of recorded training time and
+improved F1@0.5 from 0.0000 to 0.5882. All three validation images improved
+(+0.4476, +0.7826 and +0.7000). Registry promotion rejected a stale revision,
+then succeeded at revision 3. A segmentation manifest recorded `v2` after
+promotion. A new manifest recorded `base` after rollback at revision 4, while
+the earlier manifest retained `v2`. The exported `v2.zip` passed
+`bioimageio.spec` validation and its CPU tensor self-test with zero mismatched
+elements out of 196,608 and zero maximum absolute difference. Running
+`train.bat` from `C:\` exited 0 after 20 CUDA epochs and registered `v4` in
+the same CLI run store. The preceding five-epoch CPU run registered a candidate
+and logged a lock-release error.
+
+The original W8 Playwright attempt reached the axe check after comparing,
+promoting, stopping, rejecting, exporting, rolling back and applying a clicked
+size classifier. Axe reported one serious finding, keyboard access to the
+scrolling Training log. The attempt ended before the Measurements check.
+The Training log now opts into the shared panel's keyboard scrolling.
+[Training log](training_task_0015_w8__log.png)
+
+## F3 object classifier
+
+The frozen F3 example CSV contains 127 Cellpose objects across 10 runs
+(87 single, 29 merged and 11 fragment). Its SHA-256 is
+`17f9940614057bee022d1b8e377b3903dbb7e3d5b711c1e305915bc280b08f5e`.
+The original classifier scored 29/38 (0.763158) on the held-out examples.
+The balanced-weight attempt scored 28/38 (0.736842).
+
+The smaller minimum leaf size is computed from support in the training split
+and allows the model to learn distinct groups within a rare class. The frozen
+acceptance attempt used the same CSV, stratified split, seed 0, and threshold
+of 0.80. It produced `clf_4ae0d6a89c21` as `model.skops`. Accuracy remained
+29/38 (0.763158), two correct predictions short of the gate. The original CLI
+application recorded class fractions and the Measurements class column.
+The separate Studio W8 clicked-size classifier scored 6/6 in its held-out
+examples. F3 quality acceptance remains open.
+[Studio classifier](training_task_0015_w8__classifier.png)
+
+| F3 actual class | Predicted single | Predicted merged | Predicted fragment |
+|---|---:|---:|---:|
+| single | 23 | 3 | 0 |
+| merged | 3 | 5 | 1 |
+| fragment | 1 | 1 | 1 |

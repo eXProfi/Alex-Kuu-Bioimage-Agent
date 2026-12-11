@@ -337,6 +337,15 @@ def test_classifier_needs_five_examples_per_class() -> None:
     assert error.code is ErrorCode.INVALID_ARGUMENT and "b (4)" in error.message and "a (" not in error.message
 
 
+def test_classifier_can_learn_separate_groups_in_a_rare_class() -> None:
+    features = np.asarray([0.0] * 100 + [-2.0] * 5 + [2.0] * 5).reshape(-1, 1)
+    labels = np.asarray([0] * 100 + [1] * 10)
+
+    result = classifier.fit(features, labels, ["common", "rare"], ["distance"])
+
+    assert result.confusion == [[30, 0], [0, 3]]
+
+
 def test_classifier_skops_round_trip_and_refusals(tmp_path: Path) -> None:
     model, path, digest = _fitted(tmp_path)
     loaded = classifier.load(path, digest)

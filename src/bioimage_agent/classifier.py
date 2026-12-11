@@ -83,10 +83,12 @@ def fit(features: np.ndarray, labels: np.ndarray, classes: Sequence[str], featur
     test = np.zeros(len(labels), dtype=bool)
     test[held] = True
     train_x, train_y = features[~test], labels[~test]
+    # The rarest training class needs enough examples for more than one leaf.
+    smallest_class = int(np.bincount(train_y).min())
     model = HistGradientBoostingClassifier(
         max_iter=200,
         learning_rate=0.1,
-        min_samples_leaf=max(1, min(20, len(train_y) // 10)),
+        min_samples_leaf=max(1, min(20, len(train_y) // 10, smallest_class // 3)),
         early_stopping=False,
         random_state=SEED,
     )
