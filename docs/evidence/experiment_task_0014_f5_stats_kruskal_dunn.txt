@@ -1,0 +1,53 @@
+wrote 13 files to <scratch>/f5_kd
+exp_20261210T123501Z_67be06b1 revision 5: Nuclear/cytoplasmic marker ratio per well; 93 of 96 wells analysed
+condition            wells  excluded  median  q1      q3      tested
+No drug              15     1         0.6905  0.6789  0.7601  yes
+Wortmannin 0.98 nM   4      0         0.7659  0.7426  0.7776  yes
+Wortmannin 1.95 nM   4      0         0.7589  0.7473  0.7761  yes
+Wortmannin 3.91 nM   4      0         0.9246  0.9105  0.9367  yes
+Wortmannin 7.81 nM   4      0         1.566   1.481   1.66    yes
+Wortmannin 15.63 nM  4      0         3.438   3.268   3.685   yes
+Wortmannin 31.25 nM  4      0         4.247   4.155   4.404   yes
+Wortmannin 62.5 nM   4      0         4.36    4.229   4.435   yes
+Wortmannin 125 nM    4      0         4.292   4.224   4.47    yes
+Wortmannin 150 nM    4      0         4.359   4.278   4.444   yes
+Wortmannin 250 nM    4      0         4.202   4.098   4.306   yes
+LY294002 0.31 µM     4      0         0.7863  0.7623  0.8094  yes
+LY294002 0.63 µM     4      0         0.7526  0.7509  0.7589  yes
+LY294002 1.25 µM     4      0         0.8941  0.8547  0.9296  yes
+LY294002 2.5 µM      4      0         1.296   1.157   1.396   yes
+LY294002 5 µM        4      0         2.853   2.733   2.939   yes
+LY294002 10 µM       4      0         4.167   4.081   4.27    yes
+LY294002 20 µM       4      0         4.421   4.287   4.577   yes
+LY294002 40 µM       4      0         4.528   4.371   4.745   yes
+LY294002 80 µM       6      2         4.457   4.348   4.516   yes
+kruskal_wallis: statistic 84.63, df 19, p 2.92e-10 (20 groups)
+against no-drug (holm):
+condition            n  Δ median  Cliff's δ  effect  p          p adj
+Wortmannin 0.98 nM   4  0.07537   0.4333     medium  0.6207     1          ns
+Wortmannin 1.95 nM   4  0.06842   0.5333     large   0.656      1          ns
+Wortmannin 3.91 nM   4  0.2341    1          large   0.1101     0.6607     ns
+Wortmannin 7.81 nM   4  0.8758    1          large   0.02851    0.2281     ns
+Wortmannin 15.63 nM  4  2.748     1          large   0.005389   0.05389    ns
+Wortmannin 31.25 nM  4  3.556     1          large   0.0001021  0.001327   **
+Wortmannin 62.5 nM   4  3.67      1          large   5.887e-05  0.0008242  ***
+Wortmannin 125 nM    4  3.602     1          large   3.34e-05   0.0005344  ***
+Wortmannin 150 nM    4  3.669     1          large   3.34e-05   0.0005344  ***
+Wortmannin 250 nM    4  3.512     1          large   0.0002921  0.003505   **
+LY294002 0.31 µM     4  0.09578   0.7333     large   0.3914     1          ns
+LY294002 0.63 µM     4  0.06212   0.4333     medium  0.7042     1          ns
+LY294002 1.25 µM     4  0.2036    1          large   0.1256     0.6607     ns
+LY294002 2.5 µM      4  0.6052    1          large   0.04629    0.324      ns
+LY294002 5 µM        4  2.162     1          large   0.0129     0.1161     ns
+LY294002 10 µM       4  3.476     1          large   0.000376   0.004136   **
+LY294002 20 µM       4  3.731     1          large   1.19e-05   0.0002023  ***
+LY294002 40 µM       4  3.838     1          large   2.121e-06  3.818e-05  ***
+LY294002 80 µM       6  3.767     1          large   1.758e-07  3.34e-06   ***
+Wortmannin: IC50 11.07 nM (95 % CI 10.26–11.94), hill -3.54, R² 0.986
+LY294002: IC50 4.695 µM (95 % CI 4.41–4.998), hill -3.06, R² 0.991
+QC focus: pass; Median focus 0.002792, range 0.001745–0.005665; 0 of 96 wells below the bound (suggested for exclusion).
+QC count_outliers: warn; Median 200 nuclei per well; 3 of 96 wells outside. [A01, G01, H01]
+QC edge_effect: pass; Median of edge wells / interior wells after dividing each well by its condition median: 1.007 (33 edge, 60 interior wells).
+note: Unit of analysis: the well (not the cell), to avoid pseudoreplication; cell-level values are shown descriptively and are not tested.
+
+Nuclei were segmented in DNA (DRAQ) with the cellpose engine (cellpose 3.1.1.3, torch 2.15.0+cpu; model nuclei, diameter 10.5248 px) in 96 images of plate “BBBC013 FKHR-GFP translocation (plate 1)” (96-well, layout revision 5, batch batch_20261210T123557Z_fa7371ce). The marker (channel 0) was measured as the mean intensity inside each nucleus and in a 5-pixel cytoplasmic ring around it; their ratio is the nuclear/cytoplasmic ratio. Nuclear/cytoplasmic marker ratio was computed per well as the median over the nuclei of each well; the well is the unit of analysis (93 wells in 20 conditions). 3 wells were excluded before analysis: A01 (QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate); G01 (QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate); H01 (QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate). Conditions were compared by a Kruskal–Wallis test (H = 84.6, df = 19, p < 0.0001) followed by Dunn's test against No drug with Holm correction for 19 comparisons. Effect sizes are Cliff's delta; significance at α = 0.05 on adjusted p-values. Wortmannin: a four-parameter logistic fit (nonlinear least squares, 40 wells, 10 concentrations) gave IC50 = 11.1 nM (95 % CI 10.3–11.9, Wald interval of log10 IC50). LY294002: a four-parameter logistic fit (nonlinear least squares, 38 wells, 9 concentrations) gave IC50 = 4.69 µM (95 % CI 4.41–5.00, Wald interval of log10 IC50). Analysis: Bioimage Agent Studio 0.1.0, SciPy 1.18.1, NumPy 2.0.2.

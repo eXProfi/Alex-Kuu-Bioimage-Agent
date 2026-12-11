@@ -1,6 +1,64 @@
 {
   "components": {
     "schemas": {
+      "AnalyzeExperimentRequest": {
+        "additionalProperties": false,
+        "description": "Segment every mapped image as one batch; ``expected_revision`` guards against a stale layout.",
+        "properties": {
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "marker_channel": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marker Channel"
+          },
+          "nuclear_channel": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nuclear Channel"
+          },
+          "params": {
+            "$ref": "#/components/schemas/SegmentationParams"
+          },
+          "z": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "const": "max",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Z"
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "title": "AnalyzeExperimentRequest",
+        "type": "object"
+      },
       "AreaBox": {
         "additionalProperties": false,
         "description": "Five-number summary of object areas of one batch item (box plot).",
@@ -194,6 +252,61 @@
           "sha256"
         ],
         "title": "ArtifactInfo",
+        "type": "object"
+      },
+      "AssignWellsOp": {
+        "additionalProperties": false,
+        "properties": {
+          "condition": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Condition painted; null clears the wells",
+            "title": "Condition"
+          },
+          "op": {
+            "const": "assign",
+            "title": "Op",
+            "type": "string"
+          },
+          "replicate": {
+            "anyOf": [
+              {
+                "maximum": 99.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replicate; unchanged (or 1) when absent",
+            "title": "Replicate"
+          },
+          "wells": {
+            "items": {
+              "description": "Row letter and two-digit column, e.g. B03",
+              "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+              "type": "string"
+            },
+            "maxItems": 384,
+            "minItems": 1,
+            "title": "Wells",
+            "type": "array"
+          }
+        },
+        "required": [
+          "op",
+          "wells",
+          "condition"
+        ],
+        "title": "AssignWellsOp",
         "type": "object"
       },
       "AssistantContext": {
@@ -1785,6 +1898,92 @@
         "title": "CompareReport",
         "type": "object"
       },
+      "Comparison": {
+        "additionalProperties": false,
+        "properties": {
+          "cliffs_delta": {
+            "description": "P(x > y) − P(x < y), condition x against reference y",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Cliffs Delta",
+            "type": "number"
+          },
+          "condition": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Condition",
+            "type": "string"
+          },
+          "magnitude": {
+            "enum": [
+              "negligible",
+              "small",
+              "medium",
+              "large"
+            ],
+            "title": "Magnitude",
+            "type": "string"
+          },
+          "median_difference": {
+            "description": "Median of the condition's wells minus the reference median",
+            "title": "Median Difference",
+            "type": "number"
+          },
+          "n": {
+            "minimum": 0.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "n_reference": {
+            "minimum": 0.0,
+            "title": "N Reference",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "p_adjusted": {
+            "description": "Holm-adjusted (Dunn) or Games–Howell family-wise p",
+            "title": "P Adjusted",
+            "type": "number"
+          },
+          "p_value": {
+            "description": "Unadjusted two-sided p (Dunn z test or Games–Howell)",
+            "title": "P Value",
+            "type": "number"
+          },
+          "reference": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "significance": {
+            "enum": [
+              "ns",
+              "*",
+              "**",
+              "***"
+            ],
+            "title": "Significance",
+            "type": "string"
+          }
+        },
+        "required": [
+          "condition",
+          "name",
+          "reference",
+          "n",
+          "n_reference",
+          "median_difference",
+          "cliffs_delta",
+          "magnitude",
+          "p_value",
+          "p_adjusted",
+          "significance"
+        ],
+        "title": "Comparison",
+        "type": "object"
+      },
       "ComputeTarget": {
         "additionalProperties": false,
         "properties": {
@@ -1832,6 +2031,76 @@
           "command"
         ],
         "title": "ComputeTarget",
+        "type": "object"
+      },
+      "Condition": {
+        "additionalProperties": false,
+        "description": "One experimental condition of the plate legend (vehicle, a compound at one concentration, a control).",
+        "properties": {
+          "color": {
+            "description": "Legend and plate-map colour",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "compound": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Compound or treatment; empty for vehicle",
+            "title": "Compound"
+          },
+          "concentration": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dose in `unit`; 0 or empty for vehicle",
+            "title": "Concentration"
+          },
+          "id": {
+            "description": "Stable identifier derived from the name (lower case)",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dose unit, e.g. nM, µM, ng/mL",
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color"
+        ],
+        "title": "Condition",
         "type": "object"
       },
       "Conversation": {
@@ -1904,6 +2173,35 @@
           "cost_usd"
         ],
         "title": "Conversation",
+        "type": "object"
+      },
+      "CreateExperimentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "plate_format": {
+            "default": 96,
+            "enum": [
+              6,
+              12,
+              24,
+              48,
+              96,
+              384
+            ],
+            "title": "Plate Format",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CreateExperimentRequest",
         "type": "object"
       },
       "DeployInfo": {
@@ -2116,6 +2414,151 @@
           "ref"
         ],
         "title": "DiameterRequest",
+        "type": "object"
+      },
+      "DoseResponseFit": {
+        "additionalProperties": false,
+        "description": "Four-parameter logistic fit of per-well values against log10 concentration.",
+        "properties": {
+          "bottom": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottom"
+          },
+          "ci_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci High"
+          },
+          "ci_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci Low"
+          },
+          "ci_method": {
+            "description": "How the 95 % confidence interval was computed",
+            "title": "Ci Method",
+            "type": "string"
+          },
+          "compound": {
+            "title": "Compound",
+            "type": "string"
+          },
+          "hill": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hill"
+          },
+          "ic50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Half-maximal concentration (IC50/EC50) in `unit`",
+            "title": "Ic50"
+          },
+          "log10_ic50_se": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log10 Ic50 Se"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why no fit was reported",
+            "title": "Message"
+          },
+          "n_concentrations": {
+            "minimum": 0.0,
+            "title": "N Concentrations",
+            "type": "integer"
+          },
+          "n_wells": {
+            "minimum": 0.0,
+            "title": "N Wells",
+            "type": "integer"
+          },
+          "r_squared": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R Squared"
+          },
+          "top": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "compound",
+          "n_wells",
+          "n_concentrations",
+          "ci_method"
+        ],
+        "title": "DoseResponseFit",
         "type": "object"
       },
       "EditSummary": {
@@ -2500,6 +2943,8 @@
           "CURSOR_EXPIRED",
           "CANCELLED",
           "UNAUTHORIZED",
+          "REVISION_CONFLICT",
+          "READER_UNAVAILABLE",
           "INTERNAL"
         ],
         "title": "ErrorCode",
@@ -2803,6 +3248,454 @@
         "title": "EvaluateRequest",
         "type": "object"
       },
+      "ExcludeWellsOp": {
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "const": "exclude",
+            "title": "Op",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the wells are excluded (3-200 characters after trimming); shown in exports and Methods",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "wells": {
+            "items": {
+              "description": "Row letter and two-digit column, e.g. B03",
+              "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+              "type": "string"
+            },
+            "maxItems": 384,
+            "minItems": 1,
+            "title": "Wells",
+            "type": "array"
+          }
+        },
+        "required": [
+          "op",
+          "wells",
+          "reason"
+        ],
+        "title": "ExcludeWellsOp",
+        "type": "object"
+      },
+      "Exclusion": {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the well is excluded (mandatory)",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "well": {
+            "description": "Row letter and two-digit column, e.g. B03",
+            "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+            "title": "Well",
+            "type": "string"
+          }
+        },
+        "required": [
+          "well",
+          "reason",
+          "created_at"
+        ],
+        "title": "Exclusion",
+        "type": "object"
+      },
+      "ExclusionNote": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "well": {
+            "description": "Row letter and two-digit column, e.g. B03",
+            "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+            "title": "Well",
+            "type": "string"
+          }
+        },
+        "required": [
+          "well",
+          "reason"
+        ],
+        "title": "ExclusionNote",
+        "type": "object"
+      },
+      "Experiment": {
+        "additionalProperties": false,
+        "description": "``bia.experiment/1``: plate layout, conditions, replicates, images and exclusions; revisioned.",
+        "properties": {
+          "analysis": {
+            "$ref": "#/components/schemas/ExperimentAnalysis"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Client of the last accepted edit",
+            "title": "Client"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "exclusions": {
+            "items": {
+              "$ref": "#/components/schemas/Exclusion"
+            },
+            "title": "Exclusions",
+            "type": "array"
+          },
+          "experiment_id": {
+            "pattern": "^exp_\\d{8}T\\d{6}Z_[0-9a-f]{8}$",
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/WellImage"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "plate_format": {
+            "default": 96,
+            "enum": [
+              6,
+              12,
+              24,
+              48,
+              96,
+              384
+            ],
+            "title": "Plate Format",
+            "type": "integer"
+          },
+          "reference_condition": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Condition every other condition is compared with (vehicle)",
+            "title": "Reference Condition"
+          },
+          "revision": {
+            "description": "Increases by one with every accepted edit",
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schema": {
+            "const": "bia.experiment/1",
+            "default": "bia.experiment/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "wells": {
+            "description": "Assigned wells, sorted by well",
+            "items": {
+              "$ref": "#/components/schemas/WellAssignment"
+            },
+            "title": "Wells",
+            "type": "array"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "name",
+          "revision",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Experiment",
+        "type": "object"
+      },
+      "ExperimentAnalysis": {
+        "additionalProperties": false,
+        "description": "How the plate is analysed: the segmentation batch and the per-object readout.",
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Segmentation batch of the plate (set by analyze)",
+            "title": "Batch Id"
+          },
+          "marker_channel": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Channel measured inside nuclei and in a cytoplasm ring (marker)",
+            "title": "Marker Channel"
+          },
+          "nuclear_channel": {
+            "default": 0,
+            "description": "Channel segmented (nuclear stain)",
+            "minimum": 0.0,
+            "title": "Nuclear Channel",
+            "type": "integer"
+          },
+          "params": {
+            "$ref": "#/components/schemas/SegmentationParams"
+          },
+          "positive_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Marker intensity above which a nucleus is positive; empty = 95th percentile of the reference wells",
+            "title": "Positive Threshold"
+          },
+          "ring_px": {
+            "default": 5,
+            "description": "Width of the cytoplasm ring around each nucleus",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Ring Px",
+            "type": "integer"
+          },
+          "z": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "const": "max",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Z index, 'max' projection or middle plane",
+            "title": "Z"
+          }
+        },
+        "title": "ExperimentAnalysis",
+        "type": "object"
+      },
+      "ExperimentEdit": {
+        "additionalProperties": false,
+        "description": "Ops applied atomically to ``expected_revision``; a stale revision is ``REVISION_CONFLICT``.",
+        "properties": {
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "ops": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "assign": "#/components/schemas/AssignWellsOp",
+                  "exclude": "#/components/schemas/ExcludeWellsOp",
+                  "import_layout": "#/components/schemas/ImportLayoutOp",
+                  "include": "#/components/schemas/IncludeWellsOp",
+                  "remove_condition": "#/components/schemas/RemoveConditionOp",
+                  "rename": "#/components/schemas/RenameOp",
+                  "restore": "#/components/schemas/RestoreOp",
+                  "set_analysis": "#/components/schemas/SetAnalysisOp",
+                  "set_images": "#/components/schemas/SetImagesOp",
+                  "set_reference": "#/components/schemas/SetReferenceOp",
+                  "upsert_condition": "#/components/schemas/UpsertConditionOp"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/UpsertConditionOp"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveConditionOp"
+                },
+                {
+                  "$ref": "#/components/schemas/AssignWellsOp"
+                },
+                {
+                  "$ref": "#/components/schemas/ExcludeWellsOp"
+                },
+                {
+                  "$ref": "#/components/schemas/IncludeWellsOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetReferenceOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetImagesOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetAnalysisOp"
+                },
+                {
+                  "$ref": "#/components/schemas/ImportLayoutOp"
+                },
+                {
+                  "$ref": "#/components/schemas/RestoreOp"
+                },
+                {
+                  "$ref": "#/components/schemas/RenameOp"
+                }
+              ]
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Ops",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "ops"
+        ],
+        "title": "ExperimentEdit",
+        "type": "object"
+      },
+      "ExperimentSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "conditions": {
+            "minimum": 0.0,
+            "title": "Conditions",
+            "type": "integer"
+          },
+          "exclusions": {
+            "minimum": 0.0,
+            "title": "Exclusions",
+            "type": "integer"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "images": {
+            "minimum": 0.0,
+            "title": "Images",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "plate_format": {
+            "enum": [
+              6,
+              12,
+              24,
+              48,
+              96,
+              384
+            ],
+            "title": "Plate Format",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "wells": {
+            "minimum": 0.0,
+            "title": "Wells",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "name",
+          "revision",
+          "updated_at",
+          "plate_format",
+          "conditions",
+          "wells",
+          "images",
+          "exclusions"
+        ],
+        "title": "ExperimentSummary",
+        "type": "object"
+      },
       "FilterCheck": {
         "additionalProperties": false,
         "description": "Result of validating filter text against one run (``bia.filter/1``); never an HTTP error.",
@@ -2930,6 +3823,46 @@
           "value"
         ],
         "title": "FilterClause",
+        "type": "object"
+      },
+      "FixtureFile": {
+        "additionalProperties": false,
+        "properties": {
+          "credit": {
+            "title": "Credit",
+            "type": "string"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "licence": {
+            "title": "Licence",
+            "type": "string"
+          },
+          "present": {
+            "title": "Present",
+            "type": "boolean"
+          },
+          "ref": {
+            "description": "file: reference under the data root",
+            "title": "Ref",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "ref",
+          "licence",
+          "credit",
+          "source",
+          "present"
+        ],
+        "title": "FixtureFile",
         "type": "object"
       },
       "FrozenGate": {
@@ -3114,6 +4047,118 @@
           "fetch_command"
         ],
         "title": "GroundTruthInfo",
+        "type": "object"
+      },
+      "GroupStats": {
+        "additionalProperties": false,
+        "properties": {
+          "condition": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Condition",
+            "type": "string"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "n_excluded": {
+            "minimum": 0.0,
+            "title": "N Excluded",
+            "type": "integer"
+          },
+          "n_objects": {
+            "minimum": 0.0,
+            "title": "N Objects",
+            "type": "integer"
+          },
+          "n_wells": {
+            "description": "Wells analysed (excluded wells do not count)",
+            "minimum": 0.0,
+            "title": "N Wells",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "q1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q1"
+          },
+          "q3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q3"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the condition is descriptive only",
+            "title": "Reason"
+          },
+          "sd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sd"
+          },
+          "tested": {
+            "description": "Part of the inferential test (at least 3 wells)",
+            "title": "Tested",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "condition",
+          "name",
+          "n_wells",
+          "n_excluded",
+          "n_objects",
+          "tested"
+        ],
+        "title": "GroupStats",
         "type": "object"
       },
       "HealthLive": {
@@ -3393,7 +4438,12 @@
                   "ome-zarr",
                   "ome-tiff",
                   "tiff",
-                  "png"
+                  "png",
+                  "czi",
+                  "nd2",
+                  "lif",
+                  "oir",
+                  "vsi"
                 ],
                 "type": "string"
               },
@@ -3503,7 +4553,12 @@
               "ome-zarr",
               "ome-tiff",
               "tiff",
-              "png"
+              "png",
+              "czi",
+              "nd2",
+              "lif",
+              "oir",
+              "vsi"
             ],
             "title": "Format",
             "type": "string"
@@ -3555,6 +4610,18 @@
                 "type": "null"
               }
             ]
+          },
+          "reader": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reader that decoded a microscope file, e.g. bioio-czi or bioio-bioformats",
+            "title": "Reader"
           },
           "ref": {
             "description": "Canonical image reference, e.g. idr:6001240 or file:demo/f2.tif",
@@ -3617,6 +4684,18 @@
             ],
             "description": "Resolved remote or local source location",
             "title": "Url"
+          },
+          "well": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Plate well recorded by the vendor metadata (microscope formats), e.g. E01",
+            "title": "Well"
           }
         },
         "required": [
@@ -3676,6 +4755,55 @@
         "title": "ImagePage",
         "type": "object"
       },
+      "ImportLayoutOp": {
+        "additionalProperties": false,
+        "properties": {
+          "csv": {
+            "description": "Layout CSV text (well,condition,…,replicate)",
+            "maxLength": 262144,
+            "title": "Csv",
+            "type": "string"
+          },
+          "op": {
+            "const": "import_layout",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "csv"
+        ],
+        "title": "ImportLayoutOp",
+        "type": "object"
+      },
+      "IncludeWellsOp": {
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "const": "include",
+            "title": "Op",
+            "type": "string"
+          },
+          "wells": {
+            "items": {
+              "description": "Row letter and two-digit column, e.g. B03",
+              "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+              "type": "string"
+            },
+            "maxItems": 384,
+            "minItems": 1,
+            "title": "Wells",
+            "type": "array"
+          }
+        },
+        "required": [
+          "op",
+          "wells"
+        ],
+        "title": "IncludeWellsOp",
+        "type": "object"
+      },
       "InputRecord": {
         "additionalProperties": false,
         "properties": {
@@ -3710,7 +4838,12 @@
               "ome-zarr",
               "ome-tiff",
               "tiff",
-              "png"
+              "png",
+              "czi",
+              "nd2",
+              "lif",
+              "oir",
+              "vsi"
             ],
             "title": "Format",
             "type": "string"
@@ -5224,6 +6357,56 @@
         "title": "ObjectDetail",
         "type": "object"
       },
+      "OmnibusTest": {
+        "additionalProperties": false,
+        "properties": {
+          "df1": {
+            "title": "Df1",
+            "type": "number"
+          },
+          "df2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Df2"
+          },
+          "groups": {
+            "minimum": 2.0,
+            "title": "Groups",
+            "type": "integer"
+          },
+          "p_value": {
+            "title": "P Value",
+            "type": "number"
+          },
+          "statistic": {
+            "title": "Statistic",
+            "type": "number"
+          },
+          "test": {
+            "enum": [
+              "kruskal_wallis",
+              "welch_anova"
+            ],
+            "title": "Test",
+            "type": "string"
+          }
+        },
+        "required": [
+          "test",
+          "statistic",
+          "df1",
+          "p_value",
+          "groups"
+        ],
+        "title": "OmnibusTest",
+        "type": "object"
+      },
       "Overview": {
         "additionalProperties": false,
         "description": "First MCP call: scope, capabilities and the next valid call (budget: 4 KiB).",
@@ -5414,6 +6597,281 @@
           }
         },
         "title": "PlaneSelection",
+        "type": "object"
+      },
+      "PlateFixtureInfo": {
+        "additionalProperties": false,
+        "description": "Fixture F5 (task_0014): a public multiwell plate with conditions plus one sample per vendor format.",
+        "properties": {
+          "citation": {
+            "title": "Citation",
+            "type": "string"
+          },
+          "directory": {
+            "title": "Directory",
+            "type": "string"
+          },
+          "fetch_command": {
+            "default": "bia fixtures fetch f5",
+            "title": "Fetch Command",
+            "type": "string"
+          },
+          "id": {
+            "const": "f5",
+            "default": "f5",
+            "title": "Id",
+            "type": "string"
+          },
+          "layout_csv": {
+            "description": "Layout CSV derived from the published plate map (data-root relative)",
+            "title": "Layout Csv",
+            "type": "string"
+          },
+          "licence": {
+            "title": "Licence",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "plate_expected": {
+            "minimum": 0.0,
+            "title": "Plate Expected",
+            "type": "integer"
+          },
+          "plate_folder": {
+            "description": "Folder of the plate images (data-root relative)",
+            "title": "Plate Folder",
+            "type": "string"
+          },
+          "plate_images": {
+            "description": "Plate images present",
+            "minimum": 0.0,
+            "title": "Plate Images",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/FixtureFile"
+            },
+            "title": "Samples",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "licence",
+          "citation",
+          "source",
+          "directory",
+          "plate_folder",
+          "plate_images",
+          "plate_expected",
+          "layout_csv",
+          "samples",
+          "ready"
+        ],
+        "title": "PlateFixtureInfo",
+        "type": "object"
+      },
+      "PlateImportItem": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ome-zarr",
+                  "ome-tiff",
+                  "tiff",
+                  "png",
+                  "czi",
+                  "nd2",
+                  "lif",
+                  "oir",
+                  "vsi"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the file is not mapped or not readable",
+            "title": "Reason"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "metadata",
+                  "filename"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "well": {
+            "anyOf": [
+              {
+                "description": "Row letter and two-digit column, e.g. B03",
+                "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Well"
+          }
+        },
+        "required": [
+          "ref",
+          "name"
+        ],
+        "title": "PlateImportItem",
+        "type": "object"
+      },
+      "PlateImportPreview": {
+        "additionalProperties": false,
+        "description": "Proposed well mapping of a folder: confirm it with a ``set_images`` edit.",
+        "properties": {
+          "folder": {
+            "title": "Folder",
+            "type": "string"
+          },
+          "formats": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Files per format",
+            "title": "Formats",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlateImportItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "mapped": {
+            "minimum": 0.0,
+            "title": "Mapped",
+            "type": "integer"
+          },
+          "metadata_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vendor metadata used for wells, e.g. Zeiss CZI",
+            "title": "Metadata Source"
+          },
+          "pattern": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Custom file-name pattern used (named groups row, col)",
+            "title": "Pattern"
+          },
+          "unmapped": {
+            "minimum": 0.0,
+            "title": "Unmapped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "folder",
+          "items",
+          "mapped",
+          "unmapped",
+          "formats"
+        ],
+        "title": "PlateImportPreview",
+        "type": "object"
+      },
+      "PlateImportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "Folder reference, e.g. file:f5/plate",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Folder",
+            "type": "string"
+          },
+          "pattern": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Custom file-name regex with named groups row, col (field)",
+            "title": "Pattern"
+          }
+        },
+        "required": [
+          "folder"
+        ],
+        "title": "PlateImportRequest",
         "type": "object"
       },
       "Point": {
@@ -5624,6 +7082,67 @@
         "title": "PruneRequest",
         "type": "object"
       },
+      "QcCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "enum": [
+              "focus",
+              "count_outliers",
+              "edge_effect"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "warn",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "threshold": {
+            "description": "Rule the value is checked against",
+            "title": "Threshold",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "wells": {
+            "description": "Flagged wells still included (suggested exclusions); flagged wells already excluded are named in detail",
+            "items": {
+              "description": "Row letter and two-digit column, e.g. B03",
+              "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+              "type": "string"
+            },
+            "title": "Wells",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "threshold",
+          "detail"
+        ],
+        "title": "QcCheck",
+        "type": "object"
+      },
       "QcFinding": {
         "additionalProperties": false,
         "properties": {
@@ -5820,6 +7339,49 @@
         "title": "QueueStatus",
         "type": "object"
       },
+      "RemoveConditionOp": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "op": {
+            "const": "remove_condition",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "id"
+        ],
+        "title": "RemoveConditionOp",
+        "type": "object"
+      },
+      "RenameOp": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "op": {
+            "const": "rename",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "name"
+        ],
+        "title": "RenameOp",
+        "type": "object"
+      },
       "ReproduceReport": {
         "additionalProperties": false,
         "properties": {
@@ -5852,6 +7414,28 @@
           "identical"
         ],
         "title": "ReproduceReport",
+        "type": "object"
+      },
+      "RestoreOp": {
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "const": "restore",
+            "title": "Op",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Earlier revision whose content becomes current (undo)",
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "revision"
+        ],
+        "title": "RestoreOp",
         "type": "object"
       },
       "RunHistoryItem": {
@@ -6674,6 +8258,126 @@
         "title": "SegmentationParams",
         "type": "object"
       },
+      "SetAnalysisOp": {
+        "additionalProperties": false,
+        "properties": {
+          "clear_marker": {
+            "default": false,
+            "description": "Remove the marker channel",
+            "title": "Clear Marker",
+            "type": "boolean"
+          },
+          "clear_threshold": {
+            "default": false,
+            "description": "Back to the automatic threshold",
+            "title": "Clear Threshold",
+            "type": "boolean"
+          },
+          "marker_channel": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marker Channel"
+          },
+          "nuclear_channel": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nuclear Channel"
+          },
+          "op": {
+            "const": "set_analysis",
+            "title": "Op",
+            "type": "string"
+          },
+          "positive_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Threshold"
+          },
+          "ring_px": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ring Px"
+          }
+        },
+        "required": [
+          "op"
+        ],
+        "title": "SetAnalysisOp",
+        "type": "object"
+      },
+      "SetImagesOp": {
+        "additionalProperties": false,
+        "properties": {
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/WellImage"
+            },
+            "maxItems": 200,
+            "title": "Images",
+            "type": "array"
+          },
+          "op": {
+            "const": "set_images",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "images"
+        ],
+        "title": "SetImagesOp",
+        "type": "object"
+      },
+      "SetReferenceOp": {
+        "additionalProperties": false,
+        "properties": {
+          "condition": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Condition",
+            "type": "string"
+          },
+          "op": {
+            "const": "set_reference",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "condition"
+        ],
+        "title": "SetReferenceOp",
+        "type": "object"
+      },
       "SplitGroup": {
         "additionalProperties": false,
         "properties": {
@@ -6726,6 +8430,267 @@
           "seconds"
         ],
         "title": "StageTiming",
+        "type": "object"
+      },
+      "StatsFiles": {
+        "additionalProperties": false,
+        "description": "Figures and exports of one result: ``uri`` + name is the MCP resource, ``url`` + name the REST path.",
+        "properties": {
+          "exports": {
+            "description": "per_well.csv, tidy.csv, objects.csv, methods.txt",
+            "items": {
+              "type": "string"
+            },
+            "title": "Exports",
+            "type": "array"
+          },
+          "figures": {
+            "description": "Figure files: SVG and PNG (300 dpi)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "key": {
+            "description": "Result key (revision, metric, test and input digest)",
+            "title": "Key",
+            "type": "string"
+          },
+          "screen": {
+            "description": "Dark-theme SVGs of the Studio's Results panel (same data as the figures; not exports)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Screen",
+            "type": "array"
+          },
+          "uri": {
+            "description": "bia:// resource prefix, e.g. bia://experiments/{id}/files/{key}/",
+            "title": "Uri",
+            "type": "string"
+          },
+          "url": {
+            "description": "REST prefix, e.g. /api/experiments/{id}/files/{key}/",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "uri",
+          "url",
+          "figures",
+          "exports"
+        ],
+        "title": "StatsFiles",
+        "type": "object"
+      },
+      "StatsResult": {
+        "additionalProperties": false,
+        "description": "``bia.stats/1``: per-well group comparison of one experiment revision (complete over REST and CLI; the\nMCP tool shortens it to 16 KiB when needed and sets ``truncated``).",
+        "properties": {
+          "alpha": {
+            "default": 0.05,
+            "title": "Alpha",
+            "type": "number"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/Comparison"
+            },
+            "title": "Comparisons",
+            "type": "array"
+          },
+          "correction": {
+            "enum": [
+              "holm",
+              "games_howell"
+            ],
+            "title": "Correction",
+            "type": "string"
+          },
+          "dose_response": {
+            "items": {
+              "$ref": "#/components/schemas/DoseResponseFit"
+            },
+            "title": "Dose Response",
+            "type": "array"
+          },
+          "exclusions": {
+            "items": {
+              "$ref": "#/components/schemas/ExclusionNote"
+            },
+            "title": "Exclusions",
+            "type": "array"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "files": {
+            "$ref": "#/components/schemas/StatsFiles"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupStats"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "methods_text": {
+            "title": "Methods Text",
+            "type": "string"
+          },
+          "metric": {
+            "enum": [
+              "marker_ratio",
+              "marker_mean",
+              "positive_pct",
+              "count",
+              "area"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "metric_label": {
+            "title": "Metric Label",
+            "type": "string"
+          },
+          "metric_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric Unit"
+          },
+          "notes": {
+            "description": "Assumptions and refusals in plain language",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "omnibus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OmnibusTest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "positive_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Marker threshold used for positive_pct",
+            "title": "Positive Threshold"
+          },
+          "qc": {
+            "items": {
+              "$ref": "#/components/schemas/QcCheck"
+            },
+            "title": "Qc",
+            "type": "array"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schema": {
+            "const": "bia.stats/1",
+            "default": "bia.stats/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "test_family": {
+            "enum": [
+              "kruskal_dunn",
+              "welch_games_howell"
+            ],
+            "title": "Test Family",
+            "type": "string"
+          },
+          "truncated": {
+            "default": false,
+            "description": "True only in a size-limited MCP result: some conditions or the Methods text were left out; the complete result is files.uri + result.json",
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "unit_of_analysis": {
+            "const": "well",
+            "default": "well",
+            "title": "Unit Of Analysis",
+            "type": "string"
+          },
+          "wells_analysed": {
+            "description": "Assigned, not excluded, with at least one analysed image",
+            "minimum": 0.0,
+            "title": "Wells Analysed",
+            "type": "integer"
+          },
+          "wells_total": {
+            "description": "Assigned wells",
+            "minimum": 0.0,
+            "title": "Wells Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "revision",
+          "metric",
+          "metric_label",
+          "test_family",
+          "correction",
+          "wells_total",
+          "wells_analysed",
+          "groups",
+          "comparisons",
+          "dose_response",
+          "qc",
+          "exclusions",
+          "notes",
+          "methods_text",
+          "files"
+        ],
+        "title": "StatsResult",
         "type": "object"
       },
       "StatusInfo": {
@@ -7734,6 +9699,370 @@
         ],
         "title": "TranscriptTotals",
         "type": "object"
+      },
+      "UpsertConditionOp": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "pattern": "^#[0-9A-Fa-f]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Palette colour when absent",
+            "title": "Color"
+          },
+          "compound": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compound"
+          },
+          "concentration": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concentration"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Existing condition to change; new when absent",
+            "title": "Id"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "op": {
+            "const": "upsert_condition",
+            "title": "Op",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "op",
+          "name"
+        ],
+        "title": "UpsertConditionOp",
+        "type": "object"
+      },
+      "WellAssignment": {
+        "additionalProperties": false,
+        "properties": {
+          "condition": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Condition",
+            "type": "string"
+          },
+          "replicate": {
+            "default": 1,
+            "description": "Replicate number recorded for the well",
+            "maximum": 99.0,
+            "minimum": 1.0,
+            "title": "Replicate",
+            "type": "integer"
+          },
+          "well": {
+            "description": "Row letter and two-digit column, e.g. B03",
+            "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+            "title": "Well",
+            "type": "string"
+          }
+        },
+        "required": [
+          "well",
+          "condition"
+        ],
+        "title": "WellAssignment",
+        "type": "object"
+      },
+      "WellImage": {
+        "additionalProperties": false,
+        "description": "An image (field of view) of a well, mapped from vendor metadata or the file name.",
+        "properties": {
+          "field": {
+            "default": 1,
+            "description": "Field of view within the well, 1-based",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Field",
+            "type": "integer"
+          },
+          "ref": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          },
+          "source": {
+            "default": "manual",
+            "enum": [
+              "metadata",
+              "filename",
+              "manual"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "well": {
+            "description": "Row letter and two-digit column, e.g. B03",
+            "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+            "title": "Well",
+            "type": "string"
+          }
+        },
+        "required": [
+          "well",
+          "ref"
+        ],
+        "title": "WellImage",
+        "type": "object"
+      },
+      "WellRow": {
+        "additionalProperties": false,
+        "description": "One well of the per-well table (all readouts; the unit of analysis).",
+        "properties": {
+          "analysed_images": {
+            "minimum": 0.0,
+            "title": "Analysed Images",
+            "type": "integer"
+          },
+          "area": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median nuclear area (µm², or px without pixel size)",
+            "title": "Area"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nuclei per well (sum over fields)",
+            "title": "Count"
+          },
+          "excluded": {
+            "default": false,
+            "title": "Excluded",
+            "type": "boolean"
+          },
+          "exclusion_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclusion Reason"
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median focus score (variance of the Laplacian)",
+            "title": "Focus"
+          },
+          "images": {
+            "minimum": 0.0,
+            "title": "Images",
+            "type": "integer"
+          },
+          "marker_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marker Mean"
+          },
+          "marker_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marker Ratio"
+          },
+          "positive_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Pct"
+          },
+          "replicate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replicate"
+          },
+          "run_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Run Ids",
+            "type": "array"
+          },
+          "well": {
+            "description": "Row letter and two-digit column, e.g. B03",
+            "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+            "title": "Well",
+            "type": "string"
+          }
+        },
+        "required": [
+          "well",
+          "images",
+          "analysed_images"
+        ],
+        "title": "WellRow",
+        "type": "object"
+      },
+      "WellTable": {
+        "additionalProperties": false,
+        "properties": {
+          "area_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "µm²",
+                  "px"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Unit"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "positive_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Threshold"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/WellRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "revision",
+          "rows"
+        ],
+        "title": "WellTable",
+        "type": "object"
       }
     }
   },
@@ -8562,6 +10891,614 @@
         "summary": "Evaluation Artifact",
         "tags": [
           "evaluation"
+        ]
+      }
+    },
+    "/api/experiments": {
+      "get": {
+        "operationId": "list_experiments_api_experiments_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExperimentSummary"
+                  },
+                  "title": "Response List Experiments Api Experiments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "List Experiments",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "post": {
+        "operationId": "create_experiment_api_experiments_post",
+        "parameters": [
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExperimentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Create Experiment",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}": {
+      "get": {
+        "operationId": "get_experiment_api_experiments__experiment_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "An earlier revision; the current one when absent",
+            "in": "query",
+            "name": "revision",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An earlier revision; the current one when absent",
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Get Experiment",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/analyze": {
+      "post": {
+        "operationId": "analyze_experiment_api_experiments__experiment_id__analyze_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeExperimentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Analyze Experiment",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/edit": {
+      "post": {
+        "description": "Apply ops atomically; a stale ``expected_revision`` answers 409 ``REVISION_CONFLICT``.",
+        "operationId": "edit_experiment_api_experiments__experiment_id__edit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExperimentEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Edit Experiment",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/files/{key}/{name}": {
+      "get": {
+        "operationId": "experiment_file_api_experiments__experiment_id__files__key___name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "download",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Download",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {},
+              "image/svg+xml": {},
+              "text/csv": {}
+            },
+            "description": "Figure or export"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Experiment File",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/import-preview": {
+      "post": {
+        "description": "Propose wells for a folder (vendor metadata, then file names); confirm with a ``set_images`` edit.",
+        "operationId": "preview_plate_import_api_experiments__experiment_id__import_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlateImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlateImportPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Preview Plate Import",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/layout.csv": {
+      "get": {
+        "operationId": "experiment_layout_csv_api_experiments__experiment_id__layout_csv_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {}
+            },
+            "description": "Plate layout CSV"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Experiment Layout Csv",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/stats": {
+      "get": {
+        "operationId": "experiment_stats_api_experiments__experiment_id__stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "marker_ratio",
+                    "marker_mean",
+                    "positive_pct",
+                    "count",
+                    "area"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metric"
+            }
+          },
+          {
+            "in": "query",
+            "name": "test_family",
+            "required": false,
+            "schema": {
+              "default": "kruskal_dunn",
+              "enum": [
+                "kruskal_dunn",
+                "welch_games_howell"
+              ],
+              "title": "Test Family",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Experiment Stats",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/wells": {
+      "get": {
+        "operationId": "experiment_wells_api_experiments__experiment_id__wells_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WellTable"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Experiment Wells",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/fixtures/f5": {
+      "get": {
+        "description": "State of fixture F5; fetch it with ``bia fixtures fetch f5``.",
+        "operationId": "plate_fixture_api_fixtures_f5_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlateFixtureInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Plate Fixture",
+        "tags": [
+          "experiments"
         ]
       }
     },

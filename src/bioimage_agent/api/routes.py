@@ -22,6 +22,7 @@ from bioimage_agent import __version__
 from bioimage_agent.domain.errors import BiaError, ErrorCode, ErrorPayload, label_file_too_large
 from bioimage_agent.domain.types import (
     BATCH_MAX_ITEMS,
+    AnalyzeExperimentRequest,
     BatchInfo,
     BatchRequest,
     BatchSummary,
@@ -29,6 +30,7 @@ from bioimage_agent.domain.types import (
     CiStatus,
     CompareObjects,
     CompareReport,
+    CreateExperimentRequest,
     DeployInfo,
     DiameterEstimate,
     DiameterRequest,
@@ -36,6 +38,9 @@ from bioimage_agent.domain.types import (
     EvalReport,
     EvalSummary,
     EvaluateRequest,
+    Experiment,
+    ExperimentEdit,
+    ExperimentSummary,
     FilterCheck,
     GroundTruthInfo,
     Histogram,
@@ -54,6 +59,9 @@ from bioimage_agent.domain.types import (
     ObjectDetail,
     Overview,
     PlaneSelection,
+    PlateFixtureInfo,
+    PlateImportPreview,
+    PlateImportRequest,
     PruneReport,
     PruneRequest,
     QcFinding,
@@ -65,10 +73,14 @@ from bioimage_agent.domain.types import (
     SaveFilterRequest,
     SegmentParamsInfo,
     SegmentRequest,
+    StatsMetric,
+    StatsResult,
     StatusInfo,
     StoreUsage,
     Telemetry,
+    TestFamily,
     TrackingStatus,
+    WellTable,
 )
 from bioimage_agent.logging_setup import LOG_BUFFER_RECORDS, recent_logs
 
@@ -742,6 +754,117 @@ def evaluation_artifact(bia: BiaApp, eval_id: str, name: str) -> FileResponse:
 @router.get("/api/tracking", response_model=TrackingStatus, tags=["evaluation"])
 def tracking(bia: BiaApp, limit: Annotated[int, Query(ge=1, le=200)] = 20) -> TrackingStatus:
     return bia.tracking_status(limit=limit)
+
+
+# ------------------------------------------------------------------ experiments (task_0014)
+
+_EXPERIMENT_MEDIA = {
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".csv": "text/csv; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+    ".json": "application/json",
+}
+
+
+@router.get("/api/experiments", response_model=list[ExperimentSummary], tags=["experiments"])
+def list_experiments(bia: BiaApp) -> list[ExperimentSummary]:
+    return bia.list_experiments()
+
+
+@router.post("/api/experiments", status_code=201, response_model=Experiment, tags=["experiments"])
+def create_experiment(bia: BiaApp, body: CreateExperimentRequest, x_bia_client: ClientHeader = None) -> Experiment:
+    return bia.create_experiment(body, client=client_label(x_bia_client))
+
+
+@router.get("/api/experiments/{experiment_id}", response_model=Experiment, tags=["experiments"])
+def get_experiment(
+    bia: BiaApp,
+    experiment_id: str,
+    revision: Annotated[int | None, Query(ge=1, description="An earlier revision; the current one when absent")] = None,
+) -> Experiment:
+    return bia.get_experiment(experiment_id, revision)
+
+
+@router.post("/api/experiments/{experiment_id}/edit", response_model=Experiment, tags=["experiments"])
+def edit_experiment(
+    bia: BiaApp, experiment_id: str, body: ExperimentEdit, x_bia_client: ClientHeader = None
+) -> Experiment:
+    """Apply ops atomically; a stale ``expected_revision`` answers 409 ``REVISION_CONFLICT``."""
+    return bia.edit_experiment(experiment_id, body, client=client_label(x_bia_client))
+
+
+@router.get(
+    "/api/experiments/{experiment_id}/layout.csv",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {}}, "description": "Plate layout CSV"}},
+    tags=["experiments"],
+)
+def experiment_layout_csv(bia: BiaApp, experiment_id: str) -> Response:
+    return Response(
+        content=bia.experiment_layout_csv(experiment_id).encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{experiment_id}_layout.csv"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.post("/api/experiments/{experiment_id}/import-preview", response_model=PlateImportPreview, tags=["experiments"])
+def preview_plate_import(bia: BiaApp, experiment_id: str, body: PlateImportRequest) -> PlateImportPreview:
+    """Propose wells for a folder (vendor metadata, then file names); confirm with a ``set_images`` edit."""
+    return bia.preview_plate_import(experiment_id, body.folder, body.pattern)
+
+
+@router.post(
+    "/api/experiments/{experiment_id}/analyze", status_code=202, response_model=BatchInfo, tags=["experiments"]
+)
+def analyze_experiment(
+    bia: BiaApp, experiment_id: str, body: AnalyzeExperimentRequest, x_bia_client: ClientHeader = None
+) -> BatchInfo:
+    return bia.analyze_experiment(experiment_id, body, client=client_label(x_bia_client))
+
+
+@router.get("/api/experiments/{experiment_id}/wells", response_model=WellTable, tags=["experiments"])
+def experiment_wells(bia: BiaApp, experiment_id: str) -> WellTable:
+    return bia.experiment_wells(experiment_id)
+
+
+@router.get("/api/experiments/{experiment_id}/stats", response_model=StatsResult, tags=["experiments"])
+def experiment_stats(
+    bia: BiaApp,
+    experiment_id: str,
+    metric: StatsMetric | None = None,
+    test_family: TestFamily = "kruskal_dunn",
+) -> StatsResult:
+    return bia.experiment_stats(experiment_id, metric, test_family)
+
+
+@router.get(
+    "/api/experiments/{experiment_id}/files/{key}/{name}",
+    response_class=FileResponse,
+    responses={
+        200: {"content": {"image/svg+xml": {}, "image/png": {}, "text/csv": {}}, "description": "Figure or export"}
+    },
+    tags=["experiments"],
+)
+def experiment_file(bia: BiaApp, experiment_id: str, key: str, name: str, download: bool = False) -> FileResponse:
+    path = bia.experiment_file(experiment_id, key, name)
+    media = _EXPERIMENT_MEDIA.get(path.suffix.lower(), "application/octet-stream")
+    return FileResponse(
+        path,
+        media_type=media,
+        filename=f"{experiment_id}_{name}" if download else None,
+        content_disposition_type="attachment" if download else "inline",
+        headers={"Cache-Control": ARTIFACT_CACHE},
+    )
+
+
+@router.get("/api/fixtures/f5", response_model=PlateFixtureInfo, tags=["experiments"])
+def plate_fixture(bia: BiaApp) -> PlateFixtureInfo:
+    """State of fixture F5; fetch it with ``bia fixtures fetch f5``."""
+    return bia.plate_fixture()
 
 
 # ------------------------------------------------------------------ MCP traffic

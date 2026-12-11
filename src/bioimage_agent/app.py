@@ -63,6 +63,7 @@ from .domain.types import (
     SAVED_FILTER_NAME_MAX,
     SAVED_FILTERS_PER_RUN,
     TELEMETRY_WINDOWS_S,
+    AnalyzeExperimentRequest,
     AreaBox,
     AssistantMessageRequest,
     AssistantStatus,
@@ -75,6 +76,7 @@ from .domain.types import (
     CompareObjects,
     CompareReport,
     Conversation,
+    CreateExperimentRequest,
     DeployInfo,
     DiameterEstimate,
     DiameterRequest,
@@ -85,6 +87,9 @@ from .domain.types import (
     EvalReport,
     EvalSummary,
     EvaluateRequest,
+    Experiment,
+    ExperimentEdit,
+    ExperimentSummary,
     FilterCheck,
     FilterClause,
     FrozenGate,
@@ -114,6 +119,9 @@ from .domain.types import (
     ParamRange,
     PinnedModelInfo,
     PlaneSelection,
+    PlateFixtureInfo,
+    PlateImportItem,
+    PlateImportPreview,
     Point,
     PruneReport,
     PruneRequest,
@@ -131,15 +139,20 @@ from .domain.types import (
     SegmentParamsInfo,
     SegmentRequest,
     SplitGroup,
+    StatsMetric,
+    StatsResult,
     StatusInfo,
     StoreUsage,
     Telemetry,
+    TestFamily,
     ThresholdMetrics,
     TrackingStatus,
     Transcript,
+    WellTable,
 )
 from .environment import environment_record
 from .events import EventBus
+from .experiments import ExperimentAnalyzer, ExperimentHooks
 from .filters import (
     MAX_SCATTER_POINTS,
     MAX_SUMMARY_BINS,
@@ -156,6 +169,7 @@ from .filters import (
     sort_table,
 )
 from .github_ci import GitHubCi
+from .groundtruth import f5
 from .jobs import MAX_WAIT_S, JobContext, JobManager, JobOutcome
 from .launcher import ViewerLauncher
 from .paging import check_digest, decode_cursor, next_cursor, query_digest, read_cursor
@@ -168,6 +182,7 @@ from .pipeline import (
     plane_sha256,
     resolve_plane,
 )
+from .projects import ExperimentStore, assign_fields, well_from_name
 from .settings import Settings
 from .store import (
     DIRECTORY_ARTIFACTS,
@@ -506,6 +521,19 @@ class App:
         )
         if sample_telemetry:
             self._telemetry.start()
+        self._experiments = ExperimentStore(settings.resolved_runs_dir)
+        self._analyzer = ExperimentAnalyzer(
+            self._experiments,
+            ExperimentHooks(
+                batch=self._batches.get,
+                run=self._stored_run,
+                labels=self._store.labels,
+                table=self._table,
+                read_plane=self._read_plane,
+                version=__version__,
+            ),
+        )
+        self._fixture_lock = threading.Lock()
         if watch_store:
             self._store.start_watcher()
             if settings.mlflow_uri:
@@ -1464,6 +1492,220 @@ class App:
                     raise
                 logger.info("demo image written to %s", target)
         return [DEMO_REF]
+
+    # -- experiments and statistics (task_0014) ----------------------------------------------
+
+    def list_experiments(self) -> list[ExperimentSummary]:
+        return self._experiments.list()
+
+    def create_experiment(self, request: CreateExperimentRequest, client: str | None = None) -> Experiment:
+        doc = self._experiments.create(request, client)
+        self._experiment_event(doc)
+        return doc
+
+    def get_experiment(self, experiment_id: str, revision: int | None = None) -> Experiment:
+        """The current document, or an earlier ``revision``."""
+        if revision is None:
+            return self._experiments.get(experiment_id)
+        return self._experiments.revision(experiment_id, revision)
+
+    def edit_experiment(self, experiment_id: str, edit: ExperimentEdit, client: str | None = None) -> Experiment:
+        """Apply ops atomically on ``edit.expected_revision``; another current revision → ``REVISION_CONFLICT``."""
+        doc = self._experiments.edit(experiment_id, edit, client)
+        self._experiment_event(doc)
+        return doc
+
+    def experiment_layout_csv(self, experiment_id: str) -> str:
+        from .projects import export_layout_csv
+
+        return export_layout_csv(self._experiments.get(experiment_id))
+
+    def preview_plate_import(self, experiment_id: str, folder: str, pattern: str | None = None) -> PlateImportPreview:
+        """Propose the well of every image in ``folder`` (vendor metadata first, then the file name).
+
+        Nothing is stored: confirm with a ``set_images`` edit. Vendor files are
+        opened to read their metadata; a file whose reader cannot run (for
+        example ``READER_UNAVAILABLE`` without Java) is listed with the reason
+        and the other files are still mapped.
+        """
+        doc = self._experiments.get(experiment_id)
+        if pattern is not None:
+            well_from_name("probe", doc.plate_format, pattern)  # validates the pattern
+        found, total = self._find(self.settings, query=None, folder=folder, offset=0, limit=BATCH_MAX_ITEMS + 1)
+        images = [item for item in found if item.kind == "image"]
+        if total > BATCH_MAX_ITEMS:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"The folder holds {total} images; an experiment maps at most {BATCH_MAX_ITEMS}.",
+                field="folder",
+                recovery="Choose the folder of one plate.",
+            )
+        items: list[PlateImportItem] = []
+        metadata_formats: set[str] = set()
+        for entry in images:
+            item = PlateImportItem(ref=entry.ref, name=entry.name, format=entry.format)
+            if entry.format in {"czi", "nd2", "lif", "oir", "vsi"}:
+                try:
+                    metadata = self.inspect_image(entry.ref)
+                except BiaError as exc:
+                    item.reason = f"{exc.code.value}: {exc.message}"
+                    items.append(item)
+                    continue
+                if metadata.well:
+                    item.well, item.source = metadata.well, "metadata"
+                    metadata_formats.add(entry.format)
+            if item.well is None:
+                mapped = well_from_name(entry.name, doc.plate_format, pattern)
+                if mapped is not None:
+                    item.well, item.field, item.source = mapped[0], mapped[1], "filename"
+                else:
+                    item.reason = "No well in the vendor metadata or the file name."
+            items.append(item)
+        assign_fields(items)
+        formats: dict[str, int] = {}
+        for item in items:
+            formats[item.format or "other"] = formats.get(item.format or "other", 0) + 1
+        vendor = {
+            "czi": "Zeiss CZI",
+            "nd2": "Nikon ND2",
+            "lif": "Leica LIF",
+            "oir": "Olympus OIR",
+            "vsi": "Olympus VSI",
+        }
+        mapped_count = sum(1 for item in items if item.well)
+        return PlateImportPreview(
+            folder=folder,
+            pattern=pattern,
+            items=sorted(items, key=lambda i: (i.well or "~", i.field or 0, i.name)),
+            mapped=mapped_count,
+            unmapped=len(items) - mapped_count,
+            formats=formats,
+            metadata_source=", ".join(vendor[f] for f in sorted(metadata_formats)) or None,
+        )
+
+    def analyze_experiment(
+        self, experiment_id: str, request: AnalyzeExperimentRequest, client: str | None = None
+    ) -> BatchInfo:
+        """Segment every mapped image as one batch (task_0007) and record it in the experiment."""
+        expected_revision = request.expected_revision
+        doc = self._experiments.get(experiment_id)
+        if doc.revision != expected_revision:
+            raise BiaError(
+                ErrorCode.REVISION_CONFLICT,
+                f"Experiment {experiment_id} is at revision {doc.revision}, not {expected_revision}.",
+                field="expected_revision",
+                recovery=f"Reload the experiment (revision {doc.revision}) and repeat.",
+            )
+        if not doc.images:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                "The experiment has no mapped images.",
+                field="images",
+                recovery="Import the plate folder and confirm the well mapping first.",
+            )
+        nuclear = doc.analysis.nuclear_channel if request.nuclear_channel is None else request.nuclear_channel
+        marker = doc.analysis.marker_channel if request.marker_channel is None else request.marker_channel
+        refs = [image.ref for image in sorted(doc.images, key=lambda i: (i.well, i.field, i.ref))]
+        first = self.inspect_image(refs[0])
+        for name, channel in (("nuclear_channel", nuclear), ("marker_channel", marker)):
+            if channel is not None and channel >= first.size_c:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    f"{name} {channel} does not exist; the images have {first.size_c} channel(s).",
+                    field=name,
+                )
+        if marker is not None and marker == nuclear:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                "The marker channel must differ from the nuclear channel.",
+                field="marker_channel",
+            )
+        params = request.params
+        if "device" not in params.model_fields_set:
+            params = params.model_copy(update={"device": self.settings.device})
+        plane = PlaneSelection(c=nuclear, z=request.z)
+        digest = hashlib.sha256(
+            json.dumps([refs, plane.model_dump(mode="json"), params.model_dump(mode="json")], sort_keys=True).encode()
+        ).hexdigest()[:16]
+        batch = self.start_batch(
+            BatchRequest(refs=refs, plane=plane, params=params, idempotency_key=f"{experiment_id}-{digest}"),
+            client,
+        )
+
+        def record(document: Experiment, _history: object) -> None:
+            # The batch depends only on refs, plane and parameters: an edit made while it was being
+            # started (conditions, exclusions, …) does not invalidate it, changed images do.
+            now = [image.ref for image in sorted(document.images, key=lambda i: (i.well, i.field, i.ref))]
+            if now != refs:
+                raise BiaError(
+                    ErrorCode.REVISION_CONFLICT,
+                    f"The mapped images of {experiment_id} changed while the analysis started "
+                    f"(revision {document.revision}).",
+                    field="expected_revision",
+                    recovery=f"Reload the experiment (revision {document.revision}) and start the analysis again.",
+                )
+            document.analysis = document.analysis.model_copy(
+                update={
+                    "nuclear_channel": nuclear,
+                    "marker_channel": marker,
+                    "z": request.z,
+                    "params": params,
+                    "batch_id": batch.batch_id,
+                }
+            )
+
+        try:
+            doc = self._experiments.update(experiment_id, None, record, client)
+        except BiaError as exc:
+            if exc.code is ErrorCode.REVISION_CONFLICT and batch.batch_id != (
+                self._experiments.get(experiment_id).analysis.batch_id
+            ):
+                self.batch(batch.batch_id, "cancel")
+            raise
+        self._experiment_event(doc)
+        return batch
+
+    def experiment_wells(self, experiment_id: str) -> WellTable:
+        """The per-well table (all readouts) of the current revision."""
+        return self._analyzer.well_table(self._experiments.get(experiment_id))
+
+    def experiment_stats(
+        self,
+        experiment_id: str,
+        metric: StatsMetric | None = None,
+        test_family: TestFamily = "kruskal_dunn",
+    ) -> StatsResult:
+        """``bia.stats/1`` of the current revision (cached per revision, batch state, metric and test)."""
+        if test_family not in ("kruskal_dunn", "welch_games_howell"):
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Unknown test family {test_family!r}.",
+                field="test_family",
+                recovery="Use kruskal_dunn or welch_games_howell.",
+            )
+        return self._analyzer.stats(self._experiments.get(experiment_id), metric, test_family)
+
+    def experiment_file(self, experiment_id: str, key: str, name: str) -> Path:
+        """A figure (SVG, PNG) or export (CSV, Methods text) of a computed result."""
+        return self._analyzer.file_path(experiment_id, key, name)
+
+    def plate_fixture(self) -> PlateFixtureInfo:
+        return f5.f5_info(self.settings)
+
+    def fetch_plate_fixture(self, progress: Callable[[str], None] | None = None) -> PlateFixtureInfo:
+        """Download fixture F5 (BBBC013 plate, layout CSV, vendor samples); every file is SHA-256 checked."""
+        with self._fixture_lock:
+            return f5.fetch_f5(self.settings, progress)
+
+    def _experiment_event(self, doc: Experiment) -> None:
+        self.events.publish(
+            "experiment.updated",
+            {"experiment_id": doc.experiment_id, "revision": doc.revision, "client": doc.client},
+        )
+
+    def _read_plane(self, ref: str, t: int, c: int, z: int | Literal["max"], level: int) -> np.ndarray:
+        with self._sources.lease(ref) as source:
+            return np.asarray(source.read_plane(t, c, z, level))
 
     # -- provenance and comparison ------------------------------------------------------------
 

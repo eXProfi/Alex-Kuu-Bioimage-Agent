@@ -50,7 +50,7 @@ IOU_THRESHOLDS: tuple[float, ...] = tuple(round(0.5 + 0.05 * i, 2) for i in rang
 MLFLOW_EXPERIMENT = "bioimage-agent"
 
 SourceKind = Literal["idr", "zarr", "file"]
-ImageFormat = Literal["ome-zarr", "ome-tiff", "tiff", "png"]
+ImageFormat = Literal["ome-zarr", "ome-tiff", "tiff", "png", "czi", "nd2", "lif", "oir", "vsi"]
 EngineName = Literal["cellpose", "bioimageio", "baseline"]
 # Producer of a stored run's labels: a segmentation engine, or labels imported as a manual edit.
 RunEngineName = Literal["cellpose", "bioimageio", "baseline", "manual-edit"]
@@ -175,6 +175,12 @@ class ImageMetadata(_Model):
     licence: str | None = None
     study: str | None = None
     organism: str | None = None
+    well: str | None = Field(
+        default=None, description="Plate well recorded by the vendor metadata (microscope formats), e.g. E01"
+    )
+    reader: str | None = Field(
+        default=None, description="Reader that decoded a microscope file, e.g. bioio-czi or bioio-bioformats"
+    )
 
 
 class ImageListItem(_Model):
@@ -1470,6 +1476,7 @@ EventType = Literal[
     "batch.created",
     "batch.updated",
     "batch.finished",
+    "experiment.updated",
 ]
 
 
@@ -1747,3 +1754,431 @@ class Transcript(_Model):
     provider: TranscriptProvider
     turns: list[AssistantTurn]
     totals: TranscriptTotals
+
+
+# --------------------------------------------------------------------------- experiments and statistics (task_0014)
+
+EXPERIMENT_SCHEMA = "bia.experiment/1"
+STATS_SCHEMA = "bia.stats/1"
+# Columns of the plate layout CSV, in this order (import and export).
+LAYOUT_CSV_COLUMNS: tuple[str, ...] = ("well", "condition", "compound", "concentration", "unit", "replicate")
+# Plate format (wells) → (rows, columns).
+PLATE_FORMATS: dict[int, tuple[int, int]] = {6: (2, 3), 12: (3, 4), 24: (4, 6), 48: (6, 8), 96: (8, 12), 384: (16, 24)}
+PlateFormat = Literal[6, 12, 24, 48, 96, 384]
+WELL_PATTERN = r"^[A-P](0[1-9]|1[0-9]|2[0-4])$"
+WellId = Annotated[str, Field(pattern=WELL_PATTERN, description="Row letter and two-digit column, e.g. B03")]
+CONDITION_ID_PATTERN = r"^[a-z0-9][a-z0-9._-]{0,63}$"
+ConditionId = Annotated[str, Field(pattern=CONDITION_ID_PATTERN)]
+MAX_EXPERIMENT_OPS = 50
+MAX_LAYOUT_CSV_BYTES = 256 * 1024
+ImageWellSource = Literal["metadata", "filename", "manual"]
+TestFamily = Literal["kruskal_dunn", "welch_games_howell"]
+StatsMetric = Literal["marker_ratio", "marker_mean", "positive_pct", "count", "area"]
+EffectMagnitude = Literal["negligible", "small", "medium", "large"]
+Significance = Literal["ns", "*", "**", "***"]
+QcCheckId = Literal["focus", "count_outliers", "edge_effect"]
+QcStatus = Literal["pass", "warn", "unavailable"]
+
+
+class Condition(_Model):
+    """One experimental condition of the plate legend (vehicle, a compound at one concentration, a control)."""
+
+    id: ConditionId = Field(description="Stable identifier derived from the name (lower case)")
+    name: str = Field(min_length=1, max_length=80)
+    compound: str | None = Field(default=None, max_length=80, description="Compound or treatment; empty for vehicle")
+    concentration: float | None = Field(
+        default=None, ge=0, allow_inf_nan=False, description="Dose in `unit`; 0 or empty for vehicle"
+    )
+    unit: str | None = Field(default=None, max_length=16, description="Dose unit, e.g. nM, µM, ng/mL")
+    color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$", description="Legend and plate-map colour")
+
+
+class WellAssignment(_Model):
+    well: WellId
+    condition: ConditionId
+    replicate: int = Field(default=1, ge=1, le=99, description="Replicate number recorded for the well")
+
+
+class WellImage(_Model):
+    """An image (field of view) of a well, mapped from vendor metadata or the file name."""
+
+    well: WellId
+    ref: str = Field(min_length=1, max_length=1024)
+    field: int = Field(default=1, ge=1, le=999, description="Field of view within the well, 1-based")
+    source: ImageWellSource = "manual"
+
+
+class Exclusion(_Model):
+    well: WellId
+    reason: str = Field(min_length=3, max_length=200, description="Why the well is excluded (mandatory)")
+    created_at: datetime
+    client: str | None = None
+
+
+class ExperimentAnalysis(_Model):
+    """How the plate is analysed: the segmentation batch and the per-object readout."""
+
+    nuclear_channel: int = Field(default=0, ge=0, description="Channel segmented (nuclear stain)")
+    marker_channel: int | None = Field(
+        default=None, ge=0, description="Channel measured inside nuclei and in a cytoplasm ring (marker)"
+    )
+    z: int | Literal["max"] | None = Field(default=None, description="Z index, 'max' projection or middle plane")
+    params: SegmentationParams = Field(default_factory=SegmentationParams)
+    ring_px: int = Field(default=5, ge=1, le=50, description="Width of the cytoplasm ring around each nucleus")
+    positive_threshold: float | None = Field(
+        default=None,
+        allow_inf_nan=False,
+        description="Marker intensity above which a nucleus is positive; empty = 95th percentile of the "
+        "reference wells",
+    )
+    batch_id: str | None = Field(default=None, description="Segmentation batch of the plate (set by analyze)")
+
+
+class Experiment(_Model):
+    """``bia.experiment/1``: plate layout, conditions, replicates, images and exclusions; revisioned."""
+
+    schema_: Literal["bia.experiment/1"] = Field(default=EXPERIMENT_SCHEMA, alias="schema")
+    experiment_id: str = Field(pattern=r"^exp_\d{8}T\d{6}Z_[0-9a-f]{8}$")
+    name: str = Field(min_length=1, max_length=120)
+    revision: int = Field(ge=1, description="Increases by one with every accepted edit")
+    created_at: datetime
+    updated_at: datetime
+    client: str | None = Field(default=None, description="Client of the last accepted edit")
+    plate_format: PlateFormat = 96
+    reference_condition: ConditionId | None = Field(
+        default=None, description="Condition every other condition is compared with (vehicle)"
+    )
+    conditions: list[Condition] = Field(default_factory=list)
+    wells: list[WellAssignment] = Field(default_factory=list, description="Assigned wells, sorted by well")
+    images: list[WellImage] = Field(default_factory=list)
+    exclusions: list[Exclusion] = Field(default_factory=list)
+    analysis: ExperimentAnalysis = Field(default_factory=ExperimentAnalysis)
+
+
+class ExperimentSummary(_Model):
+    experiment_id: str
+    name: str
+    revision: int
+    updated_at: datetime
+    plate_format: PlateFormat
+    conditions: int = Field(ge=0)
+    wells: int = Field(ge=0)
+    images: int = Field(ge=0)
+    exclusions: int = Field(ge=0)
+    batch_id: str | None = None
+
+
+class CreateExperimentRequest(_Model):
+    name: str = Field(min_length=1, max_length=120)
+    plate_format: PlateFormat = 96
+
+
+class UpsertConditionOp(_Model):
+    op: Literal["upsert_condition"]
+    name: str = Field(min_length=1, max_length=80)
+    id: ConditionId | None = Field(default=None, description="Existing condition to change; new when absent")
+    compound: str | None = Field(default=None, max_length=80)
+    concentration: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    unit: str | None = Field(default=None, max_length=16)
+    color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$", description="Palette colour when absent")
+
+
+class RemoveConditionOp(_Model):
+    op: Literal["remove_condition"]
+    id: ConditionId
+
+
+class AssignWellsOp(_Model):
+    op: Literal["assign"]
+    wells: list[WellId] = Field(min_length=1, max_length=384)
+    condition: ConditionId | None = Field(description="Condition painted; null clears the wells")
+    replicate: int | None = Field(default=None, ge=1, le=99, description="Replicate; unchanged (or 1) when absent")
+
+
+class ExcludeWellsOp(_Model):
+    op: Literal["exclude"]
+    wells: list[WellId] = Field(min_length=1, max_length=384)
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=200)] = Field(
+        description="Why the wells are excluded (3-200 characters after trimming); shown in exports and Methods"
+    )
+
+
+class IncludeWellsOp(_Model):
+    op: Literal["include"]
+    wells: list[WellId] = Field(min_length=1, max_length=384)
+
+
+class SetReferenceOp(_Model):
+    op: Literal["set_reference"]
+    condition: ConditionId
+
+
+class SetImagesOp(_Model):
+    op: Literal["set_images"]
+    images: list[WellImage] = Field(max_length=BATCH_MAX_ITEMS)
+
+
+class SetAnalysisOp(_Model):
+    op: Literal["set_analysis"]
+    nuclear_channel: int | None = Field(default=None, ge=0)
+    marker_channel: int | None = Field(default=None, ge=0)
+    clear_marker: bool = Field(default=False, description="Remove the marker channel")
+    ring_px: int | None = Field(default=None, ge=1, le=50)
+    positive_threshold: float | None = Field(default=None, allow_inf_nan=False)
+    clear_threshold: bool = Field(default=False, description="Back to the automatic threshold")
+
+
+class ImportLayoutOp(_Model):
+    op: Literal["import_layout"]
+    csv: str = Field(max_length=MAX_LAYOUT_CSV_BYTES, description="Layout CSV text (well,condition,…,replicate)")
+
+
+class RestoreOp(_Model):
+    op: Literal["restore"]
+    revision: int = Field(ge=1, description="Earlier revision whose content becomes current (undo)")
+
+
+class RenameOp(_Model):
+    op: Literal["rename"]
+    name: str = Field(min_length=1, max_length=120)
+
+
+ExperimentOp = Annotated[
+    UpsertConditionOp
+    | RemoveConditionOp
+    | AssignWellsOp
+    | ExcludeWellsOp
+    | IncludeWellsOp
+    | SetReferenceOp
+    | SetImagesOp
+    | SetAnalysisOp
+    | ImportLayoutOp
+    | RestoreOp
+    | RenameOp,
+    Field(discriminator="op"),
+]
+
+
+class ExperimentEdit(_Model):
+    """Ops applied atomically to ``expected_revision``; a stale revision is ``REVISION_CONFLICT``."""
+
+    expected_revision: int = Field(ge=1)
+    ops: list[ExperimentOp] = Field(min_length=1, max_length=MAX_EXPERIMENT_OPS)
+
+
+class PlateImportItem(_Model):
+    ref: str
+    name: str
+    format: ImageFormat | None = None
+    well: WellId | None = None
+    field: int | None = Field(default=None, ge=1)
+    source: Literal["metadata", "filename"] | None = None
+    reason: str | None = Field(default=None, description="Why the file is not mapped or not readable")
+
+
+class PlateImportPreview(_Model):
+    """Proposed well mapping of a folder: confirm it with a ``set_images`` edit."""
+
+    folder: str
+    pattern: str | None = Field(default=None, description="Custom file-name pattern used (named groups row, col)")
+    items: list[PlateImportItem]
+    mapped: int = Field(ge=0)
+    unmapped: int = Field(ge=0)
+    formats: dict[str, int] = Field(description="Files per format")
+    metadata_source: str | None = Field(default=None, description="Vendor metadata used for wells, e.g. Zeiss CZI")
+
+
+class PlateImportRequest(_Model):
+    folder: str = Field(min_length=1, max_length=1024, description="Folder reference, e.g. file:f5/plate")
+    pattern: str | None = Field(
+        default=None, max_length=256, description="Custom file-name regex with named groups row, col (field)"
+    )
+
+
+class AnalyzeExperimentRequest(_Model):
+    """Segment every mapped image as one batch; ``expected_revision`` guards against a stale layout."""
+
+    expected_revision: int = Field(ge=1)
+    nuclear_channel: int | None = Field(default=None, ge=0)
+    marker_channel: int | None = Field(default=None, ge=0)
+    z: int | Literal["max"] | None = None
+    params: SegmentationParams = Field(default_factory=SegmentationParams)
+
+
+class GroupStats(_Model):
+    condition: ConditionId
+    name: str
+    n_wells: int = Field(ge=0, description="Wells analysed (excluded wells do not count)")
+    n_excluded: int = Field(ge=0)
+    n_objects: int = Field(ge=0)
+    median: float | None = None
+    q1: float | None = None
+    q3: float | None = None
+    mean: float | None = None
+    sd: float | None = None
+    tested: bool = Field(description="Part of the inferential test (at least 3 wells)")
+    reason: str | None = Field(default=None, description="Why the condition is descriptive only")
+
+
+class OmnibusTest(_Model):
+    test: Literal["kruskal_wallis", "welch_anova"]
+    statistic: float
+    df1: float
+    df2: float | None = None
+    p_value: float
+    groups: int = Field(ge=2)
+
+
+class Comparison(_Model):
+    condition: ConditionId
+    name: str
+    reference: ConditionId
+    n: int = Field(ge=0)
+    n_reference: int = Field(ge=0)
+    median_difference: float = Field(description="Median of the condition's wells minus the reference median")
+    cliffs_delta: float = Field(ge=-1, le=1, description="P(x > y) − P(x < y), condition x against reference y")
+    magnitude: EffectMagnitude
+    p_value: float = Field(description="Unadjusted two-sided p (Dunn z test or Games–Howell)")
+    p_adjusted: float = Field(description="Holm-adjusted (Dunn) or Games–Howell family-wise p")
+    significance: Significance
+
+
+class DoseResponseFit(_Model):
+    """Four-parameter logistic fit of per-well values against log10 concentration."""
+
+    compound: str
+    unit: str | None = None
+    ic50: float | None = Field(default=None, description="Half-maximal concentration (IC50/EC50) in `unit`")
+    ci_low: float | None = None
+    ci_high: float | None = None
+    log10_ic50_se: float | None = None
+    hill: float | None = None
+    top: float | None = None
+    bottom: float | None = None
+    r_squared: float | None = None
+    n_wells: int = Field(ge=0)
+    n_concentrations: int = Field(ge=0)
+    ci_method: str = Field(description="How the 95 % confidence interval was computed")
+    message: str | None = Field(default=None, description="Why no fit was reported")
+
+
+class QcCheck(_Model):
+    id: QcCheckId
+    status: QcStatus
+    value: float | None = None
+    threshold: str = Field(description="Rule the value is checked against")
+    detail: str
+    wells: list[WellId] = Field(
+        default_factory=list,
+        description="Flagged wells still included (suggested exclusions); flagged wells already excluded are "
+        "named in detail",
+    )
+
+
+class ExclusionNote(_Model):
+    well: WellId
+    reason: str
+
+
+class StatsFiles(_Model):
+    """Figures and exports of one result: ``uri`` + name is the MCP resource, ``url`` + name the REST path."""
+
+    key: str = Field(description="Result key (revision, metric, test and input digest)")
+    uri: str = Field(description="bia:// resource prefix, e.g. bia://experiments/{id}/files/{key}/")
+    url: str = Field(description="REST prefix, e.g. /api/experiments/{id}/files/{key}/")
+    figures: list[str] = Field(description="Figure files: SVG and PNG (300 dpi)")
+    exports: list[str] = Field(description="per_well.csv, tidy.csv, objects.csv, methods.txt")
+    screen: list[str] = Field(
+        default_factory=list,
+        description="Dark-theme SVGs of the Studio's Results panel (same data as the figures; not exports)",
+    )
+
+
+class StatsResult(_Model):
+    """``bia.stats/1``: per-well group comparison of one experiment revision (complete over REST and CLI; the
+    MCP tool shortens it to 16 KiB when needed and sets ``truncated``)."""
+
+    schema_: Literal["bia.stats/1"] = Field(default=STATS_SCHEMA, alias="schema")
+    experiment_id: str
+    revision: int = Field(ge=1)
+    batch_id: str | None = None
+    metric: StatsMetric
+    metric_label: str
+    metric_unit: str | None = None
+    unit_of_analysis: Literal["well"] = "well"
+    test_family: TestFamily
+    correction: Literal["holm", "games_howell"]
+    alpha: float = 0.05
+    reference: ConditionId | None = None
+    wells_total: int = Field(ge=0, description="Assigned wells")
+    wells_analysed: int = Field(ge=0, description="Assigned, not excluded, with at least one analysed image")
+    positive_threshold: float | None = Field(default=None, description="Marker threshold used for positive_pct")
+    groups: list[GroupStats]
+    omnibus: OmnibusTest | None = None
+    comparisons: list[Comparison]
+    dose_response: list[DoseResponseFit]
+    qc: list[QcCheck]
+    exclusions: list[ExclusionNote]
+    notes: list[str] = Field(description="Assumptions and refusals in plain language")
+    methods_text: str
+    files: StatsFiles
+    truncated: bool = Field(
+        default=False,
+        description="True only in a size-limited MCP result: some conditions or the Methods text were left out; "
+        "the complete result is files.uri + result.json",
+    )
+
+
+class WellRow(_Model):
+    """One well of the per-well table (all readouts; the unit of analysis)."""
+
+    well: WellId
+    condition: ConditionId | None = None
+    replicate: int | None = None
+    excluded: bool = False
+    exclusion_reason: str | None = None
+    images: int = Field(ge=0)
+    analysed_images: int = Field(ge=0)
+    count: float | None = Field(default=None, description="Nuclei per well (sum over fields)")
+    area: float | None = Field(default=None, description="Median nuclear area (µm², or px without pixel size)")
+    marker_mean: float | None = None
+    marker_ratio: float | None = None
+    positive_pct: float | None = None
+    focus: float | None = Field(default=None, description="Median focus score (variance of the Laplacian)")
+    run_ids: list[str] = Field(default_factory=list)
+
+
+class WellTable(_Model):
+    experiment_id: str
+    revision: int
+    batch_id: str | None = None
+    area_unit: Literal["µm²", "px"] | None = None
+    positive_threshold: float | None = None
+    rows: list[WellRow]
+
+
+class FixtureFile(_Model):
+    format: str
+    ref: str = Field(description="file: reference under the data root")
+    licence: str
+    credit: str
+    source: str
+    present: bool
+
+
+class PlateFixtureInfo(_Model):
+    """Fixture F5 (task_0014): a public multiwell plate with conditions plus one sample per vendor format."""
+
+    id: Literal["f5"] = "f5"
+    name: str
+    licence: str
+    citation: str
+    source: str
+    directory: str
+    plate_folder: str = Field(description="Folder of the plate images (data-root relative)")
+    plate_images: int = Field(ge=0, description="Plate images present")
+    plate_expected: int = Field(ge=0)
+    layout_csv: str = Field(description="Layout CSV derived from the published plate map (data-root relative)")
+    samples: list[FixtureFile]
+    ready: bool
+    fetch_command: str = "bia fixtures fetch f5"

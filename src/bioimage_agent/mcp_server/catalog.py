@@ -1,4 +1,4 @@
-"""The cold MCP catalog: eight typed tools, their argument models, resource templates and instructions.
+"""The cold MCP catalog: nine typed tools, their argument models, resource templates and instructions.
 
 The JSON Schemas are written by hand so the complete ``tools/list`` stays well
 inside its 8 KiB budget (generated pydantic schemas carry titles and ``$defs``
@@ -25,6 +25,7 @@ __all__ = [
     "TOOLS",
     "TOOL_NAMES",
     "CompareRunsArgs",
+    "ExperimentStatsArgs",
     "FindImagesArgs",
     "InspectImageArgs",
     "JobArgs",
@@ -43,7 +44,8 @@ INSTRUCTIONS: Final = (
     "Call overview first: it lists engines, accepted image references, recent runs and the next call. "
     "Typical flow: inspect_image, segment, job with action=wait until succeeded, then measurements "
     "with a filter such as area_um2 > 30; compare_runs compares a parent and a child run; "
-    "segment_batch runs a folder or an IDR dataset (find_images query idr-dataset:<id>). "
+    "segment_batch runs a folder or an IDR dataset (find_images query idr-dataset:<id>); "
+    "experiment_stats gives per-well statistics of a plate experiment. "
     "Failed calls return JSON {code,message,field,recovery}; follow recovery."
 )
 
@@ -142,6 +144,16 @@ class CompareRunsArgs(_Args):
     run_b: str = Field(min_length=1)
 
 
+STATS_METRICS: Final = ("marker_ratio", "marker_mean", "positive_pct", "count", "area")
+STATS_TESTS: Final = ("kruskal_dunn", "welch_games_howell")
+
+
+class ExperimentStatsArgs(_Args):
+    experiment_id: str = Field(min_length=1)
+    metric: Literal["marker_ratio", "marker_mean", "positive_pct", "count", "area"] | None = None
+    test_family: Literal["kruskal_dunn", "welch_games_howell"] = "kruskal_dunn"
+
+
 # --------------------------------------------------------------------------- hand-written schemas
 
 
@@ -194,15 +206,13 @@ _SEGMENT_SCHEMA = _object(
             "type": "string",
             "enum": ["cellpose", "bioimageio", "baseline"],
             "default": "cellpose",
-            "description": "cellpose nuclei; bioimageio: pinned bioimage.io U-Net (affable-shark) after "
-            "its self-test; baseline: Otsu + watershed, no weights",
+            "description": "bioimageio: pinned U-Net (affable-shark), self-tested; baseline: Otsu + watershed",
         },
         "diameter_px": {
             "type": "number",
             "minimum": DIAMETER_MIN_PX,
             "maximum": DIAMETER_MAX_PX,
-            "description": "Expected nucleus diameter in analysis pixels; default engine estimate. "
-            "cellpose and baseline only; bioimageio ignores it (native scale)",
+            "description": "Nucleus diameter in analysis pixels; default estimated; bioimageio ignores it",
         },
         "flow_threshold": {
             "type": "number",
@@ -302,6 +312,16 @@ _COMPARE_RUNS_SCHEMA = _object(
 )
 
 
+_EXPERIMENT_STATS_SCHEMA = _object(
+    {
+        "experiment_id": {"type": "string", "minLength": 1},
+        "metric": {"type": "string", "enum": list(STATS_METRICS)},
+        "test_family": {"type": "string", "enum": list(STATS_TESTS), "default": "kruskal_dunn"},
+    },
+    ("experiment_id",),
+)
+
+
 # --------------------------------------------------------------------------- tools
 
 
@@ -339,8 +359,8 @@ TOOLS: Final[dict[str, ToolSpec]] = {
         ToolSpec(
             "find_images",
             "List images under the local data root by name, or browse IDR: query idr-study:<text> lists "
-            "projects, idr-project:<id> datasets, idr-dataset:<id> images. Returns items [{ref,name,kind}], "
-            "total and next_cursor; pass it as cursor for the next page.",
+            "projects, idr-project:<id> datasets, idr-dataset:<id> images. Returns items, total and "
+            "next_cursor (pass as cursor).",
             _FIND_IMAGES_SCHEMA,
             FindImagesArgs,
             _READ_ONLY,
@@ -363,9 +383,8 @@ TOOLS: Final[dict[str, ToolSpec]] = {
         ),
         ToolSpec(
             "job",
-            "Job status (action=status), wait until finished or timeout_s (action=wait; repeat while "
-            "queued or running) or cancel. Terminal states: succeeded (then call measurements with "
-            "run_id), failed (see error), cancelled.",
+            "Job status, wait (up to timeout_s; repeat while queued or running) or cancel. Terminal: "
+            "succeeded (then measurements with run_id), failed (see error), cancelled.",
             _JOB_SCHEMA,
             JobArgs,
             _ADDITIVE,
@@ -373,33 +392,36 @@ TOOLS: Final[dict[str, ToolSpec]] = {
         ToolSpec(
             "measurements",
             "Per-object measurements of a succeeded run: total, matched, column summary and a page of "
-            "rows (next_cursor continues). filter: clauses <column> <op> <number> joined by and; ops > "
-            ">= < <= == !=. *_um and *_um2 columns need a pixel size (else UNITS_UNAVAILABLE: use *_px). "
-            "Full table: resource bia://runs/{run_id}/measurements.csv. Columns: "
-            + ", ".join(MEASUREMENT_COLUMNS)
-            + ".",
+            "rows (next_cursor continues). filter: <column> <op> <number> clauses joined by and (> >= < <= "
+            "== !=). *_um/*_um2 need a pixel size (else UNITS_UNAVAILABLE). Full table: resource "
+            "bia://runs/{run_id}/measurements.csv. Columns: " + ", ".join(MEASUREMENT_COLUMNS) + ".",
             _MEASUREMENTS_SCHEMA,
             MeasurementsArgs,
             _READ_ONLY,
         ),
         ToolSpec(
             "segment_batch",
-            "Segment up to 200 images as one batch, one image at a time; a failed image fails only its item. "
-            "Start with refs, or query/folder (as find_images), plus segment options; returns batch_id, "
-            "idempotency_key, counts and items. Same idempotency_key and arguments again = resume: only "
-            "failed or missing items run. With batch_id: action status, wait (timeout_s) or cancel (stops at "
-            "the next item); cursor pages items.",
+            "Segment up to 200 images (refs, or query/folder as find_images) one at a time; a failed image "
+            "fails only its item. Same idempotency_key and arguments = resume (only failed or missing items). "
+            "With batch_id: action status, wait or cancel (at the next item); cursor pages items.",
             _SEGMENT_BATCH_SCHEMA,
             SegmentBatchArgs,
             _ADDITIVE,
         ),
         ToolSpec(
             "compare_runs",
-            "Compare two runs (bia.compare/1): relation, object_count_delta (b-a), area distributions with "
-            "Wasserstein distance, objects matched at IoU 0.5 when both analysed the same plane, and the "
-            "changed manifest keys (params, engine, model, environment).",
+            "Compare two runs (bia.compare/1): relation, object_count_delta (b-a), area distributions "
+            "(Wasserstein), objects matched at IoU 0.5 on the same plane, changed manifest keys.",
             _COMPARE_RUNS_SCHEMA,
             CompareRunsArgs,
+            _READ_ONLY,
+        ),
+        ToolSpec(
+            "experiment_stats",
+            "Per-well plate statistics (bia.stats/1): conditions vs reference, Cliff's delta, IC50 with "
+            "95% CI, QC, Methods text; figures and CSVs are resources (files.uri + name).",
+            _EXPERIMENT_STATS_SCHEMA,
+            ExperimentStatsArgs,
             _READ_ONLY,
         ),
     )
@@ -434,5 +456,10 @@ RESOURCE_TEMPLATES: Final[tuple[types.ResourceTemplate, ...]] = (
         uri_template="bia://runs/{run_id}/manifest.json",
         description="Provenance record of a run (bia.run/1)",
         mime_type="application/json",
+    ),
+    types.ResourceTemplate(
+        name="experiment_file",
+        uri_template="bia://experiments/{experiment_id}/files/{key}/{name}",
+        description="Figure (SVG, PNG 300 dpi) or export (CSV, Methods) of an experiment_stats result",
     ),
 )

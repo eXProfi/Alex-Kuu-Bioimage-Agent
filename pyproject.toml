@@ -37,6 +37,8 @@ dependencies = [
     "scipy>=1.13",
     "scikit-image>=0.24",
     "pandas>=2.2",
+    # Statistics figures (SVG, PNG 300 dpi) of the Experiment tab (task_0014)
+    "matplotlib>=3.9",
     "cellpose>=3.1,<4",
     "torch>=2.4",
     "bioimageio-core>=0.12,<0.13",
@@ -49,6 +51,15 @@ bia = "bioimage_agent.cli:main"
 tracking = [
     "mlflow>=3.18,<4",
 ]
+# Vendor microscope formats (task_0014): native CZI, ND2 and LIF readers; Bio-Formats
+# (OIR, VSI) additionally needs a Java runtime and fetches its JAR from Maven Central once.
+microscope = [
+    "bioio>=3",
+    "bioio-czi>=2",
+    "bioio-nd2>=1",
+    "bioio-lif>=1",
+    "bioio-bioformats>=1",
+]
 napari = [
     "napari-ome-zarr>=0.10,<0.11",
     "napari[pyqt6]>=0.6,<0.11",
@@ -59,6 +70,8 @@ dev = [
     "ruff>=0.6",
     "pytest>=8.3",
     "jsonschema>=4.18,<5",
+    # Independent statistics parity check of task_0014 (tests and scripts only)
+    "scikit-posthocs>=0.11",
 ]
 
 [build-system]

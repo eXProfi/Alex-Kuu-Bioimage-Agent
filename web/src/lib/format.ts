@@ -25,6 +25,19 @@ export function formatMeasure(value: number | null | undefined, locale: string):
   return new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
 }
 
+/**
+ * Three significant digits for quantities whose unit is free text (IC50 in M, nM, µg/mL …):
+ * scientific notation below 0.001 and from 1e6, so 1.1e-8 M is never shown as 0.
+ */
+export function formatSignificant(value: number | null | undefined, locale: string, digits = 3): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const abs = Math.abs(value);
+  if (abs !== 0 && (abs < 0.001 || abs >= 1e6)) {
+    return new Intl.NumberFormat(locale, { notation: 'scientific', maximumSignificantDigits: digits }).format(value);
+  }
+  return new Intl.NumberFormat(locale, { maximumSignificantDigits: digits }).format(value);
+}
+
 /** Unit symbols used inside formatted numbers, per UI language (SI and IEC conventions of each language). */
 const UNIT_SYMBOLS = {
   en: { bytes: ['B', 'KB', 'MB', 'GB', 'TB'], s: 's', min: 'min' },

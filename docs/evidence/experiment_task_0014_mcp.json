@@ -1,0 +1,3690 @@
+{
+  "schema": "bia.mcp_smoke/1",
+  "passed": true,
+  "started_at": "2026-12-10T13:43:09.475675+00:00",
+  "finished_at": "2026-12-10T13:43:47.659522+00:00",
+  "duration_s": 38.18,
+  "target": {
+    "transport": "stdio",
+    "command": [
+      "<repo>/.venv/Scripts/python.exe",
+      "-m",
+      "bioimage_agent",
+      "mcp",
+      "--transport",
+      "stdio"
+    ]
+  },
+  "client": {
+    "name": "bia-mcp-smoke",
+    "version": "0.1.0",
+    "mode": "legacy (initialize handshake)"
+  },
+  "server": {
+    "name": "bioimage-agent",
+    "title": "Bioimage Agent Studio",
+    "version": "0.1.0",
+    "protocol_version": "2025-11-25",
+    "instructions_bytes": 576
+  },
+  "options": {
+    "offline": true,
+    "demo_data_command": [
+      "<repo>/.venv/Scripts/python.exe",
+      "-m",
+      "bioimage_agent",
+      "demo-data",
+      "--json"
+    ],
+    "ref": "file:demo/f2_synthetic.ome.tif",
+    "channel": null,
+    "engine": "baseline",
+    "level": null,
+    "timeout_s": 600.0,
+    "filter": "area_um2 > 30"
+  },
+  "budgets_bytes": {
+    "initialize": 2048,
+    "tools/list": 8192,
+    "overview": 4096,
+    "other results": 16384,
+    "overlay png": 524288
+  },
+  "totals": {
+    "requests": 38,
+    "request_bytes": 6287,
+    "response_bytes": 551360,
+    "max_response_bytes": {
+      "initialize": 848,
+      "tools/list": 8009,
+      "tools/call experiment_stats": 14045,
+      "resources/read": 380380,
+      "tools/call overview": 3836,
+      "tools/call find_images": 364,
+      "tools/call inspect_image": 819,
+      "tools/call segment": 269,
+      "tools/call job": 976,
+      "tools/call measurements": 8594,
+      "tools/call compare_runs": 1358,
+      "tools/call segment_batch": 745
+    }
+  },
+  "steps": [
+    {
+      "step": "demo_data",
+      "passed": true,
+      "budget_bytes": null,
+      "duration_ms": 11502.2,
+      "exchanges": [],
+      "summary": {
+        "command": [
+          "<repo>/.venv/Scripts/python.exe",
+          "-m",
+          "bioimage_agent",
+          "demo-data",
+          "--json"
+        ],
+        "exit_code": 0,
+        "refs": [
+          "file:demo/f2_synthetic.ome.tif"
+        ]
+      },
+      "checks": [
+        {
+          "name": "exit code 0",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "a list of local image references",
+          "passed": true,
+          "detail": [
+            "file:demo/f2_synthetic.ome.tif"
+          ]
+        }
+      ]
+    },
+    {
+      "step": "initialize",
+      "passed": true,
+      "budget_bytes": 2048,
+      "duration_ms": 16892.31,
+      "exchanges": [
+        {
+          "method": "initialize",
+          "target": null,
+          "request_bytes": 162,
+          "response_bytes": 848,
+          "latency_ms": 16862.15,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "name": "bioimage-agent",
+        "title": "Bioimage Agent Studio",
+        "version": "0.1.0",
+        "protocol_version": "2025-11-25",
+        "instructions_bytes": 576
+      },
+      "checks": [
+        {
+          "name": "server name bioimage-agent",
+          "passed": true,
+          "detail": "bioimage-agent"
+        },
+        {
+          "name": "instructions name overview",
+          "passed": true,
+          "detail": "Bioimage Agent Studio segments and measures cell nuclei in microscopy images. Call overview first: it lists engines, accepted image references, recent runs and the next call. Typical flow: inspect_image, segment, job with action=wait until succeeded, then measurements with a filter such as area_um2 > 30; compare_runs compares a parent and a child run; segment_batch runs a folder or an IDR dataset (find_images query idr-dataset:<id>); experiment_stats gives per-well statistics of a plate experiment. Failed calls return JSON {code,message,field,recovery}; follow recovery."
+        },
+        {
+          "name": "tools capability",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "resources capability",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "initialize response <= 2048 B",
+          "passed": true,
+          "detail": 848
+        }
+      ]
+    },
+    {
+      "step": "tools_list",
+      "passed": true,
+      "budget_bytes": 8192,
+      "duration_ms": 14.11,
+      "exchanges": [
+        {
+          "method": "tools/list",
+          "target": null,
+          "request_bytes": 46,
+          "response_bytes": 8009,
+          "latency_ms": 11.06,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "tools": [
+          "overview",
+          "find_images",
+          "inspect_image",
+          "segment",
+          "job",
+          "measurements",
+          "segment_batch",
+          "compare_runs",
+          "experiment_stats"
+        ]
+      },
+      "checks": [
+        {
+          "name": "exactly the nine product tools",
+          "passed": true,
+          "detail": [
+            "overview",
+            "find_images",
+            "inspect_image",
+            "segment",
+            "job",
+            "measurements",
+            "segment_batch",
+            "compare_runs",
+            "experiment_stats"
+          ]
+        },
+        {
+          "name": "object input schemas",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/list response <= 8192 B",
+          "passed": true,
+          "detail": 8009
+        }
+      ]
+    },
+    {
+      "step": "experiment_stats_kruskal_dunn",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 34.51,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "experiment_stats",
+          "request_bytes": 174,
+          "response_bytes": 13997,
+          "latency_ms": 29.5,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "result": {
+          "schema": "bia.stats/1",
+          "experiment_id": "exp_20261210T123501Z_67be06b1",
+          "revision": 5,
+          "batch_id": "batch_20261210T123557Z_fa7371ce",
+          "metric": "marker_ratio",
+          "metric_label": "Nuclear/cytoplasmic marker ratio",
+          "unit_of_analysis": "well",
+          "test_family": "kruskal_dunn",
+          "correction": "holm",
+          "alpha": 0.05,
+          "reference": "no-drug",
+          "wells_total": 96,
+          "wells_analysed": 93,
+          "groups": [
+            {
+              "condition": "no-drug",
+              "name": "No drug",
+              "n_wells": 15,
+              "n_excluded": 1,
+              "n_objects": 3092,
+              "median": 0.690523,
+              "q1": 0.678862,
+              "q3": 0.760053,
+              "mean": 0.714544,
+              "sd": 0.0518287,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-0.98-nm",
+              "name": "Wortmannin 0.98 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 951,
+              "median": 0.765898,
+              "q1": 0.742599,
+              "q3": 0.77762,
+              "mean": 0.75432,
+              "sd": 0.0465011,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-1.95-nm",
+              "name": "Wortmannin 1.95 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 869,
+              "median": 0.758944,
+              "q1": 0.747338,
+              "q3": 0.77607,
+              "mean": 0.764464,
+              "sd": 0.0221841,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-3.91-nm",
+              "name": "Wortmannin 3.91 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 887,
+              "median": 0.9246,
+              "q1": 0.910532,
+              "q3": 0.936662,
+              "mean": 0.922594,
+              "sd": 0.0186492,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-7.81-nm",
+              "name": "Wortmannin 7.81 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 865,
+              "median": 1.56631,
+              "q1": 1.4812,
+              "q3": 1.6597,
+              "mean": 1.57459,
+              "sd": 0.232362,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-15.63-nm",
+              "name": "Wortmannin 15.63 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 796,
+              "median": 3.43809,
+              "q1": 3.2681,
+              "q3": 3.68512,
+              "mean": 3.51513,
+              "sd": 0.332813,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-31.25-nm",
+              "name": "Wortmannin 31.25 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 778,
+              "median": 4.24657,
+              "q1": 4.15458,
+              "q3": 4.40369,
+              "mean": 4.31171,
+              "sd": 0.260407,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-62.5-nm",
+              "name": "Wortmannin 62.5 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 708,
+              "median": 4.36034,
+              "q1": 4.2293,
+              "q3": 4.43471,
+              "mean": 4.30368,
+              "sd": 0.194124,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-125-nm",
+              "name": "Wortmannin 125 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 780,
+              "median": 4.29242,
+              "q1": 4.22354,
+              "q3": 4.47036,
+              "mean": 4.40148,
+              "sd": 0.281519,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-150-nm",
+              "name": "Wortmannin 150 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 805,
+              "median": 4.35913,
+              "q1": 4.27846,
+              "q3": 4.44431,
+              "mean": 4.36364,
+              "sd": 0.20455,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-250-nm",
+              "name": "Wortmannin 250 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 769,
+              "median": 4.20223,
+              "q1": 4.0975,
+              "q3": 4.30565,
+              "mean": 4.20091,
+              "sd": 0.209933,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-0.31-um",
+              "name": "LY294002 0.31 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 753,
+              "median": 0.786302,
+              "q1": 0.762312,
+              "q3": 0.809427,
+              "mean": 0.785436,
+              "sd": 0.0297337,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-0.63-um",
+              "name": "LY294002 0.63 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 787,
+              "median": 0.752644,
+              "q1": 0.750949,
+              "q3": 0.758928,
+              "mean": 0.757234,
+              "sd": 0.0113669,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-1.25-um",
+              "name": "LY294002 1.25 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 901,
+              "median": 0.894081,
+              "q1": 0.854694,
+              "q3": 0.929597,
+              "mean": 0.89021,
+              "sd": 0.0558044,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-2.5-um",
+              "name": "LY294002 2.5 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 762,
+              "median": 1.29568,
+              "q1": 1.15667,
+              "q3": 1.39596,
+              "mean": 1.25695,
+              "sd": 0.20676,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-5-um",
+              "name": "LY294002 5 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 772,
+              "median": 2.85291,
+              "q1": 2.73269,
+              "q3": 2.93918,
+              "mean": 2.81896,
+              "sd": 0.188591,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-10-um",
+              "name": "LY294002 10 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 707,
+              "median": 4.16653,
+              "q1": 4.08144,
+              "q3": 4.27008,
+              "mean": 4.185,
+              "sd": 0.219711,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-20-um",
+              "name": "LY294002 20 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 800,
+              "median": 4.42134,
+              "q1": 4.2866,
+              "q3": 4.5766,
+              "mean": 4.44186,
+              "sd": 0.185803,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-40-um",
+              "name": "LY294002 40 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 642,
+              "median": 4.52821,
+              "q1": 4.37141,
+              "q3": 4.7447,
+              "mean": 4.5879,
+              "sd": 0.28368,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-80-um",
+              "name": "LY294002 80 µM",
+              "n_wells": 6,
+              "n_excluded": 2,
+              "n_objects": 1313,
+              "median": 4.4575,
+              "q1": 4.34816,
+              "q3": 4.51613,
+              "mean": 4.45631,
+              "sd": 0.173311,
+              "tested": true
+            }
+          ],
+          "omnibus": {
+            "test": "kruskal_wallis",
+            "statistic": 84.6338,
+            "df1": 19.0,
+            "p_value": 2.91831e-10,
+            "groups": 20
+          },
+          "comparisons": [
+            {
+              "condition": "wortmannin-0.98-nm",
+              "name": "Wortmannin 0.98 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.075375,
+              "cliffs_delta": 0.433333,
+              "magnitude": "medium",
+              "p_value": 0.620677,
+              "p_adjusted": 1.0,
+              "significance": "ns"
+            },
+            {
+              "condition": "wortmannin-1.95-nm",
+              "name": "Wortmannin 1.95 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.068421,
+              "cliffs_delta": 0.533333,
+              "magnitude": "large",
+              "p_value": 0.65595,
+              "p_adjusted": 1.0,
+              "significance": "ns"
+            },
+            {
+              "condition": "wortmannin-3.91-nm",
+              "name": "Wortmannin 3.91 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.234077,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.110111,
+              "p_adjusted": 0.660664,
+              "significance": "ns"
+            },
+            {
+              "condition": "wortmannin-7.81-nm",
+              "name": "Wortmannin 7.81 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.875792,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.0285062,
+              "p_adjusted": 0.22805,
+              "significance": "ns"
+            },
+            {
+              "condition": "wortmannin-15.63-nm",
+              "name": "Wortmannin 15.63 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 2.74756,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.0053892,
+              "p_adjusted": 0.053892,
+              "significance": "ns"
+            },
+            {
+              "condition": "wortmannin-31.25-nm",
+              "name": "Wortmannin 31.25 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.55604,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.000102075,
+              "p_adjusted": 0.00132698,
+              "significance": "**"
+            },
+            {
+              "condition": "wortmannin-62.5-nm",
+              "name": "Wortmannin 62.5 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.66981,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 5.88728e-05,
+              "p_adjusted": 0.000824219,
+              "significance": "***"
+            },
+            {
+              "condition": "wortmannin-125-nm",
+              "name": "Wortmannin 125 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.60189,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 3.33986e-05,
+              "p_adjusted": 0.000534378,
+              "significance": "***"
+            },
+            {
+              "condition": "wortmannin-150-nm",
+              "name": "Wortmannin 150 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.6686,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 3.33986e-05,
+              "p_adjusted": 0.000534378,
+              "significance": "***"
+            },
+            {
+              "condition": "wortmannin-250-nm",
+              "name": "Wortmannin 250 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.51171,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.000292053,
+              "p_adjusted": 0.00350463,
+              "significance": "**"
+            },
+            {
+              "condition": "ly294002-0.31-um",
+              "name": "LY294002 0.31 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.095779,
+              "cliffs_delta": 0.733333,
+              "magnitude": "large",
+              "p_value": 0.391442,
+              "p_adjusted": 1.0,
+              "significance": "ns"
+            },
+            {
+              "condition": "ly294002-0.63-um",
+              "name": "LY294002 0.63 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.0621205,
+              "cliffs_delta": 0.433333,
+              "magnitude": "medium",
+              "p_value": 0.704189,
+              "p_adjusted": 1.0,
+              "significance": "ns"
+            },
+            {
+              "condition": "ly294002-1.25-um",
+              "name": "LY294002 1.25 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.203558,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.125558,
+              "p_adjusted": 0.660664,
+              "significance": "ns"
+            },
+            {
+              "condition": "ly294002-2.5-um",
+              "name": "LY294002 2.5 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.605157,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.0462909,
+              "p_adjusted": 0.324037,
+              "significance": "ns"
+            },
+            {
+              "condition": "ly294002-5-um",
+              "name": "LY294002 5 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 2.16239,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.0128998,
+              "p_adjusted": 0.116098,
+              "significance": "ns"
+            },
+            {
+              "condition": "ly294002-10-um",
+              "name": "LY294002 10 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.476,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.000375957,
+              "p_adjusted": 0.00413553,
+              "significance": "**"
+            },
+            {
+              "condition": "ly294002-20-um",
+              "name": "LY294002 20 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.73081,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 1.19007e-05,
+              "p_adjusted": 0.000202312,
+              "significance": "***"
+            },
+            {
+              "condition": "ly294002-40-um",
+              "name": "LY294002 40 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.83769,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 2.12127e-06,
+              "p_adjusted": 3.81828e-05,
+              "significance": "***"
+            },
+            {
+              "condition": "ly294002-80-um",
+              "name": "LY294002 80 µM",
+              "reference": "no-drug",
+              "n": 6,
+              "n_reference": 15,
+              "median_difference": 3.76698,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 1.75774e-07,
+              "p_adjusted": 3.33971e-06,
+              "significance": "***"
+            }
+          ],
+          "dose_response": [
+            {
+              "compound": "Wortmannin",
+              "unit": "nM",
+              "ic50": 11.0681,
+              "ci_low": 10.2593,
+              "ci_high": 11.9406,
+              "log10_ic50_se": 0.0162487,
+              "hill": -3.54437,
+              "top": 4.33361,
+              "bottom": 0.78,
+              "r_squared": 0.98588,
+              "n_wells": 40,
+              "n_concentrations": 10,
+              "ci_method": "Wald CI of log10 IC50 (asymptotic SE, t with n−4 df), back-transformed"
+            },
+            {
+              "compound": "LY294002",
+              "unit": "µM",
+              "ic50": 4.69494,
+              "ci_low": 4.41017,
+              "ci_high": 4.99809,
+              "log10_ic50_se": 0.0133716,
+              "hill": -3.05663,
+              "top": 4.50694,
+              "bottom": 0.785436,
+              "r_squared": 0.991036,
+              "n_wells": 38,
+              "n_concentrations": 9,
+              "ci_method": "Wald CI of log10 IC50 (asymptotic SE, t with n−4 df), back-transformed"
+            }
+          ],
+          "qc": [
+            {
+              "id": "focus",
+              "status": "pass",
+              "value": 0.00279152,
+              "threshold": "focus ≥ median − 3·MAD = 0.001104",
+              "detail": "Median focus 0.002792, range 0.001745–0.005665; 0 of 96 wells below the bound (suggested for exclusion).",
+              "wells": []
+            },
+            {
+              "id": "count_outliers",
+              "status": "warn",
+              "value": 200.0,
+              "threshold": "Q1 − 3·IQR ≤ nuclei ≤ Q3 + 3·IQR (76.25–323)",
+              "detail": "Median 200 nuclei per well; 3 of 96 wells outside.",
+              "wells": [
+                "A01",
+                "G01",
+                "H01"
+              ]
+            },
+            {
+              "id": "edge_effect",
+              "status": "pass",
+              "value": 1.007,
+              "threshold": "0.91 ≤ periphery/centre ≤ 1.10",
+              "detail": "Median of edge wells / interior wells after dividing each well by its condition median: 1.007 (33 edge, 60 interior wells).",
+              "wells": []
+            }
+          ],
+          "exclusions": [
+            {
+              "well": "A01",
+              "reason": "QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate"
+            },
+            {
+              "well": "G01",
+              "reason": "QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate"
+            },
+            {
+              "well": "H01",
+              "reason": "QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate"
+            }
+          ],
+          "notes": [
+            "Unit of analysis: the well (not the cell), to avoid pseudoreplication; cell-level values are shown descriptively and are not tested."
+          ],
+          "methods_text": "Nuclei were segmented in DNA (DRAQ) with the cellpose engine (cellpose 3.1.1.3, torch 2.15.0+cpu; model nuclei, diameter 10.5248 px) in 96 images of plate “BBBC013 FKHR-GFP translocation (plate 1)” (96-well, layout revision 5, batch batch_20261210T123557Z_fa7371ce). The marker (channel 0) was measured as the mean intensity inside each nucleus and in a 5-pixel cytoplasmic ring around it; their ratio is the nuclear/cytoplasmic ratio. Nuclear/cytoplasmic marker ratio was computed per well as the median over the nuclei of each well; the well is the unit of analysis (93 wells in 20 conditions). 3 wells were excluded before analysis: A01 (QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate); G01 (QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate); H01 (QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate). Conditions were compared by a Kruskal–Wallis test (H = 84.6, df = 19, p < 0.0001) followed by Dunn's test against No drug with Holm correction for 19 comparisons. Effect sizes are Cliff's delta; significance at α = 0.05 on adjusted p-values. Wortmannin: a four-parameter logistic fit (nonlinear least squares, 40 wells, 10 concentrations) gave IC50 = 11.1 nM (95 % CI 10.3–11.9, Wald interval of log10 IC50). LY294002: a four-parameter logistic fit (nonlinear least squares, 38 wells, 9 concentrations) gave IC50 = 4.69 µM (95 % CI 4.41–5.00, Wald interval of log10 IC50). Analysis: Bioimage Agent Studio 0.1.0, SciPy 1.18.1, NumPy 2.0.2.",
+          "files": {
+            "key": "r5-marker_ratio-kruskal_dunn-fea4b9e0e8",
+            "uri": "bia://experiments/exp_20261210T123501Z_67be06b1/files/r5-marker_ratio-kruskal_dunn-fea4b9e0e8/",
+            "url": "/api/experiments/exp_20261210T123501Z_67be06b1/files/r5-marker_ratio-kruskal_dunn-fea4b9e0e8/",
+            "figures": [
+              "conditions.svg",
+              "conditions.png",
+              "dose_response.svg",
+              "dose_response.png",
+              "heatmap.svg",
+              "heatmap.png",
+              "objects.svg",
+              "objects.png"
+            ],
+            "exports": [
+              "per_well.csv",
+              "tidy.csv",
+              "objects.csv",
+              "methods.txt"
+            ]
+          }
+        },
+        "result_bytes": 12508
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "schema bia.stats/1",
+          "passed": true,
+          "detail": "bia.stats/1"
+        },
+        {
+          "name": "same experiment",
+          "passed": true,
+          "detail": "exp_20261210T123501Z_67be06b1"
+        },
+        {
+          "name": "test_family kruskal_dunn",
+          "passed": true,
+          "detail": "kruskal_dunn"
+        },
+        {
+          "name": "unit of analysis is the well",
+          "passed": true,
+          "detail": "well"
+        },
+        {
+          "name": "files.uri names the experiment",
+          "passed": true,
+          "detail": "bia://experiments/exp_20261210T123501Z_67be06b1/files/r5-marker_ratio-kruskal_dunn-fea4b9e0e8/"
+        },
+        {
+          "name": "comparisons present",
+          "passed": true,
+          "detail": 19
+        },
+        {
+          "name": "tools/call experiment_stats response <= 16384 B",
+          "passed": true,
+          "detail": 13997
+        }
+      ]
+    },
+    {
+      "step": "experiment_stats_welch_games_howell",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 32.84,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "experiment_stats",
+          "request_bytes": 180,
+          "response_bytes": 14045,
+          "latency_ms": 27.52,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "result": {
+          "schema": "bia.stats/1",
+          "experiment_id": "exp_20261210T123501Z_67be06b1",
+          "revision": 5,
+          "batch_id": "batch_20261210T123557Z_fa7371ce",
+          "metric": "marker_ratio",
+          "metric_label": "Nuclear/cytoplasmic marker ratio",
+          "unit_of_analysis": "well",
+          "test_family": "welch_games_howell",
+          "correction": "games_howell",
+          "alpha": 0.05,
+          "reference": "no-drug",
+          "wells_total": 96,
+          "wells_analysed": 93,
+          "groups": [
+            {
+              "condition": "no-drug",
+              "name": "No drug",
+              "n_wells": 15,
+              "n_excluded": 1,
+              "n_objects": 3092,
+              "median": 0.690523,
+              "q1": 0.678862,
+              "q3": 0.760053,
+              "mean": 0.714544,
+              "sd": 0.0518287,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-0.98-nm",
+              "name": "Wortmannin 0.98 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 951,
+              "median": 0.765898,
+              "q1": 0.742599,
+              "q3": 0.77762,
+              "mean": 0.75432,
+              "sd": 0.0465011,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-1.95-nm",
+              "name": "Wortmannin 1.95 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 869,
+              "median": 0.758944,
+              "q1": 0.747338,
+              "q3": 0.77607,
+              "mean": 0.764464,
+              "sd": 0.0221841,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-3.91-nm",
+              "name": "Wortmannin 3.91 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 887,
+              "median": 0.9246,
+              "q1": 0.910532,
+              "q3": 0.936662,
+              "mean": 0.922594,
+              "sd": 0.0186492,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-7.81-nm",
+              "name": "Wortmannin 7.81 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 865,
+              "median": 1.56631,
+              "q1": 1.4812,
+              "q3": 1.6597,
+              "mean": 1.57459,
+              "sd": 0.232362,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-15.63-nm",
+              "name": "Wortmannin 15.63 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 796,
+              "median": 3.43809,
+              "q1": 3.2681,
+              "q3": 3.68512,
+              "mean": 3.51513,
+              "sd": 0.332813,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-31.25-nm",
+              "name": "Wortmannin 31.25 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 778,
+              "median": 4.24657,
+              "q1": 4.15458,
+              "q3": 4.40369,
+              "mean": 4.31171,
+              "sd": 0.260407,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-62.5-nm",
+              "name": "Wortmannin 62.5 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 708,
+              "median": 4.36034,
+              "q1": 4.2293,
+              "q3": 4.43471,
+              "mean": 4.30368,
+              "sd": 0.194124,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-125-nm",
+              "name": "Wortmannin 125 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 780,
+              "median": 4.29242,
+              "q1": 4.22354,
+              "q3": 4.47036,
+              "mean": 4.40148,
+              "sd": 0.281519,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-150-nm",
+              "name": "Wortmannin 150 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 805,
+              "median": 4.35913,
+              "q1": 4.27846,
+              "q3": 4.44431,
+              "mean": 4.36364,
+              "sd": 0.20455,
+              "tested": true
+            },
+            {
+              "condition": "wortmannin-250-nm",
+              "name": "Wortmannin 250 nM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 769,
+              "median": 4.20223,
+              "q1": 4.0975,
+              "q3": 4.30565,
+              "mean": 4.20091,
+              "sd": 0.209933,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-0.31-um",
+              "name": "LY294002 0.31 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 753,
+              "median": 0.786302,
+              "q1": 0.762312,
+              "q3": 0.809427,
+              "mean": 0.785436,
+              "sd": 0.0297337,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-0.63-um",
+              "name": "LY294002 0.63 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 787,
+              "median": 0.752644,
+              "q1": 0.750949,
+              "q3": 0.758928,
+              "mean": 0.757234,
+              "sd": 0.0113669,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-1.25-um",
+              "name": "LY294002 1.25 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 901,
+              "median": 0.894081,
+              "q1": 0.854694,
+              "q3": 0.929597,
+              "mean": 0.89021,
+              "sd": 0.0558044,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-2.5-um",
+              "name": "LY294002 2.5 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 762,
+              "median": 1.29568,
+              "q1": 1.15667,
+              "q3": 1.39596,
+              "mean": 1.25695,
+              "sd": 0.20676,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-5-um",
+              "name": "LY294002 5 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 772,
+              "median": 2.85291,
+              "q1": 2.73269,
+              "q3": 2.93918,
+              "mean": 2.81896,
+              "sd": 0.188591,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-10-um",
+              "name": "LY294002 10 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 707,
+              "median": 4.16653,
+              "q1": 4.08144,
+              "q3": 4.27008,
+              "mean": 4.185,
+              "sd": 0.219711,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-20-um",
+              "name": "LY294002 20 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 800,
+              "median": 4.42134,
+              "q1": 4.2866,
+              "q3": 4.5766,
+              "mean": 4.44186,
+              "sd": 0.185803,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-40-um",
+              "name": "LY294002 40 µM",
+              "n_wells": 4,
+              "n_excluded": 0,
+              "n_objects": 642,
+              "median": 4.52821,
+              "q1": 4.37141,
+              "q3": 4.7447,
+              "mean": 4.5879,
+              "sd": 0.28368,
+              "tested": true
+            },
+            {
+              "condition": "ly294002-80-um",
+              "name": "LY294002 80 µM",
+              "n_wells": 6,
+              "n_excluded": 2,
+              "n_objects": 1313,
+              "median": 4.4575,
+              "q1": 4.34816,
+              "q3": 4.51613,
+              "mean": 4.45631,
+              "sd": 0.173311,
+              "tested": true
+            }
+          ],
+          "omnibus": {
+            "test": "welch_anova",
+            "statistic": 408.614,
+            "df1": 19.0,
+            "df2": 23.153,
+            "p_value": 8.51142e-25,
+            "groups": 20
+          },
+          "comparisons": [
+            {
+              "condition": "wortmannin-0.98-nm",
+              "name": "Wortmannin 0.98 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.075375,
+              "cliffs_delta": 0.433333,
+              "magnitude": "medium",
+              "p_value": 0.965845,
+              "p_adjusted": 0.965845,
+              "significance": "ns"
+            },
+            {
+              "condition": "wortmannin-1.95-nm",
+              "name": "Wortmannin 1.95 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.068421,
+              "cliffs_delta": 0.533333,
+              "magnitude": "large",
+              "p_value": 0.407922,
+              "p_adjusted": 0.407922,
+              "significance": "ns"
+            },
+            {
+              "condition": "wortmannin-3.91-nm",
+              "name": "Wortmannin 3.91 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.234077,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 2.76783e-07,
+              "p_adjusted": 2.76783e-07,
+              "significance": "***"
+            },
+            {
+              "condition": "wortmannin-7.81-nm",
+              "name": "Wortmannin 7.81 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.875792,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.0586791,
+              "p_adjusted": 0.0586791,
+              "significance": "ns"
+            },
+            {
+              "condition": "wortmannin-15.63-nm",
+              "name": "Wortmannin 15.63 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 2.74756,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.00554012,
+              "p_adjusted": 0.00554012,
+              "significance": "**"
+            },
+            {
+              "condition": "wortmannin-31.25-nm",
+              "name": "Wortmannin 31.25 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.55604,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.00120096,
+              "p_adjusted": 0.00120096,
+              "significance": "**"
+            },
+            {
+              "condition": "wortmannin-62.5-nm",
+              "name": "Wortmannin 62.5 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.66981,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.000447383,
+              "p_adjusted": 0.000447383,
+              "significance": "***"
+            },
+            {
+              "condition": "wortmannin-125-nm",
+              "name": "Wortmannin 125 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.60189,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.00143325,
+              "p_adjusted": 0.00143325,
+              "significance": "**"
+            },
+            {
+              "condition": "wortmannin-150-nm",
+              "name": "Wortmannin 150 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.6686,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.000510858,
+              "p_adjusted": 0.000510858,
+              "significance": "***"
+            },
+            {
+              "condition": "wortmannin-250-nm",
+              "name": "Wortmannin 250 nM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.51171,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.000643465,
+              "p_adjusted": 0.000643465,
+              "significance": "***"
+            },
+            {
+              "condition": "ly294002-0.31-um",
+              "name": "LY294002 0.31 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.095779,
+              "cliffs_delta": 0.733333,
+              "magnitude": "large",
+              "p_value": 0.209316,
+              "p_adjusted": 0.209316,
+              "significance": "ns"
+            },
+            {
+              "condition": "ly294002-0.63-um",
+              "name": "LY294002 0.63 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.0621205,
+              "cliffs_delta": 0.433333,
+              "magnitude": "medium",
+              "p_value": 0.357182,
+              "p_adjusted": 0.357182,
+              "significance": "ns"
+            },
+            {
+              "condition": "ly294002-1.25-um",
+              "name": "LY294002 1.25 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.203558,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.0661875,
+              "p_adjusted": 0.0661875,
+              "significance": "ns"
+            },
+            {
+              "condition": "ly294002-2.5-um",
+              "name": "LY294002 2.5 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 0.605157,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.146387,
+              "p_adjusted": 0.146387,
+              "significance": "ns"
+            },
+            {
+              "condition": "ly294002-5-um",
+              "name": "LY294002 5 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 2.16239,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.00211186,
+              "p_adjusted": 0.00211186,
+              "significance": "**"
+            },
+            {
+              "condition": "ly294002-10-um",
+              "name": "LY294002 10 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.476,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.000762462,
+              "p_adjusted": 0.000762462,
+              "significance": "***"
+            },
+            {
+              "condition": "ly294002-20-um",
+              "name": "LY294002 20 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.73081,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.000339989,
+              "p_adjusted": 0.000339989,
+              "significance": "***"
+            },
+            {
+              "condition": "ly294002-40-um",
+              "name": "LY294002 40 µM",
+              "reference": "no-drug",
+              "n": 4,
+              "n_reference": 15,
+              "median_difference": 3.83769,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 0.00126488,
+              "p_adjusted": 0.00126488,
+              "significance": "**"
+            },
+            {
+              "condition": "ly294002-80-um",
+              "name": "LY294002 80 µM",
+              "reference": "no-drug",
+              "n": 6,
+              "n_reference": 15,
+              "median_difference": 3.76698,
+              "cliffs_delta": 1.0,
+              "magnitude": "large",
+              "p_value": 6.01935e-07,
+              "p_adjusted": 6.01935e-07,
+              "significance": "***"
+            }
+          ],
+          "dose_response": [
+            {
+              "compound": "Wortmannin",
+              "unit": "nM",
+              "ic50": 11.0681,
+              "ci_low": 10.2593,
+              "ci_high": 11.9406,
+              "log10_ic50_se": 0.0162487,
+              "hill": -3.54437,
+              "top": 4.33361,
+              "bottom": 0.78,
+              "r_squared": 0.98588,
+              "n_wells": 40,
+              "n_concentrations": 10,
+              "ci_method": "Wald CI of log10 IC50 (asymptotic SE, t with n−4 df), back-transformed"
+            },
+            {
+              "compound": "LY294002",
+              "unit": "µM",
+              "ic50": 4.69494,
+              "ci_low": 4.41017,
+              "ci_high": 4.99809,
+              "log10_ic50_se": 0.0133716,
+              "hill": -3.05663,
+              "top": 4.50694,
+              "bottom": 0.785436,
+              "r_squared": 0.991036,
+              "n_wells": 38,
+              "n_concentrations": 9,
+              "ci_method": "Wald CI of log10 IC50 (asymptotic SE, t with n−4 df), back-transformed"
+            }
+          ],
+          "qc": [
+            {
+              "id": "focus",
+              "status": "pass",
+              "value": 0.00279152,
+              "threshold": "focus ≥ median − 3·MAD = 0.001104",
+              "detail": "Median focus 0.002792, range 0.001745–0.005665; 0 of 96 wells below the bound (suggested for exclusion).",
+              "wells": []
+            },
+            {
+              "id": "count_outliers",
+              "status": "warn",
+              "value": 200.0,
+              "threshold": "Q1 − 3·IQR ≤ nuclei ≤ Q3 + 3·IQR (76.25–323)",
+              "detail": "Median 200 nuclei per well; 3 of 96 wells outside.",
+              "wells": [
+                "A01",
+                "G01",
+                "H01"
+              ]
+            },
+            {
+              "id": "edge_effect",
+              "status": "pass",
+              "value": 1.007,
+              "threshold": "0.91 ≤ periphery/centre ≤ 1.10",
+              "detail": "Median of edge wells / interior wells after dividing each well by its condition median: 1.007 (33 edge, 60 interior wells).",
+              "wells": []
+            }
+          ],
+          "exclusions": [
+            {
+              "well": "A01",
+              "reason": "QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate"
+            },
+            {
+              "well": "G01",
+              "reason": "QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate"
+            },
+            {
+              "well": "H01",
+              "reason": "QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate"
+            }
+          ],
+          "notes": [
+            "Unit of analysis: the well (not the cell), to avoid pseudoreplication; cell-level values are shown descriptively and are not tested."
+          ],
+          "methods_text": "Nuclei were segmented in DNA (DRAQ) with the cellpose engine (cellpose 3.1.1.3, torch 2.15.0+cpu; model nuclei, diameter 10.5248 px) in 96 images of plate “BBBC013 FKHR-GFP translocation (plate 1)” (96-well, layout revision 5, batch batch_20261210T123557Z_fa7371ce). The marker (channel 0) was measured as the mean intensity inside each nucleus and in a 5-pixel cytoplasmic ring around it; their ratio is the nuclear/cytoplasmic ratio. Nuclear/cytoplasmic marker ratio was computed per well as the median over the nuclei of each well; the well is the unit of analysis (93 wells in 20 conditions). 3 wells were excluded before analysis: A01 (QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate); G01 (QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate); H01 (QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate). Conditions were compared by Welch's ANOVA (F = 409, df = 19, 23.2, p < 0.0001) followed by Games–Howell comparisons against No drug. Effect sizes are Cliff's delta; significance at α = 0.05 on adjusted p-values. Wortmannin: a four-parameter logistic fit (nonlinear least squares, 40 wells, 10 concentrations) gave IC50 = 11.1 nM (95 % CI 10.3–11.9, Wald interval of log10 IC50). LY294002: a four-parameter logistic fit (nonlinear least squares, 38 wells, 9 concentrations) gave IC50 = 4.69 µM (95 % CI 4.41–5.00, Wald interval of log10 IC50). Analysis: Bioimage Agent Studio 0.1.0, SciPy 1.18.1, NumPy 2.0.2.",
+          "files": {
+            "key": "r5-marker_ratio-welch_games_howell-9ee0aa37b5",
+            "uri": "bia://experiments/exp_20261210T123501Z_67be06b1/files/r5-marker_ratio-welch_games_howell-9ee0aa37b5/",
+            "url": "/api/experiments/exp_20261210T123501Z_67be06b1/files/r5-marker_ratio-welch_games_howell-9ee0aa37b5/",
+            "figures": [
+              "conditions.svg",
+              "conditions.png",
+              "dose_response.svg",
+              "dose_response.png",
+              "heatmap.svg",
+              "heatmap.png",
+              "objects.svg",
+              "objects.png"
+            ],
+            "exports": [
+              "per_well.csv",
+              "tidy.csv",
+              "objects.csv",
+              "methods.txt"
+            ]
+          }
+        },
+        "result_bytes": 12554
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "schema bia.stats/1",
+          "passed": true,
+          "detail": "bia.stats/1"
+        },
+        {
+          "name": "same experiment",
+          "passed": true,
+          "detail": "exp_20261210T123501Z_67be06b1"
+        },
+        {
+          "name": "test_family welch_games_howell",
+          "passed": true,
+          "detail": "welch_games_howell"
+        },
+        {
+          "name": "unit of analysis is the well",
+          "passed": true,
+          "detail": "well"
+        },
+        {
+          "name": "files.uri names the experiment",
+          "passed": true,
+          "detail": "bia://experiments/exp_20261210T123501Z_67be06b1/files/r5-marker_ratio-welch_games_howell-9ee0aa37b5/"
+        },
+        {
+          "name": "comparisons present",
+          "passed": true,
+          "detail": 19
+        },
+        {
+          "name": "tools/call experiment_stats response <= 16384 B",
+          "passed": true,
+          "detail": 14045
+        }
+      ]
+    },
+    {
+      "step": "experiment_resources",
+      "passed": true,
+      "budget_bytes": null,
+      "duration_ms": 70.89,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://experiments/exp_20261210T123501Z_67be06b1/files/r5-marker_ratio-kruskal_dunn-fea4b9e0e8/per_well.csv",
+          "request_bytes": 176,
+          "response_bytes": 9883,
+          "latency_ms": 18.54,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "target": "bia://experiments/exp_20261210T123501Z_67be06b1/files/r5-marker_ratio-kruskal_dunn-fea4b9e0e8/conditions.png",
+          "request_bytes": 178,
+          "response_bytes": 380380,
+          "latency_ms": 36.59,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "per_well_header": "well,row,column,condition,compound,concentration,unit,replicate,excluded,exclusion_reason,images,analysed_images,count,area,marker_mean,marker_ratio,positive_pct,focus",
+        "per_well_rows": 96,
+        "figure": "conditions.png",
+        "png_bytes": 285134,
+        "mime": "image/png"
+      },
+      "checks": [
+        {
+          "name": "per_well.csv starts with the well column",
+          "passed": true,
+          "detail": "well,row,column,condition,compound,concentration,unit,replicate,excluded,exclusion_reason,images,analysed_images,count,area,marker_mean,marker_ratio,positive_pct,focus"
+        },
+        {
+          "name": "one row per assigned well",
+          "passed": true,
+          "detail": 96
+        },
+        {
+          "name": "a PNG figure is listed",
+          "passed": true,
+          "detail": [
+            "conditions.svg",
+            "conditions.png",
+            "dose_response.svg",
+            "dose_response.png",
+            "heatmap.svg",
+            "heatmap.png",
+            "objects.svg",
+            "objects.png"
+          ]
+        },
+        {
+          "name": "PNG signature",
+          "passed": true,
+          "detail": "89504e470d0a1a0a"
+        },
+        {
+          "name": "PNG <= 524288 B",
+          "passed": true,
+          "detail": 285134
+        },
+        {
+          "name": "PNG at 300 dpi (11811 px/m)",
+          "passed": true,
+          "detail": 11811
+        }
+      ]
+    },
+    {
+      "step": "overview",
+      "passed": true,
+      "budget_bytes": 4096,
+      "duration_ms": 65.93,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "overview",
+          "request_bytes": 90,
+          "response_bytes": 3836,
+          "latency_ms": 64.04,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "version": "0.1.0",
+        "engines": {
+          "cellpose": true,
+          "bioimageio": true,
+          "baseline": true
+        },
+        "recent_runs": 5,
+        "queue": {
+          "running": 0,
+          "queued": 0,
+          "capacity": 8
+        },
+        "next": "measurements {\"run_id\":\"run_20261210T134234Z_59dedc4c\",\"limit\":10}"
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "next call suggested",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "engine baseline available",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call overview response <= 4096 B",
+          "passed": true,
+          "detail": 3836
+        }
+      ]
+    },
+    {
+      "step": "find_demo_image",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 72.75,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 123,
+          "response_bytes": 302,
+          "latency_ms": 70.92,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "query": "f2_synthetic.ome.tif",
+        "refs": [
+          "file:demo/f2_synthetic.ome.tif"
+        ],
+        "total": 1
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "server lists the demo image",
+          "passed": true,
+          "detail": [
+            "file:demo/f2_synthetic.ome.tif"
+          ]
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 302
+        }
+      ]
+    },
+    {
+      "step": "inspect_image",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 2481.71,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "inspect_image",
+          "request_bytes": 133,
+          "response_bytes": 819,
+          "latency_ms": 2479.97,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "ref": "file:demo/f2_synthetic.ome.tif",
+        "name": "F2 synthetic nuclei (seed 7)",
+        "format": "ome-tiff",
+        "shape_tczyx": [
+          1,
+          1,
+          1,
+          256,
+          256
+        ],
+        "dtype": "uint16",
+        "levels": 1,
+        "channels": [
+          "nuclei"
+        ],
+        "pixel_size": {
+          "x": 0.5,
+          "y": 0.5,
+          "unit": "µm"
+        },
+        "channel_choice": {
+          "index": 0,
+          "reason": "nuclear stain by name (nuclei)"
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "channel in range",
+          "passed": true,
+          "detail": 0
+        },
+        {
+          "name": "tools/call inspect_image response <= 16384 B",
+          "passed": true,
+          "detail": 819
+        }
+      ]
+    },
+    {
+      "step": "segment",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 72.17,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 219,
+          "response_bytes": 210,
+          "latency_ms": 70.13,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "arguments": {
+          "ref": "file:demo/f2_synthetic.ome.tif",
+          "channel": 0,
+          "engine": "baseline",
+          "idempotency_key": "smoke-327fb93c4e72438c9e5bbd5fd9a4b4f9"
+        },
+        "result": {
+          "job_id": "job_33e822b2cd4e",
+          "run_id": "run_20261210T134340Z_3ead5c7a",
+          "state": "queued",
+          "queue_position": 1
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "result is {job_id,run_id,state,queue_position}",
+          "passed": true,
+          "detail": [
+            "job_id",
+            "queue_position",
+            "run_id",
+            "state"
+          ]
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 210
+        }
+      ]
+    },
+    {
+      "step": "job_wait",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 1955.62,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 146,
+          "response_bytes": 927,
+          "latency_ms": 1953.11,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "wait_calls": 1,
+        "state": "succeeded",
+        "object_count": 36,
+        "error": null,
+        "seconds": 1.96
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state succeeded",
+          "passed": true,
+          "detail": "succeeded"
+        },
+        {
+          "name": "objects found",
+          "passed": true,
+          "detail": 36
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 927
+        }
+      ]
+    },
+    {
+      "step": "measurements",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 69.58,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "measurements",
+          "request_bytes": 160,
+          "response_bytes": 8594,
+          "latency_ms": 67.03,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "total": 36,
+        "matched": 21,
+        "rows": 20,
+        "next_cursor": true,
+        "units_available": true,
+        "filter": "area_um2 > 30",
+        "summary": [
+          {
+            "column": "area_um2",
+            "min": 30.75,
+            "max": 89.0,
+            "mean": 50.214285714285715,
+            "median": 48.0
+          },
+          {
+            "column": "area_px",
+            "min": 123.0,
+            "max": 356.0,
+            "mean": 200.85714285714286,
+            "median": 192.0
+          },
+          {
+            "column": "circularity",
+            "min": 0.8920922558340652,
+            "max": 1.051175952546438,
+            "mean": 0.9847101315710374,
+            "median": 0.9915895362964104
+          },
+          {
+            "column": "mean_intensity",
+            "min": 1006.2408376963351,
+            "max": 1738.0340136054422,
+            "mean": 1437.6377394580256,
+            "median": 1456.4980694980695
+          }
+        ]
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "0 <= matched <= total",
+          "passed": true,
+          "detail": [
+            21,
+            36
+          ]
+        },
+        {
+          "name": "rows <= matched",
+          "passed": true,
+          "detail": 20
+        },
+        {
+          "name": "rows match columns",
+          "passed": true,
+          "detail": 28
+        },
+        {
+          "name": "next_cursor iff rows remain",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call measurements response <= 16384 B",
+          "passed": true,
+          "detail": 8594
+        }
+      ]
+    },
+    {
+      "step": "manifest_resource",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 13.33,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://runs/run_20261210T134340Z_3ead5c7a/manifest.json",
+          "request_bytes": 125,
+          "response_bytes": 3039,
+          "latency_ms": 11.52,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "schema": "bia.run/1",
+        "status": "succeeded",
+        "object_count": 36,
+        "artifacts": [
+          "labels.ome.tif",
+          "measurements.csv",
+          "overlay.png",
+          "run.log.jsonl"
+        ],
+        "engine": {
+          "name": "baseline",
+          "version": "bioimage-agent 0.1.0, scikit-image 0.26.0",
+          "model_id": "otsu-watershed",
+          "model_sha256": null,
+          "model": null,
+          "device": "cpu"
+        }
+      },
+      "checks": [
+        {
+          "name": "application/json",
+          "passed": true,
+          "detail": "application/json"
+        },
+        {
+          "name": "bia.run/1",
+          "passed": true,
+          "detail": "bia.run/1"
+        },
+        {
+          "name": "run succeeded",
+          "passed": true,
+          "detail": "succeeded"
+        },
+        {
+          "name": "engine as requested",
+          "passed": true,
+          "detail": "baseline"
+        },
+        {
+          "name": "resources/read bia://runs/run_20261210T134340Z_3ead5c7a/manifest.json response <= 16384 B",
+          "passed": true,
+          "detail": 3039
+        }
+      ]
+    },
+    {
+      "step": "overlay_resource",
+      "passed": true,
+      "budget_bytes": null,
+      "duration_ms": 21.55,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://runs/run_20261210T134340Z_3ead5c7a/overlay.png",
+          "request_bytes": 123,
+          "response_bytes": 80781,
+          "latency_ms": 16.21,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "mime_type": "image/png",
+        "bytes": 60477,
+        "sha256": "52519abb82e75687b3bafd1d45e7bdeebb9cee6cdb7569bca10a4e479e58535e",
+        "reduced_for_mcp": false,
+        "manifest_bytes": 60477,
+        "manifest_sha256": "52519abb82e75687b3bafd1d45e7bdeebb9cee6cdb7569bca10a4e479e58535e"
+      },
+      "checks": [
+        {
+          "name": "image/png",
+          "passed": true,
+          "detail": "image/png"
+        },
+        {
+          "name": "PNG signature",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "PNG <= 524288 B",
+          "passed": true,
+          "detail": 60477
+        },
+        {
+          "name": "SHA-256 matches the manifest artifact",
+          "passed": true,
+          "detail": "52519abb82e75687b3bafd1d45e7bdeebb9cee6cdb7569bca10a4e479e58535e"
+        }
+      ]
+    },
+    {
+      "step": "measurements_csv",
+      "passed": true,
+      "budget_bytes": null,
+      "duration_ms": 27.03,
+      "exchanges": [
+        {
+          "method": "resources/read",
+          "target": "bia://runs/run_20261210T134340Z_3ead5c7a/measurements.csv",
+          "request_bytes": 128,
+          "response_bytes": 13446,
+          "latency_ms": 24.12,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "bytes": 13260,
+        "rows": 36,
+        "columns": 28
+      },
+      "checks": [
+        {
+          "name": "text/csv",
+          "passed": true,
+          "detail": "text/csv"
+        },
+        {
+          "name": "CSV rows == measurements total",
+          "passed": true,
+          "detail": 36
+        }
+      ]
+    },
+    {
+      "step": "child_segment",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 851.41,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 283,
+          "response_bytes": 210,
+          "latency_ms": 32.09,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 146,
+          "response_bytes": 976,
+          "latency_ms": 815.52,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "wait_calls": 1,
+        "arguments": {
+          "ref": "file:demo/f2_synthetic.ome.tif",
+          "channel": 0,
+          "engine": "baseline",
+          "idempotency_key": "smoke-74930d00408b42fea43f8e4a26348083",
+          "diameter_px": 25.0,
+          "parent_run": "run_20261210T134340Z_3ead5c7a"
+        },
+        "run_id": "run_20261210T134342Z_805b3727",
+        "state": "succeeded"
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state succeeded",
+          "passed": true,
+          "detail": "succeeded"
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 210
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 976
+        }
+      ]
+    },
+    {
+      "step": "compare_runs",
+      "passed": true,
+      "budget_bytes": 8192,
+      "duration_ms": 85.39,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "compare_runs",
+          "request_bytes": 174,
+          "response_bytes": 1358,
+          "latency_ms": 83.4,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "run_a": "run_20261210T134340Z_3ead5c7a",
+        "run_b": "run_20261210T134342Z_805b3727",
+        "relation": "a-parent-of-b",
+        "object_counts": [
+          36,
+          36
+        ],
+        "object_count_delta": 0,
+        "area_unit": "µm²",
+        "wasserstein": 0.0,
+        "matching": {
+          "iou_threshold": 0.5,
+          "matched": 36,
+          "only_a": 0,
+          "only_b": 0,
+          "mean_iou": 1.0,
+          "f1": 1.0,
+          "split": 0,
+          "merged": 0,
+          "added": 0,
+          "removed": 0
+        },
+        "manifest_diff_keys": [
+          "params.diameter_px",
+          "engine.effective_params.diameter_px",
+          "engine.effective_params.diameter_source",
+          "engine.effective_params.min_distance_px",
+          "parent_run",
+          "edit_source"
+        ],
+        "unchanged_keys": 62
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "bia.compare/1",
+          "passed": true,
+          "detail": "bia.compare/1"
+        },
+        {
+          "name": "relation a-parent-of-b",
+          "passed": true,
+          "detail": "a-parent-of-b"
+        },
+        {
+          "name": "same input plane",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "delta == count_b - count_a",
+          "passed": true,
+          "detail": [
+            36,
+            36,
+            0
+          ]
+        },
+        {
+          "name": "Wasserstein distance present",
+          "passed": true,
+          "detail": {
+            "unit": "µm²",
+            "a": {
+              "count": 36,
+              "mean": 38.3819,
+              "median": 34.375
+            },
+            "b": {
+              "count": 36,
+              "mean": 38.3819,
+              "median": 34.375
+            },
+            "wasserstein": 0.0,
+            "bin_edges": [
+              9.0,
+              13.0,
+              17.0,
+              21.0,
+              25.0,
+              29.0,
+              33.0,
+              37.0,
+              41.0,
+              45.0,
+              49.0,
+              53.0,
+              57.0,
+              61.0,
+              65.0,
+              69.0,
+              73.0,
+              77.0,
+              81.0,
+              85.0,
+              89.0
+            ],
+            "counts_a": [
+              1,
+              3,
+              2,
+              2,
+              5,
+              4,
+              2,
+              5,
+              0,
+              3,
+              0,
+              2,
+              1,
+              3,
+              1,
+              0,
+              1,
+              0,
+              0,
+              1
+            ],
+            "counts_b": [
+              1,
+              3,
+              2,
+              2,
+              5,
+              4,
+              2,
+              5,
+              0,
+              3,
+              0,
+              2,
+              1,
+              3,
+              1,
+              0,
+              1,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "name": "objects matched",
+          "passed": true,
+          "detail": {
+            "iou_threshold": 0.5,
+            "matched": 36,
+            "only_a": 0,
+            "only_b": 0,
+            "mean_iou": 1.0,
+            "f1": 1.0,
+            "split": 0,
+            "merged": 0,
+            "added": 0,
+            "removed": 0
+          }
+        },
+        {
+          "name": "diameter change in diff",
+          "passed": true,
+          "detail": [
+            "params.diameter_px",
+            "engine.effective_params.diameter_px",
+            "engine.effective_params.diameter_source",
+            "engine.effective_params.min_distance_px",
+            "parent_run",
+            "edit_source"
+          ]
+        },
+        {
+          "name": "parent_run in diff",
+          "passed": true,
+          "detail": [
+            "params.diameter_px",
+            "engine.effective_params.diameter_px",
+            "engine.effective_params.diameter_source",
+            "engine.effective_params.min_distance_px",
+            "parent_run",
+            "edit_source"
+          ]
+        },
+        {
+          "name": "tools/call compare_runs response <= 8192 B",
+          "passed": true,
+          "detail": 1358
+        }
+      ]
+    },
+    {
+      "step": "invalid_argument",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 9.2,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 135,
+          "response_bytes": 269,
+          "latency_ms": 7.48,
+          "ok": false,
+          "error_code": "INVALID_ARGUMENT"
+        }
+      ],
+      "summary": {
+        "arguments": {
+          "ref": "file:demo/f2_synthetic.ome.tif",
+          "z": -1
+        },
+        "error": {
+          "code": "INVALID_ARGUMENT",
+          "message": "Invalid z: Input should be greater than or equal to 0.",
+          "field": "z",
+          "recovery": "Correct the named field and repeat the call."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code INVALID_ARGUMENT",
+          "passed": true,
+          "detail": "INVALID_ARGUMENT"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "field z",
+          "passed": true,
+          "detail": "z"
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 269
+        }
+      ]
+    },
+    {
+      "step": "forbidden_remote_host",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 13.48,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "inspect_image",
+          "request_bytes": 135,
+          "response_bytes": 304,
+          "latency_ms": 11.73,
+          "ok": false,
+          "error_code": "SOURCE_FORBIDDEN"
+        }
+      ],
+      "summary": {
+        "ref": "zarr:https://example.com/x.zarr",
+        "error": {
+          "code": "SOURCE_FORBIDDEN",
+          "message": "The remote source host is not allowed.",
+          "field": "ref",
+          "recovery": "Use idr:<image id>, a zarr: URL on an allow-listed host, or file:<path> inside the data root."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code SOURCE_FORBIDDEN",
+          "passed": true,
+          "detail": "SOURCE_FORBIDDEN"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call inspect_image response <= 16384 B",
+          "passed": true,
+          "detail": 304
+        }
+      ]
+    },
+    {
+      "step": "forbidden_path_escape",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 15.69,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "inspect_image",
+          "request_bytes": 126,
+          "response_bytes": 296,
+          "latency_ms": 13.98,
+          "ok": false,
+          "error_code": "SOURCE_FORBIDDEN"
+        }
+      ],
+      "summary": {
+        "ref": "file:../../outside.tif",
+        "error": {
+          "code": "SOURCE_FORBIDDEN",
+          "message": "Path is outside the data root.",
+          "field": "ref",
+          "recovery": "Use idr:<image id>, a zarr: URL on an allow-listed host, or file:<path> inside the data root."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code SOURCE_FORBIDDEN",
+          "passed": true,
+          "detail": "SOURCE_FORBIDDEN"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "tools/call inspect_image response <= 16384 B",
+          "passed": true,
+          "detail": 296
+        }
+      ]
+    },
+    {
+      "step": "cancel_second_job",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 288.67,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment",
+          "request_bytes": 219,
+          "response_bytes": 210,
+          "latency_ms": 89.5,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 131,
+          "response_bytes": 587,
+          "latency_ms": 169.91,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "job",
+          "request_bytes": 146,
+          "response_bytes": 816,
+          "latency_ms": 24.2,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "job_id": "job_296f05859a64",
+        "state_after_cancel": "running",
+        "wait_calls": 1,
+        "final_state": "cancelled"
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state cancelled",
+          "passed": true,
+          "detail": "cancelled"
+        },
+        {
+          "name": "tools/call segment response <= 16384 B",
+          "passed": true,
+          "detail": 210
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 587
+        },
+        {
+          "name": "tools/call job response <= 16384 B",
+          "passed": true,
+          "detail": 816
+        }
+      ]
+    },
+    {
+      "step": "find_images_paging",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 287.26,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 103,
+          "response_bytes": 364,
+          "latency_ms": 71.91,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 155,
+          "response_bytes": 277,
+          "latency_ms": 71.6,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 183,
+          "response_bytes": 274,
+          "latency_ms": 68.49,
+          "ok": false,
+          "error_code": "CURSOR_EXPIRED"
+        },
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 155,
+          "response_bytes": 274,
+          "latency_ms": 68.65,
+          "ok": false,
+          "error_code": "CURSOR_EXPIRED"
+        }
+      ],
+      "summary": {
+        "data_root": {
+          "arguments": {
+            "limit": 1
+          },
+          "total": 2,
+          "pages": 2,
+          "refs": [
+            "file:demo/f2_synthetic.ome.tif",
+            "file:nojava/sample.oir"
+          ]
+        },
+        "issued_cursor_checked": true,
+        "error": {
+          "code": "CURSOR_EXPIRED",
+          "message": "The cursor belongs to different query arguments or an older snapshot.",
+          "field": "cursor",
+          "recovery": "Repeat the call without cursor."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "data_root: page size",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "data_root: pages disjoint",
+          "passed": true,
+          "detail": [
+            "file:demo/f2_synthetic.ome.tif",
+            "file:nojava/sample.oir"
+          ]
+        },
+        {
+          "name": "data_root: pages complete",
+          "passed": true,
+          "detail": {
+            "seen": 2,
+            "total": 2
+          }
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code CURSOR_EXPIRED",
+          "passed": true,
+          "detail": "CURSOR_EXPIRED"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "field cursor",
+          "passed": true,
+          "detail": "cursor"
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code CURSOR_EXPIRED",
+          "passed": true,
+          "detail": "CURSOR_EXPIRED"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "field cursor",
+          "passed": true,
+          "detail": "cursor"
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 364
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 277
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 274
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 274
+        }
+      ]
+    },
+    {
+      "step": "segment_batch_partial",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 1023.64,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 280,
+          "response_bytes": 519,
+          "latency_ms": 50.42,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 173,
+          "response_bytes": 694,
+          "latency_ms": 957.56,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 202,
+          "response_bytes": 548,
+          "latency_ms": 11.12,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "arguments": {
+          "refs": [
+            "file:demo/f2_synthetic.ome.tif",
+            "file:smoke-missing/absent.ome.tif"
+          ],
+          "channel": 0,
+          "engine": "baseline",
+          "idempotency_key": "smoke-batch-d6a9a9e9c01f4aa2a753c6ac0d55ec0b",
+          "limit": 1
+        },
+        "started": {
+          "batch_id": "batch_20261210T134344Z_fc05c8bd",
+          "state": "queued",
+          "idempotency_key": "smoke-batch-d6a9a9e9c01f4aa2a753c6ac0d55ec0b",
+          "counts": {
+            "total": 2,
+            "queued": 2,
+            "running": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "resumes": 0,
+          "cancel_requested": false,
+          "items": [
+            {
+              "index": 0,
+              "ref": "file:demo/f2_synthetic.ome.tif",
+              "state": "queued"
+            }
+          ],
+          "next_cursor": "eyJvIjoxLCJxIjoiYjlkMjY3Y2NmNDRlMWFjNCJ9"
+        },
+        "wait_calls": 1,
+        "final": {
+          "state": "partial",
+          "counts": {
+            "total": 2,
+            "queued": 0,
+            "running": 0,
+            "succeeded": 1,
+            "failed": 1,
+            "cancelled": 0
+          }
+        },
+        "second_page": [
+          {
+            "index": 1,
+            "ref": "file:smoke-missing/absent.ome.tif",
+            "state": "failed",
+            "error": {
+              "code": "SOURCE_INVALID",
+              "message": "Source path cannot be opened."
+            }
+          }
+        ]
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "idempotency key echoed",
+          "passed": true,
+          "detail": "smoke-batch-d6a9a9e9c01f4aa2a753c6ac0d55ec0b"
+        },
+        {
+          "name": "two items",
+          "passed": true,
+          "detail": {
+            "total": 2,
+            "queued": 2,
+            "running": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0
+          }
+        },
+        {
+          "name": "first page holds one item and a cursor",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state partial",
+          "passed": true,
+          "detail": "partial"
+        },
+        {
+          "name": "one run and one failed item",
+          "passed": true,
+          "detail": {
+            "total": 2,
+            "queued": 0,
+            "running": 0,
+            "succeeded": 1,
+            "failed": 1,
+            "cancelled": 0
+          }
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "page two is the broken item",
+          "passed": true,
+          "detail": [
+            {
+              "index": 1,
+              "ref": "file:smoke-missing/absent.ome.tif",
+              "state": "failed",
+              "error": {
+                "code": "SOURCE_INVALID",
+                "message": "Source path cannot be opened."
+              }
+            }
+          ]
+        },
+        {
+          "name": "structured item error",
+          "passed": true,
+          "detail": {
+            "code": "SOURCE_INVALID",
+            "message": "Source path cannot be opened."
+          }
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 519
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 694
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 548
+        }
+      ]
+    },
+    {
+      "step": "segment_batch_resume",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 138.95,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 280,
+          "response_bytes": 608,
+          "latency_ms": 70.46,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 173,
+          "response_bytes": 694,
+          "latency_ms": 55.54,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 140,
+          "response_bytes": 694,
+          "latency_ms": 8.44,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "state": "partial",
+        "items": [
+          {
+            "index": 0,
+            "ref": "file:demo/f2_synthetic.ome.tif",
+            "state": "succeeded",
+            "run_id": "run_20261210T134344Z_d30b3700",
+            "object_count": 36
+          },
+          {
+            "index": 1,
+            "ref": "file:smoke-missing/absent.ome.tif",
+            "state": "failed",
+            "error": {
+              "code": "SOURCE_INVALID",
+              "message": "Source path cannot be opened."
+            }
+          }
+        ]
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "same batch",
+          "passed": true,
+          "detail": "batch_20261210T134344Z_fc05c8bd"
+        },
+        {
+          "name": "resumes counted",
+          "passed": true,
+          "detail": 1
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "succeeded item kept its run",
+          "passed": true,
+          "detail": [
+            {
+              "index": 0,
+              "ref": "file:demo/f2_synthetic.ome.tif",
+              "state": "succeeded",
+              "run_id": "run_20261210T134344Z_d30b3700",
+              "object_count": 36
+            }
+          ]
+        },
+        {
+          "name": "still one structured error",
+          "passed": true,
+          "detail": {
+            "total": 2,
+            "queued": 0,
+            "running": 0,
+            "succeeded": 1,
+            "failed": 1,
+            "cancelled": 0
+          }
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 608
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 694
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 694
+        }
+      ]
+    },
+    {
+      "step": "segment_batch_cursor_expired",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 49.61,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "find_images",
+          "request_bytes": 157,
+          "response_bytes": 274,
+          "latency_ms": 48.49,
+          "ok": false,
+          "error_code": "CURSOR_EXPIRED"
+        }
+      ],
+      "summary": {
+        "error": {
+          "code": "CURSOR_EXPIRED",
+          "message": "The cursor belongs to different query arguments or an older snapshot.",
+          "field": "cursor",
+          "recovery": "Repeat the call without cursor."
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error true",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "code CURSOR_EXPIRED",
+          "passed": true,
+          "detail": "CURSOR_EXPIRED"
+        },
+        {
+          "name": "message and recovery present",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "field cursor",
+          "passed": true,
+          "detail": "cursor"
+        },
+        {
+          "name": "tools/call find_images response <= 16384 B",
+          "passed": true,
+          "detail": 274
+        }
+      ]
+    },
+    {
+      "step": "segment_batch_cancel",
+      "passed": true,
+      "budget_bytes": 16384,
+      "duration_ms": 914.54,
+      "exchanges": [
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 297,
+          "response_bytes": 627,
+          "latency_ms": 72.14,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 158,
+          "response_bytes": 626,
+          "latency_ms": 34.86,
+          "ok": true,
+          "error_code": null
+        },
+        {
+          "method": "tools/call",
+          "target": "segment_batch",
+          "request_bytes": 173,
+          "response_bytes": 745,
+          "latency_ms": 802.71,
+          "ok": true,
+          "error_code": null
+        }
+      ],
+      "summary": {
+        "after_cancel": "running",
+        "final": "cancelled",
+        "counts": {
+          "total": 3,
+          "queued": 0,
+          "running": 0,
+          "succeeded": 1,
+          "failed": 0,
+          "cancelled": 2
+        }
+      },
+      "checks": [
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "JSON text content",
+          "passed": true,
+          "detail": [
+            "text"
+          ]
+        },
+        {
+          "name": "JSON object",
+          "passed": true,
+          "detail": "dict"
+        },
+        {
+          "name": "is_error false",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "cancel requested",
+          "passed": true,
+          "detail": null
+        },
+        {
+          "name": "state cancelled",
+          "passed": true,
+          "detail": "cancelled"
+        },
+        {
+          "name": "items not started are cancelled",
+          "passed": true,
+          "detail": {
+            "total": 3,
+            "queued": 0,
+            "running": 0,
+            "succeeded": 1,
+            "failed": 0,
+            "cancelled": 2
+          }
+        },
+        {
+          "name": "no item left queued or running",
+          "passed": true,
+          "detail": {
+            "total": 3,
+            "queued": 0,
+            "running": 0,
+            "succeeded": 1,
+            "failed": 0,
+            "cancelled": 2
+          }
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 627
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 626
+        },
+        {
+          "name": "tools/call segment_batch response <= 16384 B",
+          "passed": true,
+          "detail": 745
+        }
+      ]
+    }
+  ],
+  "failures": []
+}

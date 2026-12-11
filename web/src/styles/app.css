@@ -5611,3 +5611,640 @@ mark.uncited {
 .log-level.tone-violet {
   color: var(--violet-text);
 }
+
+/* ============================================================== Experiment (task_0014) */
+
+.exp-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter);
+}
+
+.exp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 4px var(--pad);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.exp-select {
+  min-width: 260px;
+}
+
+.exp-create {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.exp-create .input {
+  width: 200px;
+}
+
+.exp-conflict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+}
+
+.exp-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--gutter);
+  align-items: stretch;
+}
+
+.exp-plate-panel {
+  grid-column: span 8;
+}
+
+.exp-import-panel {
+  grid-column: span 4;
+}
+
+.exp-conditions-panel {
+  grid-column: span 8;
+}
+
+.exp-qc-panel {
+  grid-column: span 4;
+}
+
+.exp-results-panel {
+  grid-column: span 12;
+}
+
+.exp-stats-panel {
+  grid-column: span 7;
+}
+
+.exp-heatmap-panel {
+  grid-column: span 5;
+}
+
+.exp-figures-panel {
+  grid-column: span 3;
+}
+
+.exp-methods-panel {
+  grid-column: span 3;
+}
+
+.exp-export-panel {
+  grid-column: span 2;
+}
+
+.exp-gallery-panel {
+  grid-column: span 4;
+}
+
+.exp-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.exp-plate-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.exp-plate-actions a.btn,
+.exp-export-body a.btn,
+.exp-thumb-links a.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--control);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.exp-plate-body {
+  display: grid;
+  grid-template-columns: auto minmax(260px, 1fr);
+  gap: 14px;
+  padding: var(--pad);
+}
+
+.plate,
+.heatmap {
+  --well: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--panel-sunken);
+  user-select: none;
+  touch-action: none;
+}
+
+.plate-384,
+.heatmap-384 {
+  --well: 14px;
+}
+
+.plate-6,
+.plate-12,
+.plate-24 {
+  --well: 44px;
+}
+
+.plate-48 {
+  --well: 36px;
+}
+
+.plate-row,
+.heat-row {
+  display: flex;
+  gap: 3px;
+}
+
+.plate-corner,
+.plate-head {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--well);
+  height: calc(var(--well) * 0.6);
+  color: var(--text-2);
+  font-size: var(--fs-2);
+}
+
+.plate-row > .plate-head:first-child,
+.heat-row > .plate-head:first-child,
+.plate-row > .plate-corner,
+.heat-row > .plate-corner {
+  width: 16px;
+  height: var(--well);
+}
+
+.plate-row:first-child > .plate-head,
+.heat-row:first-child > .plate-head {
+  height: 16px;
+}
+
+.plate-row:first-child > .plate-corner,
+.heat-row:first-child > .plate-corner {
+  height: 16px;
+}
+
+.plate-cell,
+.heat-cell-wrap {
+  display: inline-flex;
+  flex: none;
+}
+
+.well {
+  width: var(--well);
+  height: var(--well);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  background: var(--panel-raised);
+  cursor: crosshair;
+  box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.35);
+}
+
+.well-empty {
+  border-style: dashed;
+  border-color: var(--text-3);
+  background: transparent;
+}
+
+.well-noimage {
+  opacity: 0.75;
+}
+
+.well-excluded,
+.heat-excluded,
+.legend-hatch {
+  background-image: repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.75) 0 3px, rgba(255, 176, 32, 0.95) 3px 6px) !important;
+}
+
+.well-preview {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.well-selected {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+.well:focus-visible,
+.heat-cell:focus-visible {
+  box-shadow: var(--focus);
+}
+
+.exp-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.legend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  list-style: none;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 24px;
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.legend-item.static {
+  cursor: default;
+}
+
+/* Many conditions (dose series): two columns keep the legend beside the plate. */
+.legend-list.legend-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 6px;
+}
+
+.legend-item.active {
+  border-color: var(--cyan);
+  background: var(--cyan-a12);
+}
+
+.legend-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legend-count {
+  color: var(--text-2);
+}
+
+.legend-dot {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  vertical-align: -2px;
+}
+
+.legend-empty {
+  border-style: dashed;
+  background: transparent;
+}
+
+.exp-exclude {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exp-conditions-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.exp-scroll {
+  max-height: 300px;
+  overflow: auto;
+}
+
+.exp-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px var(--pad);
+  border-top: 1px solid var(--border-soft);
+}
+
+.exp-add .input {
+  width: 150px;
+}
+
+.exp-add .num-input,
+.exp-add .unit-input {
+  width: 70px;
+}
+
+.exp-import-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--pad);
+}
+
+.exp-import-form,
+.exp-analyze {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.exp-import-form .btn,
+.exp-analyze .btn {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.exp-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+
+.exp-preview .btn {
+  align-self: flex-start;
+}
+
+.exp-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.exp-files {
+  margin: 0;
+  padding-left: 14px;
+}
+
+.exp-batch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exp-batch .progress {
+  flex: none;
+  width: 100%;
+}
+
+.exp-results-body {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gutter);
+  padding: var(--pad);
+}
+
+.exp-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.exp-figure figcaption {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.exp-figure img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 7.2 / 4.4;
+  object-fit: contain;
+}
+
+.exp-stats-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px var(--pad);
+  border-top: 1px solid var(--border-soft);
+}
+
+.exp-stats-foot p {
+  margin: 0;
+}
+
+.exp-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cyan);
+}
+
+.heatmap-wrap {
+  display: flex;
+  gap: 12px;
+  padding: var(--pad);
+}
+
+.heat-cell {
+  width: var(--well);
+  height: var(--well);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 2px;
+  background: var(--panel-raised);
+  cursor: pointer;
+}
+
+.heat-empty {
+  background: transparent;
+}
+
+.heat-legend {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  justify-items: center;
+  gap: 4px;
+}
+
+.heat-ramp {
+  width: 14px;
+  min-height: 140px;
+  border-radius: 3px;
+  background: linear-gradient(to bottom, rgb(255, 62, 165), rgb(139, 92, 246), rgb(34, 211, 238));
+}
+
+.exp-qc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--pad);
+}
+
+.qc-check {
+  padding: 4px 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+
+.qc-check p {
+  margin: 0;
+}
+
+.qc-check-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.spark {
+  display: block;
+  width: 100%;
+  height: 36px;
+}
+
+.qc-focus .spark {
+  color: var(--green);
+  fill: var(--green);
+}
+
+.qc-count_outliers .spark {
+  color: var(--violet-text);
+  fill: var(--violet-text);
+}
+
+.qc-edge_effect .spark {
+  color: var(--amber);
+  fill: var(--amber);
+}
+
+.spark-flag {
+  fill: var(--magenta);
+}
+
+.exp-excluded-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+  background: var(--amber-a10);
+  color: var(--amber);
+}
+
+.exp-thumbs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: var(--pad);
+}
+
+.exp-thumb {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.exp-thumb img {
+  width: 100%;
+  height: 82px;
+  border-radius: 3px;
+  background: #ffffff;
+  object-fit: contain;
+}
+
+.exp-thumb-links {
+  display: flex;
+  gap: 4px;
+}
+
+.exp-methods {
+  margin: 0;
+  padding: var(--pad);
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.exp-export-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--pad);
+}
+
+.exp-gallery-body {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: var(--pad);
+}
+
+.exp-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+
+.exp-sample-crop {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background-color: #000000;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+
+.exp-sample img,
+.exp-sample-empty {
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: #000000;
+  object-fit: cover;
+}
+
+.exp-sample-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.exp-hint {
+  margin: 0;
+}

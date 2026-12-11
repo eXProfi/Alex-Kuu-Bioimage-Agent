@@ -15,6 +15,7 @@ import { DeployTab } from './components/deploy/DeployTab';
 import { CommandPalette } from './components/CommandPalette';
 import { ImageHeader } from './components/ImageHeader';
 import { EvaluationTab } from './components/evaluation/EvaluationTab';
+import { ExperimentTab } from './components/experiment/ExperimentTab';
 import { ImagesTab } from './components/images/ImagesTab';
 import { McpConsoleTab } from './components/mcp/McpConsoleTab';
 import { MeasurementsTab } from './components/measurements/MeasurementsTab';
@@ -123,6 +124,8 @@ function NotDelivered() {
 
 function ActiveTab({ tab }: { tab: TabId }) {
   switch (tab) {
+    case 'experiment':
+      return <ExperimentTab />;
     case 'images':
       return <ImagesTab />;
     case 'segmentation':

@@ -1,7 +1,7 @@
 # task_0014 — Experiment: microscope format import, plate layout, conditions and statistics
 
 ## Status
-planned
+done
 
 ## Goal
 Import the scientist's own microscope files, describe the experiment (plate,
@@ -75,5 +75,17 @@ document it. Statistical defaults must be conservative and explained in the
 UI text.
 
 ## Result
-Planned.
+Integrated on 2026-12-11. The Experiment workspace imports microscope
+formats and plate layouts, runs a plate through the shared batch runner,
+and presents per-well QC, inference and figure/data exports. The product
+MCP exposes the same statistics and exports.
+
+The combined Studio completed all 96 F5 images with the baseline engine.
+Both Chrome scenarios passed, including paint/import and undo, both
+test families, exclusion with reason, file download, locale switching
+and stale-revision recovery. A live MCP client matched the REST omnibus
+result and metric for both families and read all 96 wells from the
+per-well CSV. The two tool responses were 12,228 and 12,277 bytes.
+[Report and original parity evidence](../../evidence/experiment_task_0014.md).
+
 NO_PRIMARY_PROGRESS_CYCLES: 0

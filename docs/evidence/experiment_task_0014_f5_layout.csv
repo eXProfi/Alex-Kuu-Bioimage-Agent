@@ -1,0 +1,97 @@
+well,condition,compound,concentration,unit,replicate
+A01,No drug,,0,,1
+A02,No drug,,0,,1
+B01,No drug,,0,,2
+B02,No drug,,0,,2
+C01,No drug,,0,,3
+C02,No drug,,0,,3
+D01,No drug,,0,,4
+D02,No drug,,0,,4
+E02,No drug,,0,,1
+E12,No drug,,0,,1
+F02,No drug,,0,,2
+F12,No drug,,0,,2
+G02,No drug,,0,,3
+G12,No drug,,0,,3
+H02,No drug,,0,,4
+H12,No drug,,0,,4
+A03,Wortmannin 0.98 nM,Wortmannin,0.98,nM,1
+B03,Wortmannin 0.98 nM,Wortmannin,0.98,nM,2
+C03,Wortmannin 0.98 nM,Wortmannin,0.98,nM,3
+D03,Wortmannin 0.98 nM,Wortmannin,0.98,nM,4
+A04,Wortmannin 1.95 nM,Wortmannin,1.95,nM,1
+B04,Wortmannin 1.95 nM,Wortmannin,1.95,nM,2
+C04,Wortmannin 1.95 nM,Wortmannin,1.95,nM,3
+D04,Wortmannin 1.95 nM,Wortmannin,1.95,nM,4
+A05,Wortmannin 3.91 nM,Wortmannin,3.91,nM,1
+B05,Wortmannin 3.91 nM,Wortmannin,3.91,nM,2
+C05,Wortmannin 3.91 nM,Wortmannin,3.91,nM,3
+D05,Wortmannin 3.91 nM,Wortmannin,3.91,nM,4
+A06,Wortmannin 7.81 nM,Wortmannin,7.81,nM,1
+B06,Wortmannin 7.81 nM,Wortmannin,7.81,nM,2
+C06,Wortmannin 7.81 nM,Wortmannin,7.81,nM,3
+D06,Wortmannin 7.81 nM,Wortmannin,7.81,nM,4
+A07,Wortmannin 15.63 nM,Wortmannin,15.63,nM,1
+B07,Wortmannin 15.63 nM,Wortmannin,15.63,nM,2
+C07,Wortmannin 15.63 nM,Wortmannin,15.63,nM,3
+D07,Wortmannin 15.63 nM,Wortmannin,15.63,nM,4
+A08,Wortmannin 31.25 nM,Wortmannin,31.25,nM,1
+B08,Wortmannin 31.25 nM,Wortmannin,31.25,nM,2
+C08,Wortmannin 31.25 nM,Wortmannin,31.25,nM,3
+D08,Wortmannin 31.25 nM,Wortmannin,31.25,nM,4
+A09,Wortmannin 62.5 nM,Wortmannin,62.5,nM,1
+B09,Wortmannin 62.5 nM,Wortmannin,62.5,nM,2
+C09,Wortmannin 62.5 nM,Wortmannin,62.5,nM,3
+D09,Wortmannin 62.5 nM,Wortmannin,62.5,nM,4
+A10,Wortmannin 125 nM,Wortmannin,125,nM,1
+B10,Wortmannin 125 nM,Wortmannin,125,nM,2
+C10,Wortmannin 125 nM,Wortmannin,125,nM,3
+D10,Wortmannin 125 nM,Wortmannin,125,nM,4
+A12,Wortmannin 150 nM,Wortmannin,150,nM,1
+B12,Wortmannin 150 nM,Wortmannin,150,nM,2
+C12,Wortmannin 150 nM,Wortmannin,150,nM,3
+D12,Wortmannin 150 nM,Wortmannin,150,nM,4
+A11,Wortmannin 250 nM,Wortmannin,250,nM,1
+B11,Wortmannin 250 nM,Wortmannin,250,nM,2
+C11,Wortmannin 250 nM,Wortmannin,250,nM,3
+D11,Wortmannin 250 nM,Wortmannin,250,nM,4
+E03,LY294002 0.31 µM,LY294002,0.31,µM,1
+F03,LY294002 0.31 µM,LY294002,0.31,µM,2
+G03,LY294002 0.31 µM,LY294002,0.31,µM,3
+H03,LY294002 0.31 µM,LY294002,0.31,µM,4
+E04,LY294002 0.63 µM,LY294002,0.63,µM,1
+F04,LY294002 0.63 µM,LY294002,0.63,µM,2
+G04,LY294002 0.63 µM,LY294002,0.63,µM,3
+H04,LY294002 0.63 µM,LY294002,0.63,µM,4
+E05,LY294002 1.25 µM,LY294002,1.25,µM,1
+F05,LY294002 1.25 µM,LY294002,1.25,µM,2
+G05,LY294002 1.25 µM,LY294002,1.25,µM,3
+H05,LY294002 1.25 µM,LY294002,1.25,µM,4
+E06,LY294002 2.5 µM,LY294002,2.5,µM,1
+F06,LY294002 2.5 µM,LY294002,2.5,µM,2
+G06,LY294002 2.5 µM,LY294002,2.5,µM,3
+H06,LY294002 2.5 µM,LY294002,2.5,µM,4
+E07,LY294002 5 µM,LY294002,5,µM,1
+F07,LY294002 5 µM,LY294002,5,µM,2
+G07,LY294002 5 µM,LY294002,5,µM,3
+H07,LY294002 5 µM,LY294002,5,µM,4
+E08,LY294002 10 µM,LY294002,10,µM,1
+F08,LY294002 10 µM,LY294002,10,µM,2
+G08,LY294002 10 µM,LY294002,10,µM,3
+H08,LY294002 10 µM,LY294002,10,µM,4
+E09,LY294002 20 µM,LY294002,20,µM,1
+F09,LY294002 20 µM,LY294002,20,µM,2
+G09,LY294002 20 µM,LY294002,20,µM,3
+H09,LY294002 20 µM,LY294002,20,µM,4
+E10,LY294002 40 µM,LY294002,40,µM,1
+F10,LY294002 40 µM,LY294002,40,µM,2
+G10,LY294002 40 µM,LY294002,40,µM,3
+H10,LY294002 40 µM,LY294002,40,µM,4
+E01,LY294002 80 µM,LY294002,80,µM,1
+E11,LY294002 80 µM,LY294002,80,µM,1
+F01,LY294002 80 µM,LY294002,80,µM,2
+F11,LY294002 80 µM,LY294002,80,µM,2
+G01,LY294002 80 µM,LY294002,80,µM,3
+G11,LY294002 80 µM,LY294002,80,µM,3
+H01,LY294002 80 µM,LY294002,80,µM,4
+H11,LY294002 80 µM,LY294002,80,µM,4

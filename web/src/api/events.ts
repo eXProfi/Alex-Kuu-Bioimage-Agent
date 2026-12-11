@@ -25,7 +25,7 @@ import { useSession } from '../state/session';
 import { useStudio } from '../state/studio';
 import { urls } from './client';
 import { forgetRuns, qk, upsertJob } from './queries';
-import type { BatchEventData, BiaEvent, EventType, JobInfo, McpCallRecord, RunsDeleted, RunSummary, StatusInfo } from './types';
+import type { BatchEventData, BiaEvent, Experiment, ExperimentEventData, EventType, JobInfo, McpCallRecord, RunsDeleted, RunSummary, StatusInfo } from './types';
 
 const EVENT_TYPES: readonly EventType[] = [
   'job.created',
@@ -39,6 +39,7 @@ const EVENT_TYPES: readonly EventType[] = [
   'batch.created',
   'batch.updated',
   'batch.finished',
+  'experiment.updated',
 ];
 
 const MCP_CACHE_LIMIT = 2000;
@@ -180,6 +181,17 @@ function applyEvent(event: BiaEvent, client: QueryClient): void {
     case 'status.changed':
       client.setQueryData<StatusInfo>(qk.status, event.data as unknown as StatusInfo);
       break;
+    case 'experiment.updated': {
+      const data = event.data as unknown as ExperimentEventData;
+      void client.invalidateQueries({ queryKey: qk.experimentList });
+      const shown = client.getQueryData<Experiment>(qk.experiment(data.experiment_id));
+      // The shown document is never swapped under the user: a newer revision is announced for an explicit reload.
+      if (shown && data.revision > shown.revision) {
+        const known = client.getQueryData<number | null>(qk.experimentRemote(data.experiment_id)) ?? 0;
+        if (data.revision > known) client.setQueryData(qk.experimentRemote(data.experiment_id), data.revision);
+      }
+      break;
+    }
     case 'batch.created':
     case 'batch.updated':
     case 'batch.finished': {

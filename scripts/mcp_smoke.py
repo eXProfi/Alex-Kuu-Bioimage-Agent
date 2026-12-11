@@ -10,7 +10,9 @@ root (limit 1) and, online, over the IDR project ``idr-project:801`` (limit 2) b
 cursors to the end (pages disjoint, union = ``total``), send an issued cursor with another query and a forged
 one (``CURSOR_EXPIRED``), run ``segment_batch`` over the image plus one missing file (one run and one
 structured error, item pages by cursor), resume it with the same idempotency key (only the failed item runs
-again), and cancel a second batch at the next item boundary. Every JSON-RPC exchange is
+again), and cancel a second batch at the next item boundary. With ``--experiment ID`` (task_0014) it also
+calls ``experiment_stats`` for both test families (``bia.stats/1``, within the result budget) and reads a
+per-well CSV and a PNG figure through the ``files.uri`` resources. Every JSON-RPC exchange is
 measured on the client side with the same compact serializer the server uses
 for its traffic log. The transcript (sizes, latencies, summaries and every
 check) is written as JSON; the exit code is 0 only when every check passed.
@@ -84,7 +86,9 @@ EXPECTED_TOOLS: Final = (
     "measurements",
     "segment_batch",
     "compare_runs",
+    "experiment_stats",
 )
+TEST_FAMILIES: Final = ("kruskal_dunn", "welch_games_howell")
 BATCH_TERMINAL: Final = frozenset({"succeeded", "partial", "failed", "cancelled"})
 MISSING_IMAGE: Final = "file:smoke-missing/absent.ome.tif"
 # A well-formed cursor the server never issued for the query it is sent with ({"o":1,"q":"0000000000000000"}).
@@ -526,8 +530,11 @@ async def _transcript(
         listed = await client.list_tools()
         names = [tool.name for tool in listed.tools]
         step.summary = {"tools": names}
-        step.check("exactly the eight product tools", sorted(names) == sorted(EXPECTED_TOOLS), names)
+        step.check("exactly the nine product tools", sorted(names) == sorted(EXPECTED_TOOLS), names)
         step.check("object input schemas", all(tool.input_schema.get("type") == "object" for tool in listed.tools))
+
+    if args.experiment:
+        await _experiment_steps(client, smoke, args.experiment)
 
     async with smoke.step("overview", OVERVIEW_BUDGET) as step:
         data = _expect_success(step, await client.call_tool("overview", {}))
@@ -831,6 +838,57 @@ async def _compare_child(
         step.check("parent_run in diff", "parent_run" in diff_keys, diff_keys)
 
 
+async def _experiment_steps(client: Client, smoke: Smoke, experiment_id: str) -> None:
+    """task_0014: ``experiment_stats`` for both test families, then a CSV and a PNG figure as resources."""
+    results: dict[str, dict[str, Any]] = {}
+    for family in TEST_FAMILIES:
+        async with smoke.step(f"experiment_stats_{family}") as step:
+            arguments = {"experiment_id": experiment_id, "test_family": family}
+            data = _expect_success(step, await client.call_tool("experiment_stats", arguments))
+            results[family] = data
+            files = data.get("files") or {}
+            step.summary = {
+                "result": data,
+                "result_bytes": size(data),
+            }
+            step.check("schema bia.stats/1", data.get("schema") == "bia.stats/1", data.get("schema"))
+            step.check("same experiment", data.get("experiment_id") == experiment_id, data.get("experiment_id"))
+            step.check(f"test_family {family}", data.get("test_family") == family, data.get("test_family"))
+            unit = data.get("unit_of_analysis")
+            step.check("unit of analysis is the well", unit == "well", unit)
+            step.check(
+                "files.uri names the experiment",
+                str(files.get("uri", "")).startswith(f"bia://experiments/{experiment_id}/files/"),
+                files.get("uri"),
+            )
+            step.check("comparisons present", bool(data.get("comparisons")), len(data.get("comparisons") or []))
+    data = results.get("kruskal_dunn")
+    if not data:
+        return
+    files = data.get("files") or {}
+    async with smoke.step("experiment_resources", None) as step:  # files, not tool results: no JSON budget
+        read = await client.read_resource(f"{files['uri']}per_well.csv")
+        text = _single(step, read.contents, types.TextResourceContents)
+        header = text.text.splitlines()[0] if text.text else ""
+        tested = [g for g in data.get("groups", []) if g.get("n_wells")]
+        rows = len(text.text.splitlines()) - 1
+        step.summary = {"per_well_header": header, "per_well_rows": rows}
+        step.check("per_well.csv starts with the well column", header.startswith("well,"), header)
+        step.check("one row per assigned well", rows >= sum(int(g["n_wells"]) for g in tested), rows)
+        figure = next((name for name in files.get("figures", []) if name.endswith(".png")), None)
+        if not step.check("a PNG figure is listed", figure is not None, files.get("figures")):
+            raise StepAborted
+        read = await client.read_resource(f"{files['uri']}{figure}")
+        blob = _single(step, read.contents, types.BlobResourceContents)
+        png = base64.b64decode(blob.blob)
+        step.summary.update(figure=figure, png_bytes=len(png), mime=blob.mime_type)
+        step.check("PNG signature", png.startswith(PNG_SIGNATURE), png[:8].hex())
+        step.check(f"PNG <= {OVERLAY_PNG_BUDGET} B", len(png) <= OVERLAY_PNG_BUDGET, len(png))
+        phys = png.find(b"pHYs")
+        dpm = int.from_bytes(png[phys + 4 : phys + 8], "big") if phys > 0 else None
+        step.check("PNG at 300 dpi (11811 px/m)", dpm == 11811, dpm)
+
+
 async def _run_outputs(client: Client, smoke: Smoke, args: argparse.Namespace, run_id: str) -> None:
     """Measurements page, then the manifest, overlay and CSV resources of the succeeded run."""
     state: dict[str, Any] = {}
@@ -994,6 +1052,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Segmentation engine (default cellpose; baseline offline)",
     )
     parser.add_argument("--level", type=int, help="Pyramid level (default: the server's)")
+    parser.add_argument(
+        "--experiment", help="Experiment ID: also call experiment_stats and read its figure and CSV resources"
+    )
     parser.add_argument("--timeout", type=float, default=600.0, help="Seconds the whole transcript may take")
     parser.add_argument("--filter", default="area_um2 > 30", help="measurements filter")
     parser.add_argument(

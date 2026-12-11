@@ -1,0 +1,293 @@
+$ bia experiment analyze exp_20261210T123501Z_67be06b1 --nuclear 1 --marker 0     (engine cellpose, CPU; stderr progress then stdout table)
+batch_20261210T123557Z_fa7371ce: 96 images
+[1/96] BBBC013-01-A-01.ome.tif: running
+[1/96] BBBC013-01-A-01.ome.tif: succeeded 351 objects in 60.0 s
+[2/96] BBBC013-02-A-02.ome.tif: running
+[2/96] BBBC013-02-A-02.ome.tif: succeeded 273 objects in 40.3 s
+[3/96] BBBC013-03-A-03.ome.tif: running
+[3/96] BBBC013-03-A-03.ome.tif: succeeded 255 objects in 39.7 s
+[4/96] BBBC013-04-A-04.ome.tif: running
+[4/96] BBBC013-04-A-04.ome.tif: succeeded 212 objects in 34.9 s
+[5/96] BBBC013-05-A-05.ome.tif: running
+[5/96] BBBC013-05-A-05.ome.tif: succeeded 230 objects in 94.3 s
+[6/96] BBBC013-06-A-06.ome.tif: running
+[6/96] BBBC013-06-A-06.ome.tif: succeeded 244 objects in 86.5 s
+[7/96] BBBC013-07-A-07.ome.tif: running
+[7/96] BBBC013-07-A-07.ome.tif: succeeded 214 objects in 29.2 s
+[8/96] BBBC013-08-A-08.ome.tif: running
+[8/96] BBBC013-08-A-08.ome.tif: succeeded 211 objects in 50.9 s
+[9/96] BBBC013-09-A-09.ome.tif: running
+[9/96] BBBC013-09-A-09.ome.tif: succeeded 207 objects in 43.0 s
+[10/96] BBBC013-10-A-10.ome.tif: running
+[10/96] BBBC013-10-A-10.ome.tif: succeeded 182 objects in 38.9 s
+[11/96] BBBC013-11-A-11.ome.tif: running
+[11/96] BBBC013-11-A-11.ome.tif: succeeded 202 objects in 42.1 s
+[12/96] BBBC013-12-A-12.ome.tif: running
+[12/96] BBBC013-12-A-12.ome.tif: succeeded 202 objects in 38.3 s
+[13/96] BBBC013-13-B-01.ome.tif: running
+[13/96] BBBC013-13-B-01.ome.tif: succeeded 168 objects in 28.2 s
+[14/96] BBBC013-14-B-02.ome.tif: running
+[14/96] BBBC013-14-B-02.ome.tif: succeeded 213 objects in 30.9 s
+[15/96] BBBC013-15-B-03.ome.tif: running
+[15/96] BBBC013-15-B-03.ome.tif: succeeded 261 objects in 37.1 s
+[16/96] BBBC013-16-B-04.ome.tif: running
+[16/96] BBBC013-16-B-04.ome.tif: succeeded 224 objects in 40.7 s
+[17/96] BBBC013-17-B-05.ome.tif: running
+[17/96] BBBC013-17-B-05.ome.tif: succeeded 236 objects in 41.5 s
+[18/96] BBBC013-18-B-06.ome.tif: running
+[18/96] BBBC013-18-B-06.ome.tif: succeeded 211 objects in 27.8 s
+[19/96] BBBC013-19-B-07.ome.tif: running
+[19/96] BBBC013-19-B-07.ome.tif: succeeded 217 objects in 25.3 s
+[20/96] BBBC013-20-B-08.ome.tif: running
+[20/96] BBBC013-20-B-08.ome.tif: succeeded 196 objects in 41.3 s
+[21/96] BBBC013-21-B-09.ome.tif: running
+[21/96] BBBC013-21-B-09.ome.tif: succeeded 179 objects in 34.2 s
+[22/96] BBBC013-22-B-10.ome.tif: running
+[22/96] BBBC013-22-B-10.ome.tif: succeeded 209 objects in 47.0 s
+[23/96] BBBC013-23-B-11.ome.tif: running
+[23/96] BBBC013-23-B-11.ome.tif: succeeded 200 objects in 20.8 s
+[24/96] BBBC013-24-B-12.ome.tif: running
+[24/96] BBBC013-24-B-12.ome.tif: succeeded 164 objects in 33.7 s
+[25/96] BBBC013-25-C-01.ome.tif: running
+[25/96] BBBC013-25-C-01.ome.tif: succeeded 160 objects in 28.7 s
+[26/96] BBBC013-26-C-02.ome.tif: running
+[26/96] BBBC013-26-C-02.ome.tif: succeeded 199 objects in 34.7 s
+[27/96] BBBC013-27-C-03.ome.tif: running
+[27/96] BBBC013-27-C-03.ome.tif: succeeded 222 objects in 46.0 s
+[28/96] BBBC013-28-C-04.ome.tif: running
+[28/96] BBBC013-28-C-04.ome.tif: succeeded 226 objects in 33.0 s
+[29/96] BBBC013-29-C-05.ome.tif: running
+[29/96] BBBC013-29-C-05.ome.tif: succeeded 212 objects in 47.6 s
+[30/96] BBBC013-30-C-06.ome.tif: running
+[30/96] BBBC013-30-C-06.ome.tif: succeeded 208 objects in 50.0 s
+[31/96] BBBC013-31-C-07.ome.tif: running
+[31/96] BBBC013-31-C-07.ome.tif: succeeded 170 objects in 33.9 s
+[32/96] BBBC013-32-C-08.ome.tif: running
+[32/96] BBBC013-32-C-08.ome.tif: succeeded 197 objects in 21.0 s
+[33/96] BBBC013-33-C-09.ome.tif: running
+[33/96] BBBC013-33-C-09.ome.tif: succeeded 145 objects in 31.5 s
+[34/96] BBBC013-34-C-10.ome.tif: running
+[34/96] BBBC013-34-C-10.ome.tif: succeeded 213 objects in 35.7 s
+[35/96] BBBC013-35-C-11.ome.tif: running
+[35/96] BBBC013-35-C-11.ome.tif: succeeded 174 objects in 17.0 s
+[36/96] BBBC013-36-C-12.ome.tif: running
+[36/96] BBBC013-36-C-12.ome.tif: succeeded 231 objects in 41.3 s
+[37/96] BBBC013-37-D-01.ome.tif: running
+[37/96] BBBC013-37-D-01.ome.tif: succeeded 191 objects in 38.8 s
+[38/96] BBBC013-38-D-02.ome.tif: running
+[38/96] BBBC013-38-D-02.ome.tif: succeeded 210 objects in 34.5 s
+[39/96] BBBC013-39-D-03.ome.tif: running
+[39/96] BBBC013-39-D-03.ome.tif: succeeded 213 objects in 36.1 s
+[40/96] BBBC013-40-D-04.ome.tif: running
+[40/96] BBBC013-40-D-04.ome.tif: succeeded 207 objects in 36.1 s
+[41/96] BBBC013-41-D-05.ome.tif: running
+[41/96] BBBC013-41-D-05.ome.tif: succeeded 209 objects in 34.0 s
+[42/96] BBBC013-42-D-06.ome.tif: running
+[42/96] BBBC013-42-D-06.ome.tif: succeeded 202 objects in 35.0 s
+[43/96] BBBC013-43-D-07.ome.tif: running
+[43/96] BBBC013-43-D-07.ome.tif: succeeded 195 objects in 25.2 s
+[44/96] BBBC013-44-D-08.ome.tif: running
+[44/96] BBBC013-44-D-08.ome.tif: succeeded 174 objects in 16.5 s
+[45/96] BBBC013-45-D-09.ome.tif: running
+[45/96] BBBC013-45-D-09.ome.tif: succeeded 177 objects in 30.4 s
+[46/96] BBBC013-46-D-10.ome.tif: running
+[46/96] BBBC013-46-D-10.ome.tif: succeeded 176 objects in 18.6 s
+[47/96] BBBC013-47-D-11.ome.tif: running
+[47/96] BBBC013-47-D-11.ome.tif: succeeded 193 objects in 21.0 s
+[48/96] BBBC013-48-D-12.ome.tif: running
+[48/96] BBBC013-48-D-12.ome.tif: succeeded 208 objects in 35.3 s
+[49/96] BBBC013-49-E-01.ome.tif: running
+[49/96] BBBC013-49-E-01.ome.tif: succeeded 229 objects in 36.1 s
+[50/96] BBBC013-50-E-02.ome.tif: running
+[50/96] BBBC013-50-E-02.ome.tif: succeeded 217 objects in 37.5 s
+[51/96] BBBC013-51-E-03.ome.tif: running
+[51/96] BBBC013-51-E-03.ome.tif: succeeded 225 objects in 24.3 s
+[52/96] BBBC013-52-E-04.ome.tif: running
+[52/96] BBBC013-52-E-04.ome.tif: succeeded 220 objects in 35.6 s
+[53/96] BBBC013-53-E-05.ome.tif: running
+[53/96] BBBC013-53-E-05.ome.tif: succeeded 196 objects in 35.2 s
+[54/96] BBBC013-54-E-06.ome.tif: running
+[54/96] BBBC013-54-E-06.ome.tif: succeeded 164 objects in 24.5 s
+[55/96] BBBC013-55-E-07.ome.tif: running
+[55/96] BBBC013-55-E-07.ome.tif: succeeded 190 objects in 25.3 s
+[56/96] BBBC013-56-E-08.ome.tif: running
+[56/96] BBBC013-56-E-08.ome.tif: succeeded 192 objects in 36.3 s
+[57/96] BBBC013-57-E-09.ome.tif: running
+[57/96] BBBC013-57-E-09.ome.tif: succeeded 185 objects in 36.8 s
+[58/96] BBBC013-58-E-10.ome.tif: running
+[58/96] BBBC013-58-E-10.ome.tif: succeeded 147 objects in 28.6 s
+[59/96] BBBC013-59-E-11.ome.tif: running
+[59/96] BBBC013-59-E-11.ome.tif: succeeded 181 objects in 35.3 s
+[60/96] BBBC013-60-E-12.ome.tif: running
+[60/96] BBBC013-60-E-12.ome.tif: succeeded 216 objects in 37.7 s
+[61/96] BBBC013-61-F-01.ome.tif: running
+[61/96] BBBC013-61-F-01.ome.tif: succeeded 250 objects in 42.4 s
+[62/96] BBBC013-62-F-02.ome.tif: running
+[62/96] BBBC013-62-F-02.ome.tif: succeeded 197 objects in 20.0 s
+[63/96] BBBC013-63-F-03.ome.tif: running
+[63/96] BBBC013-63-F-03.ome.tif: succeeded 133 objects in 29.6 s
+[64/96] BBBC013-64-F-04.ome.tif: running
+[64/96] BBBC013-64-F-04.ome.tif: succeeded 183 objects in 69.6 s
+[65/96] BBBC013-65-F-05.ome.tif: running
+[65/96] BBBC013-65-F-05.ome.tif: succeeded 182 objects in 37.3 s
+[66/96] BBBC013-66-F-06.ome.tif: running
+[66/96] BBBC013-66-F-06.ome.tif: succeeded 190 objects in 32.7 s
+[67/96] BBBC013-67-F-07.ome.tif: running
+[67/96] BBBC013-67-F-07.ome.tif: succeeded 190 objects in 23.8 s
+[68/96] BBBC013-68-F-08.ome.tif: running
+[68/96] BBBC013-68-F-08.ome.tif: succeeded 180 objects in 33.8 s
+[69/96] BBBC013-69-F-09.ome.tif: running
+[69/96] BBBC013-69-F-09.ome.tif: succeeded 196 objects in 27.8 s
+[70/96] BBBC013-70-F-10.ome.tif: running
+[70/96] BBBC013-70-F-10.ome.tif: succeeded 157 objects in 27.4 s
+[71/96] BBBC013-71-F-11.ome.tif: running
+[71/96] BBBC013-71-F-11.ome.tif: succeeded 218 objects in 34.1 s
+[72/96] BBBC013-72-F-12.ome.tif: running
+[72/96] BBBC013-72-F-12.ome.tif: succeeded 221 objects in 30.0 s
+[73/96] BBBC013-73-G-01.ome.tif: running
+[73/96] BBBC013-73-G-01.ome.tif: succeeded 334 objects in 41.0 s
+[74/96] BBBC013-74-G-02.ome.tif: running
+[74/96] BBBC013-74-G-02.ome.tif: succeeded 165 objects in 38.1 s
+[75/96] BBBC013-75-G-03.ome.tif: running
+[75/96] BBBC013-75-G-03.ome.tif: succeeded 207 objects in 34.8 s
+[76/96] BBBC013-76-G-04.ome.tif: running
+[76/96] BBBC013-76-G-04.ome.tif: succeeded 186 objects in 53.7 s
+[77/96] BBBC013-77-G-05.ome.tif: running
+[77/96] BBBC013-77-G-05.ome.tif: succeeded 217 objects in 30.8 s
+[78/96] BBBC013-78-G-06.ome.tif: running
+[78/96] BBBC013-78-G-06.ome.tif: succeeded 236 objects in 39.7 s
+[79/96] BBBC013-79-G-07.ome.tif: running
+[79/96] BBBC013-79-G-07.ome.tif: succeeded 194 objects in 16.8 s
+[80/96] BBBC013-80-G-08.ome.tif: running
+[80/96] BBBC013-80-G-08.ome.tif: succeeded 164 objects in 35.2 s
+[81/96] BBBC013-81-G-09.ome.tif: running
+[81/96] BBBC013-81-G-09.ome.tif: succeeded 179 objects in 24.7 s
+[82/96] BBBC013-82-G-10.ome.tif: running
+[82/96] BBBC013-82-G-10.ome.tif: succeeded 189 objects in 31.6 s
+[83/96] BBBC013-83-G-11.ome.tif: running
+[83/96] BBBC013-83-G-11.ome.tif: succeeded 177 objects in 20.6 s
+[84/96] BBBC013-84-G-12.ome.tif: running
+[84/96] BBBC013-84-G-12.ome.tif: succeeded 194 objects in 36.8 s
+[85/96] BBBC013-85-H-01.ome.tif: running
+[85/96] BBBC013-85-H-01.ome.tif: succeeded 332 objects in 39.5 s
+[86/96] BBBC013-86-H-02.ome.tif: running
+[86/96] BBBC013-86-H-02.ome.tif: succeeded 200 objects in 36.0 s
+[87/96] BBBC013-87-H-03.ome.tif: running
+[87/96] BBBC013-87-H-03.ome.tif: succeeded 188 objects in 32.7 s
+[88/96] BBBC013-88-H-04.ome.tif: running
+[88/96] BBBC013-88-H-04.ome.tif: succeeded 198 objects in 32.0 s
+[89/96] BBBC013-89-H-05.ome.tif: running
+[89/96] BBBC013-89-H-05.ome.tif: succeeded 306 objects in 36.6 s
+[90/96] BBBC013-90-H-06.ome.tif: running
+[90/96] BBBC013-90-H-06.ome.tif: succeeded 172 objects in 20.8 s
+[91/96] BBBC013-91-H-07.ome.tif: running
+[91/96] BBBC013-91-H-07.ome.tif: succeeded 198 objects in 35.5 s
+[92/96] BBBC013-92-H-08.ome.tif: running
+[92/96] BBBC013-92-H-08.ome.tif: succeeded 171 objects in 31.2 s
+[93/96] BBBC013-93-H-09.ome.tif: running
+[93/96] BBBC013-93-H-09.ome.tif: succeeded 240 objects in 35.5 s
+[94/96] BBBC013-94-H-10.ome.tif: running
+[94/96] BBBC013-94-H-10.ome.tif: succeeded 149 objects in 30.0 s
+[95/96] BBBC013-95-H-11.ome.tif: running
+[95/96] BBBC013-95-H-11.ome.tif: succeeded 258 objects in 35.1 s
+[96/96] BBBC013-96-H-12.ome.tif: running
+[96/96] BBBC013-96-H-12.ome.tif: succeeded 268 objects in 36.9 s
+batch batch_20261210T123557Z_fa7371ce: succeeded  key: exp_20261210T123501Z_67be06b1-b0b32bcc877e95b3  resumes: 0
+#   image                    status     tries  objects  median area  s     run                            error
+1   BBBC013-01-A-01.ome.tif  succeeded  1      351      162 px       60.0  run_20261210T123557Z_20d4cdf1  -
+2   BBBC013-02-A-02.ome.tif  succeeded  1      273      174 px       40.3  run_20261210T123657Z_c35b0697  -
+3   BBBC013-03-A-03.ome.tif  succeeded  1      255      169 px       39.7  run_20261210T123738Z_ac9737cb  -
+4   BBBC013-04-A-04.ome.tif  succeeded  1      212      176.5 px     34.9  run_20261210T123817Z_143696b8  -
+5   BBBC013-05-A-05.ome.tif  succeeded  1      230      175 px       94.3  run_20261210T123852Z_0a23c9ce  -
+6   BBBC013-06-A-06.ome.tif  succeeded  1      244      170.5 px     86.5  run_20261210T124027Z_d2c0862c  -
+7   BBBC013-07-A-07.ome.tif  succeeded  1      214      171 px       29.2  run_20261210T124153Z_8f8167c0  -
+8   BBBC013-08-A-08.ome.tif  succeeded  1      211      172 px       50.9  run_20261210T124223Z_fed18d3e  -
+9   BBBC013-09-A-09.ome.tif  succeeded  1      207      172 px       43.0  run_20261210T124314Z_ae2d7c14  -
+10  BBBC013-10-A-10.ome.tif  succeeded  1      182      166.5 px     38.9  run_20261210T124357Z_479a4bbe  -
+11  BBBC013-11-A-11.ome.tif  succeeded  1      202      169.5 px     42.1  run_20261210T124436Z_9ff5dd2d  -
+12  BBBC013-12-A-12.ome.tif  succeeded  1      202      151.5 px     38.3  run_20261210T124518Z_9b0960c6  -
+13  BBBC013-13-B-01.ome.tif  succeeded  1      168      175 px       28.2  run_20261210T124556Z_12b21528  -
+14  BBBC013-14-B-02.ome.tif  succeeded  1      213      178 px       30.9  run_20261210T124625Z_b017efd8  -
+15  BBBC013-15-B-03.ome.tif  succeeded  1      261      182 px       37.1  run_20261210T124656Z_626d6483  -
+16  BBBC013-16-B-04.ome.tif  succeeded  1      224      178.5 px     40.7  run_20261210T124733Z_69db5632  -
+17  BBBC013-17-B-05.ome.tif  succeeded  1      236      180 px       41.5  run_20261210T124814Z_3cc62b2d  -
+18  BBBC013-18-B-06.ome.tif  succeeded  1      211      171 px       27.8  run_20261210T124855Z_204de44e  -
+19  BBBC013-19-B-07.ome.tif  succeeded  1      217      170 px       25.3  run_20261210T124923Z_1cf63dc3  -
+20  BBBC013-20-B-08.ome.tif  succeeded  1      196      174 px       41.3  run_20261210T124949Z_a914b177  -
+21  BBBC013-21-B-09.ome.tif  succeeded  1      179      169 px       34.2  run_20261210T125030Z_2c7c59bb  -
+22  BBBC013-22-B-10.ome.tif  succeeded  1      209      159 px       47.0  run_20261210T125105Z_b822a0aa  -
+23  BBBC013-23-B-11.ome.tif  succeeded  1      200      177.5 px     20.8  run_20261210T125152Z_73288472  -
+24  BBBC013-24-B-12.ome.tif  succeeded  1      164      152 px       33.7  run_20261210T125213Z_9f99acd3  -
+25  BBBC013-25-C-01.ome.tif  succeeded  1      160      186.5 px     28.7  run_20261210T125247Z_79cd5a8a  -
+26  BBBC013-26-C-02.ome.tif  succeeded  1      199      176 px       34.7  run_20261210T125316Z_d1581499  -
+27  BBBC013-27-C-03.ome.tif  succeeded  1      222      170.5 px     46.0  run_20261210T125351Z_4c686bb3  -
+28  BBBC013-28-C-04.ome.tif  succeeded  1      226      175.5 px     33.0  run_20261210T125437Z_7ba9b66f  -
+29  BBBC013-29-C-05.ome.tif  succeeded  1      212      162.5 px     47.6  run_20261210T125510Z_60f3c9a5  -
+30  BBBC013-30-C-06.ome.tif  succeeded  1      208      167 px       50.0  run_20261210T125558Z_a3ffc001  -
+31  BBBC013-31-C-07.ome.tif  succeeded  1      170      171 px       33.9  run_20261210T125648Z_c42d6659  -
+32  BBBC013-32-C-08.ome.tif  succeeded  1      197      170 px       21.0  run_20261210T125722Z_d6156cf5  -
+33  BBBC013-33-C-09.ome.tif  succeeded  1      145      161 px       31.5  run_20261210T125743Z_d1860f85  -
+34  BBBC013-34-C-10.ome.tif  succeeded  1      213      167 px       35.7  run_20261210T125814Z_00224f75  -
+35  BBBC013-35-C-11.ome.tif  succeeded  1      174      141 px       17.0  run_20261210T125850Z_564a5410  -
+36  BBBC013-36-C-12.ome.tif  succeeded  1      231      163 px       41.3  run_20261210T125907Z_87bdd87a  -
+37  BBBC013-37-D-01.ome.tif  succeeded  1      191      175 px       38.8  run_20261210T125949Z_ccb87495  -
+38  BBBC013-38-D-02.ome.tif  succeeded  1      210      167.5 px     34.5  run_20261210T130028Z_0ee750d4  -
+39  BBBC013-39-D-03.ome.tif  succeeded  1      213      169 px       36.1  run_20261210T130102Z_cc5774ef  -
+40  BBBC013-40-D-04.ome.tif  succeeded  1      207      170 px       36.1  run_20261210T130138Z_ddf7cd43  -
+41  BBBC013-41-D-05.ome.tif  succeeded  1      209      177 px       34.0  run_20261210T130215Z_bc898999  -
+42  BBBC013-42-D-06.ome.tif  succeeded  1      202      175 px       35.0  run_20261210T130249Z_f82c6bc2  -
+43  BBBC013-43-D-07.ome.tif  succeeded  1      195      180 px       25.2  run_20261210T130324Z_bb69d187  -
+44  BBBC013-44-D-08.ome.tif  succeeded  1      174      170 px       16.5  run_20261210T130349Z_f53543b2  -
+45  BBBC013-45-D-09.ome.tif  succeeded  1      177      163 px       30.4  run_20261210T130406Z_be63d25a  -
+46  BBBC013-46-D-10.ome.tif  succeeded  1      176      168 px       18.6  run_20261210T130436Z_c2f1abab  -
+47  BBBC013-47-D-11.ome.tif  succeeded  1      193      161 px       21.0  run_20261210T130455Z_f2c2dbd7  -
+48  BBBC013-48-D-12.ome.tif  succeeded  1      208      158 px       35.3  run_20261210T130516Z_607397bd  -
+49  BBBC013-49-E-01.ome.tif  succeeded  1      229      153 px       36.1  run_20261210T130551Z_4adf4878  -
+50  BBBC013-50-E-02.ome.tif  succeeded  1      217      172 px       37.5  run_20261210T130627Z_2fccbd5d  -
+51  BBBC013-51-E-03.ome.tif  succeeded  1      225      177 px       24.3  run_20261210T130705Z_b5da0638  -
+52  BBBC013-52-E-04.ome.tif  succeeded  1      220      173.5 px     35.6  run_20261210T130729Z_920f1368  -
+53  BBBC013-53-E-05.ome.tif  succeeded  1      196      166.5 px     35.2  run_20261210T130805Z_e026d056  -
+54  BBBC013-54-E-06.ome.tif  succeeded  1      164      170 px       24.5  run_20261210T130841Z_94d480f3  -
+55  BBBC013-55-E-07.ome.tif  succeeded  1      190      160.5 px     25.3  run_20261210T130905Z_8b1b5670  -
+56  BBBC013-56-E-08.ome.tif  succeeded  1      192      166 px       36.3  run_20261210T130931Z_b9dcd1b8  -
+57  BBBC013-57-E-09.ome.tif  succeeded  1      185      161 px       36.8  run_20261210T131007Z_202daa19  -
+58  BBBC013-58-E-10.ome.tif  succeeded  1      147      164 px       28.6  run_20261210T131044Z_ba20f574  -
+59  BBBC013-59-E-11.ome.tif  succeeded  1      181      163 px       35.3  run_20261210T131113Z_75a14c40  -
+60  BBBC013-60-E-12.ome.tif  succeeded  1      216      159.5 px     37.7  run_20261210T131148Z_b5e38cd2  -
+61  BBBC013-61-F-01.ome.tif  succeeded  1      250      162 px       42.4  run_20261210T131226Z_275c4ea8  -
+62  BBBC013-62-F-02.ome.tif  succeeded  1      197      178 px       20.0  run_20261210T131308Z_e1618797  -
+63  BBBC013-63-F-03.ome.tif  succeeded  1      133      161 px       29.6  run_20261210T131328Z_d0c903c4  -
+64  BBBC013-64-F-04.ome.tif  succeeded  1      183      170 px       69.6  run_20261210T131358Z_13a62300  -
+65  BBBC013-65-F-05.ome.tif  succeeded  1      182      173.5 px     37.3  run_20261210T131508Z_4452b739  -
+66  BBBC013-66-F-06.ome.tif  succeeded  1      190      176 px       32.7  run_20261210T131545Z_9ef370fb  -
+67  BBBC013-67-F-07.ome.tif  succeeded  1      190      179.5 px     23.8  run_20261210T131618Z_daa415c5  -
+68  BBBC013-68-F-08.ome.tif  succeeded  1      180      164.5 px     33.8  run_20261210T131642Z_f393b093  -
+69  BBBC013-69-F-09.ome.tif  succeeded  1      196      169 px       27.8  run_20261210T131716Z_4211e56f  -
+70  BBBC013-70-F-10.ome.tif  succeeded  1      157      165 px       27.4  run_20261210T131744Z_16c1c583  -
+71  BBBC013-71-F-11.ome.tif  succeeded  1      218      168 px       34.1  run_20261210T131811Z_7675a1e5  -
+72  BBBC013-72-F-12.ome.tif  succeeded  1      221      158 px       30.0  run_20261210T131845Z_e1c8ec95  -
+73  BBBC013-73-G-01.ome.tif  succeeded  1      334      160 px       41.0  run_20261210T131915Z_2f710921  -
+74  BBBC013-74-G-02.ome.tif  succeeded  1      165      168 px       38.1  run_20261210T131956Z_cc87e3bc  -
+75  BBBC013-75-G-03.ome.tif  succeeded  1      207      173 px       34.8  run_20261210T132035Z_b336d5a4  -
+76  BBBC013-76-G-04.ome.tif  succeeded  1      186      159.5 px     53.7  run_20261210T132109Z_d65e5ae7  -
+77  BBBC013-77-G-05.ome.tif  succeeded  1      217      159 px       30.8  run_20261210T132203Z_60c151c2  -
+78  BBBC013-78-G-06.ome.tif  succeeded  1      236      172 px       39.7  run_20261210T132234Z_bd8fae84  -
+79  BBBC013-79-G-07.ome.tif  succeeded  1      194      153 px       16.8  run_20261210T132314Z_5abfda8b  -
+80  BBBC013-80-G-08.ome.tif  succeeded  1      164      156 px       35.2  run_20261210T132331Z_49218883  -
+81  BBBC013-81-G-09.ome.tif  succeeded  1      179      169 px       24.7  run_20261210T132406Z_ed8e214e  -
+82  BBBC013-82-G-10.ome.tif  succeeded  1      189      154 px       31.6  run_20261210T132431Z_3ab2c09c  -
+83  BBBC013-83-G-11.ome.tif  succeeded  1      177      155 px       20.6  run_20261210T132503Z_1915e6b1  -
+84  BBBC013-84-G-12.ome.tif  succeeded  1      194      152.5 px     36.8  run_20261210T132523Z_1e252eb7  -
+85  BBBC013-85-H-01.ome.tif  succeeded  1      332      138 px       39.5  run_20261210T132600Z_47614f5e  -
+86  BBBC013-86-H-02.ome.tif  succeeded  1      200      164.5 px     36.0  run_20261210T132640Z_669d4a13  -
+87  BBBC013-87-H-03.ome.tif  succeeded  1      188      168 px       32.7  run_20261210T132716Z_6cc5b3c5  -
+88  BBBC013-88-H-04.ome.tif  succeeded  1      198      166 px       32.0  run_20261210T132749Z_7f722c0c  -
+89  BBBC013-89-H-05.ome.tif  succeeded  1      306      154 px       36.6  run_20261210T132821Z_4c39af88  -
+90  BBBC013-90-H-06.ome.tif  succeeded  1      172      151.5 px     20.8  run_20261210T132857Z_8e978601  -
+91  BBBC013-91-H-07.ome.tif  succeeded  1      198      158.5 px     35.5  run_20261210T132918Z_0888d076  -
+92  BBBC013-92-H-08.ome.tif  succeeded  1      171      170 px       31.2  run_20261210T132954Z_6548d208  -
+93  BBBC013-93-H-09.ome.tif  succeeded  1      240      160 px       35.5  run_20261210T133025Z_186756de  -
+94  BBBC013-94-H-10.ome.tif  succeeded  1      149      160 px       30.0  run_20261210T133101Z_f26d5bcc  -
+95  BBBC013-95-H-11.ome.tif  succeeded  1      258      151 px       35.1  run_20261210T133131Z_e3bf8dfa  -
+96  BBBC013-96-H-12.ome.tif  succeeded  1      268      151.5 px     36.9  run_20261210T133206Z_d5048c61  -
+96 images: 96 done, 0 failed, 0 cancelled, 0 running, 0 queued

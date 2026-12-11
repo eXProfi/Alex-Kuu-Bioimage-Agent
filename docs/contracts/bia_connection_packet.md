@@ -31,6 +31,9 @@ Canonical code contracts already written (read them, do not redefine them):
 | F1 (IDR 6001240) is unreachable from the development machine on 2026-12-09 (EBI S3 refuses TCP 443; IDR web certificate expired). The IDR source is implemented to NGFF 0.4 and stays the default example; proof uses a reachable public OME-Zarr nuclei image added to the allow-list, plus F2 offline | Task card acceptance 1 allows a substitute image with the reason recorded. |
 | Evaluation fixture F3 (task_0005) is a pinned 10-image subset of BBBC039 (CC0): the first 10 names of `metadata/test.txt`, fetched by `bia fixtures fetch f3` from the fixed host `data.broadinstitute.org` into `<data_root>/f3`, every image and mask checked against the size and SHA-256 committed in `groundtruth/f3_bbbc039.json`; the files are not committed | Real expert annotation with a public-domain licence; the held-out split; one pin source for code, CLI and tests; HTTP range requests read only the 20 pinned archive members instead of the whole archives. |
 | Matching and metrics are frozen in `evaluation.py` and [the evidence](../evidence/evaluation_task_0005.md): one-to-one Hungarian matching on IoU for t = 0.50 … 0.95, every object counted, TP/FP/FN summed over images, F1 = 2TP/(2TP+FP+FN), AP = TP/(TP+FP+FN); the quality gate is F1@0.5 of `cellpose` > F1@0.5 of `baseline` | The definitions used by Cellpose and DSB 2018, so the numbers can be compared with published values; the baseline is the floor a learned engine must beat. |
+| Plate experiments (task_0014) are revisioned documents `bia.experiment/1` in `<runs_dir>/.projects/<id>/` (every accepted edit writes `revisions/NNNNNN.json`); an edit names the revision it was made on and a stale one is `REVISION_CONFLICT` (409) with nothing written; undo is a `restore` op that copies an earlier revision's content into a new revision | Studio, CLI and MCP edit the same document without silent overwrites; history is never rewritten, so exports of any revision stay reproducible. |
+| Statistics use the **well** as the unit of analysis and never test cells (pseudoreplication); default Kruskal–Wallis + Dunn with Holm against the reference, option Welch ANOVA + Games–Howell, Cliff's delta, conditions with < 3 wells descriptive only; 4PL by Levenberg–Marquardt with the Wald 95 % CI of log10 IC50 (t, n − 4 df) back-transformed, vehicle wells (concentration 0) not fitted | Conservative defaults that hold without normality; every number is reproduced by an independent script (`scripts/stats_parity.py`: scipy, scikit-posthocs, statsmodels, a separate `least_squares` fit) within the acceptance tolerances. |
+| Vendor formats (task_0014): CZI, ND2 and LIF by the native bioio readers, OIR and VSI by Bio-Formats `ome:formats-gpl` 8.5.0 through bioio-bioformats in a JVM the product starts itself (`fetch="never"`: no JRE download; Java from `JAVA_HOME` or `java` on PATH; JARs from Maven Central and `artifacts.openmicroscopy.org` cached in `<cache_dir>/bioformats`); all in the optional extra `microscope`; without Java an OIR/VSI file is `READER_UNAVAILABLE` and every other format keeps working | Native readers need no Java; Bio-Formats 6.7.0 (bioio-bioformats' default) reports no Z step for cellSens VSI, 8.5.0 does; a product must not download a JRE behind the user's back. Bio-Formats is GPL and stays an opt-in extra. |
 | MLflow is an optional extra (`uv sync --extra tracking`, MLflow 3.18.1), active only when `BIA_MLFLOW_URI` is set; experiment `bioimage-agent`; a local URI uses the sqlite store with artifacts in `mlartifacts/` beside the database; the tracker runs in one background thread, never fails a run, and a server reconciles stored runs that a killed process did not log (idempotent on the tag `bia.run_id`), ten runs per worker job so status reads and evaluation logging queue between batches; an evaluation MLflow did not take within 120 s is withdrawn and recorded `logged: false` | The run store stays the source of truth; MLflow 3 deprecates the file store; tracking must not slow or break segmentation; a CLI or stdio process may exit before its queued log call runs. |
 
 ## 2. Package layout and ownership
@@ -51,12 +54,14 @@ change there, describe it in your final report.
 | `edits.py`, `launcher.py`, `napari_viewer.py`, `tests/product/test_manual_edit.py`, `web/e2e/napari.spec.ts` (task_0006) | lead |
 | `batches.py`, `groundtruth/b20_bbbc039.json`, `tests/product/test_batches.py`, `web/src/components/batch/**`, `web/e2e/batch.spec.ts` (task_0007) | lead |
 | `agent/**`, `api/assistant.py`, `mcp_server/inprocess.py`, `tests/product/test_agent.py`, `web/src/components/assistant/**`, `web/src/components/mcp/ConsolePanels.tsx`, `web/src/state/measurementsLink.ts`, `web/e2e/assistant.spec.ts` (task_0009) | lead |
+| `projects.py`, `stats.py`, `experiments.py`, `report.py`, `sources/microscope.py`, `groundtruth/f5.py`, `groundtruth/f5_plate.json`, `scripts/stats_parity.py`, `tests/product/test_experiments.py`, `tests/product/test_microscope.py`, `web/src/components/experiment/**`, `web/src/lib/experiment.ts`, `web/e2e/experiment.spec.ts` (task_0014) | lead |
 | `docker/**`, `.dockerignore`, `docs/project-entrypoints.json`, `build.bat`, `run.bat`, `run-mcp.bat`, `build.sh`, `run.sh`, `run-mcp.sh`, `scripts/build_product.py`, `scripts/check_architecture.py`, `docs/VERSIONS.md`, `README.md`, `THIRD_PARTY.md`, `tests/fixtures/**` | worker **packaging** |
 
 Inward dependency rule (enforced by `scripts/check_architecture.py`):
 `domain` imports nothing from the package; `sources`, `engines`, `measure`,
-`qc`, `labels_io`, `render`, `fixtures`, `evaluation`, `groundtruth`, `tracking` import only `domain` and `settings`;
-`store`, `jobs`, `batches`, `events`, `pipeline`, `paging`, `filters`, `environment`, `edits`, `launcher`, `agent` import
+`qc`, `labels_io`, `render`, `fixtures`, `evaluation`, `groundtruth`, `tracking`, `stats` import only `domain` and `settings`;
+`store`, `jobs`, `batches`, `events`, `pipeline`, `paging`, `filters`, `environment`, `edits`, `launcher`, `projects`,
+`experiments`, `report`, `agent` import
 those plus `domain`/`settings` (`agent` uses only `domain` ports and `settings`; it reaches tools through the
 `ToolCaller` port, never through `mcp_server`); `app` composes everything below it; `api`,
 `mcp_server`, `cli` import only `app`, `domain`, `settings` (and
@@ -462,6 +467,97 @@ sha256}` (`sha256` of the weights file); `model` is absent for `cellpose` and
 `StatusInfo.engines` lists every engine with `available` and `reason`, which
 the Studio engine selector shows.
 
+### experiments and statistics (task_0014)
+
+```python
+class App:
+    def list_experiments(self) -> list[ExperimentSummary]                                   # newest first
+    def create_experiment(self, request: CreateExperimentRequest, client=None) -> Experiment    # revision 1
+    def get_experiment(self, experiment_id: str, revision: int | None = None) -> Experiment
+    def edit_experiment(self, experiment_id: str, edit: ExperimentEdit, client=None) -> Experiment
+    def experiment_layout_csv(self, experiment_id: str) -> str
+    def preview_plate_import(self, experiment_id: str, folder: str, pattern: str | None = None) -> PlateImportPreview
+    def analyze_experiment(self, experiment_id: str, request: AnalyzeExperimentRequest, client=None) -> BatchInfo
+    def experiment_wells(self, experiment_id: str) -> WellTable
+    def experiment_stats(self, experiment_id: str, metric: StatsMetric | None = None,
+                         test_family: TestFamily = "kruskal_dunn") -> StatsResult
+    def experiment_file(self, experiment_id: str, key: str, name: str) -> Path              # figure or export
+    def plate_fixture(self) -> PlateFixtureInfo
+    def fetch_plate_fixture(self, progress=None) -> PlateFixtureInfo                       # F5, SHA-256 pinned
+```
+
+`projects.ExperimentStore(runs_dir)` owns the documents (`StoreLock`, atomic
+writes). `ExperimentEdit` = `expected_revision` + 1–50 ops applied atomically:
+`upsert_condition`, `remove_condition`, `assign` (wells → condition or `null`,
+`replicate`), `exclude` (wells + `reason`, mandatory, 3–200 characters after trimming),
+`include`, `set_reference`, `set_images` (`WellImage` well/ref/field/source),
+`set_analysis`, `import_layout` (CSV text), `restore` (revision), `rename`. An
+edit that changes nothing writes no revision. `restore` copies the layout of the
+earlier revision (name, reference, conditions, wells, images, exclusions) and
+keeps the current `analysis` block whole (channels, parameters and the batch run
+with them are one unit written by `analyze_experiment`). Concentrations and
+`positive_threshold` must be finite (`Infinity`/`NaN` → 422 `INVALID_ARGUMENT`). Layout CSV columns
+`well,condition,compound,concentration,unit,replicate` (`,` or `;`, BOM
+accepted, UTF-8); `parse_layout_csv` names the offending line; conditions keep
+the order of first appearance; each compound gets one hue with its concentrations as shades (light = lowest), other conditions a separate palette (`projects.recolor`); the reference defaults
+to the first condition without compound or at concentration 0.
+
+Import: `preview_plate_import` lists a data-root folder (≤ 200 images), reads
+the well of vendor files from their metadata (bioio `standard_metadata` row and
+column) and otherwise from the file name (Operetta `r02c03f01`, IN Cell
+`B - 03(fld 2)`, `Well B03`, a generic `B03`/`B3`, or a custom regex with named
+groups `row`, `col`, `field`); unreadable files are listed with `CODE: message`.
+Nothing is stored until a `set_images` edit confirms it.
+
+`analyze_experiment` checks `expected_revision`, validates the channels on the
+first image and starts one task_0007 batch (idempotency key
+`<experiment_id>-<16 hex of refs, plane, params>`, so a repeat resumes), then
+records `analysis.batch_id` as a new revision. A concurrent edit made meanwhile
+does not lose the batch: it is recorded on the newest revision when the mapped
+images are unchanged (the batch depends only on refs, plane and parameters);
+when the images changed, the new batch is cancelled and the call is
+`REVISION_CONFLICT`. Readouts per run (cached CSV per
+run, marker channel and ring width): nuclear marker mean, cytoplasm ring mean
+(`expand_labels`, `ring_px` = 5), `marker_ratio` = nucleus / ring, focus =
+variance of the Laplacian of the p1–p99.8 scaled nuclear plane; per well:
+nuclei count (sum over fields), median area (µm² or px), median ratio, median
+marker mean, `positive_pct` (threshold: `analysis.positive_threshold` or the
+95th percentile of the reference wells' nuclei).
+
+`experiment_stats` (`bia.stats/1`, cached per revision, batch state, metric and
+test under `.projects/<id>/cache/stats/<key>/`): groups (n wells, excluded,
+objects, median, IQR, mean, SD, tested), omnibus, comparisons against the
+reference (median difference, Cliff's delta and magnitude, p, adjusted p,
+`ns`/`*`/`**`/`***` at 0.05/0.01/0.001), one 4PL fit per compound with ≥ 4
+concentrations above 0 and > 4 wells (refused fits carry `message`), QC
+(`focus`: below median − 3 × 1.4826 × MAD; `count_outliers`: Tukey far-out
+fences 3 × IQR; both over all analysed wells, `wells` lists the flagged wells
+still included, flagged wells already excluded are named in `detail` and do not
+make the check `warn`; `edge_effect`: median of edge wells / median of interior wells,
+each normalised by its condition median, pass within 1/1.1 … 1.1), the
+exclusions with reasons, notes, the Methods text (exclusions and their reasons
+included) and `files` (`key`, `uri` and `url` prefixes, figure and export
+names). Files: `conditions`, `dose_response`, `heatmap`, `objects` as SVG
+(text kept as text) and PNG at 300 dpi (matplotlib, Agg); `per_well.csv`,
+`tidy.csv` (one row per well and readout, with exclusion reasons),
+`objects.csv`, `methods.txt`, and `result.json` (the complete result). An
+undefined test (every well has the same value, so Kruskal–Wallis H and p are
+NaN; or a group without variance for Welch) gives `omnibus: null`, no
+comparisons and a note — never a number. REST, CLI and Studio always get the
+complete result, whatever the number of conditions. Only the MCP tool keeps its
+result within 16 KiB: conditions without analysed wells are left out, then the
+Methods text is shortened (full text in `methods.txt`), then the last
+conditions (never the reference) are left out of `groups` and `comparisons`;
+`truncated: true` and a note name `files.uri` + `result.json`, the complete
+result as a resource.
+
+Fixture F5 (`bia fixtures fetch f5`, pins in `groundtruth/f5_plate.json`):
+BBBC013 v1 (U2OS FKHR-EGFP translocation, 96 wells, two drugs in dose series,
+CC BY 3.0) converted to 2-channel OME-TIFF `f5/plate/BBBC013-NN-R-CC.ome.tif`
+plus `f5/layout.csv` derived from the published plate map, and one CC BY 4.0
+sample per vendor format from `downloads.openmicroscopy.org`
+(`f5/vendor/{czi,nd2,lif,oir,vsi}`, `SOURCES.txt` with licence and credit).
+
 ### evaluation, ground truth and tracking (task_0005)
 
 `evaluation.py` is pure computation on label images: per-threshold matching and
@@ -771,6 +867,17 @@ required argument '<name>'.`), worded as the MCP adapter words it.
 | `GET /api/evaluations/{eval_id}` | `EvalReport` |
 | `GET /api/evaluations/{eval_id}/artifacts/{name}` | file download (`report.json`, `report.csv`, overlays); `Content-Disposition` file name `<eval_id>_<name>` |
 | `GET /api/tracking?limit=` | `TrackingStatus` |
+| `GET /api/experiments` | `list[ExperimentSummary]` |
+| `POST /api/experiments` (body `CreateExperimentRequest`) | `201 Experiment` |
+| `GET /api/experiments/{id}?revision=` | `Experiment` (current or an earlier revision) |
+| `POST /api/experiments/{id}/edit` (body `ExperimentEdit`) | `Experiment`; stale `expected_revision` → `409 REVISION_CONFLICT` |
+| `GET /api/experiments/{id}/layout.csv` | `text/csv` download `<id>_layout.csv` |
+| `POST /api/experiments/{id}/import-preview` (body `PlateImportRequest`) | `PlateImportPreview` |
+| `POST /api/experiments/{id}/analyze` (body `AnalyzeExperimentRequest`, with `expected_revision`) | `202 BatchInfo` |
+| `GET /api/experiments/{id}/wells` | `WellTable` |
+| `GET /api/experiments/{id}/stats?metric=&test_family=` | `StatsResult` (`bia.stats/1`) |
+| `GET /api/experiments/{id}/files/{key}/{name}?download=` | figure (`image/svg+xml`, `image/png`) or export (`text/csv`, `text/plain`); attachment `<id>_<name>` with `download=true` |
+| `GET /api/fixtures/f5` | `PlateFixtureInfo` |
 | `GET /api/mcp/calls?limit=` | `list[McpCallRecord]` |
 | `GET /api/mcp/clients` | `list[McpClientInfo]` |
 | `GET /api/mcp/calls/{call_id}` | `McpCallDetail` (record plus request/response JSON while kept) |
@@ -816,7 +923,7 @@ naming both stores (use `BIA_PORT` or `--server-url` to reach the right server).
 An explicit `--server-url` is always bridged to; a different store is then only
 logged as a WARNING.
 
-Cold catalog, eight tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes; 7.8 KiB with `segment_batch`):
+Cold catalog, nine tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes; 8009 B with `experiment_stats`, after shortening the descriptions of `find_images`, `job`, `measurements`, `segment_batch`, `compare_runs` and two `segment` arguments):
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -827,11 +934,14 @@ Cold catalog, eight tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes; 7.8
 | `job` | `job_id`, `action?` (`status`/`wait`/`cancel`), `timeout_s?` (≤ 30) | compact `JobInfo` |
 | `measurements` | `run_id`, `filter?`, `sort?`, `descending?`, `columns?`, `limit?` (≤ 50), `cursor?`, `include_overlay?` | `MeasurementsPage` (+ PNG image content when `include_overlay`) |
 | `segment_batch` | start: `refs?` (≤ 200) or `query?`/`folder?`, `channel?`, `z?`, `level?`, `engine?`, `diameter_px?`, `idempotency_key?`; existing batch: `batch_id`, `action?` (`status`/`wait`/`cancel`), `timeout_s?` (≤ 30), `cursor?`; both: `limit?` (items per page ≤ 50) | `{batch_id, state, idempotency_key, counts, resumes, cancel_requested, message?, current?, items:[{index, ref, state, run_id?, object_count?, error?:{code,message}}], next_cursor?}` ≤ 16 KiB (the page shrinks to fit); start arguments with `batch_id`, or `action`/`timeout_s`/`cursor` without it → `INVALID_ARGUMENT` |
+| `experiment_stats` | `experiment_id`, `metric?` (`marker_ratio`/`marker_mean`/`positive_pct`/`count`/`area`), `test_family?` (`kruskal_dunn`/`welch_games_howell`) | the same `StatsResult` as REST and CLI, read-only, ≤ 16 KiB (shortened with `truncated: true` past ~25 conditions; complete result: resource `files.uri` + `result.json`); figures and exports are resources `files.uri` + name |
 | `compare_runs` | `run_a`, `run_b` | `CompareReport`, read-only, inline JSON ≤ 8 KiB (`COMPARE_BUDGET`): larger results drop the area histogram (`bin_edges`, `counts_a`, `counts_b`; summaries and `wasserstein` stay) and then trim the diff (`diff_truncated`); `run_a == run_b` is `INVALID_ARGUMENT` |
 
 Resource templates: `bia://runs/{run_id}/measurements.csv` (`text/csv`),
 `bia://runs/{run_id}/overlay.png` (`image/png`, ≤ 512 KiB),
-`bia://runs/{run_id}/manifest.json`. Tool errors use the SDK error result
+`bia://runs/{run_id}/manifest.json`, `bia://experiments/{experiment_id}/files/{key}/{name}`
+(SVG/CSV/TXT as text, PNG as blob; file reads are not held to the 16 KiB result budget). `scripts/mcp_smoke.py
+--experiment EXP` checks `experiment_stats` for both test families and both resource kinds. Tool errors use the SDK error result
 (`isError: true`) whose text is the compact `ErrorPayload` JSON. Every request
 is recorded through `App.record_mcp_call` with request/response byte sizes
 (UTF-8 bytes of the compact JSON-RPC request and response), latency, `session_id`,
@@ -866,6 +976,13 @@ receipt (transport `in-process`). Byte budgets:
 item boundary; exit 0 all succeeded, 5 cancelled, otherwise the exit code of the first item error) ·
 `bia batch --cancel BATCH_ID` (also for a batch running in another process) · `bia batch --status BATCH_ID` · `bia batch --list` ·
 `bia find QUERY` accepts the IDR browse queries and prints `kind`, `children` and `tczyx` ·
+`bia fixtures fetch f5` (plate fixture F5 and the vendor samples) ·
+`bia experiment create NAME [--plate 96]` · `bia experiment list` · `bia experiment show ID [--revision N]` ·
+`bia experiment layout ID --import CSV | --export CSV` · `bia experiment images ID --folder F [--pattern RE] [--confirm]` ·
+`bia experiment exclude ID WELL... --reason TEXT` · `bia experiment include ID WELL...` · `bia experiment reference ID CONDITION` ·
+`bia experiment undo ID` · `bia experiment analyze ID [--nuclear C] [--marker C] [--z] [--engine] [--diameter]` (follows the batch) ·
+`bia experiment wells ID` · `bia experiment stats ID [--metric M] [--test kruskal_dunn|welch_games_howell] [--out DIR]`
+(`--out` writes the figures, exports and `result.json`); edits take `--expected-revision` (default the current revision) ·
 `bia models list` (pinned models, file pins, cache state) ·
 `bia models pull [RDF_ID]` (default every pinned model: download missing files,
 verify every SHA-256, run the self-test; `MODEL_INVALID`/`MODEL_UNAVAILABLE`
@@ -959,6 +1076,21 @@ inspector (request/response JSON with line numbers and bytes against the
 Measure again), Connected clients (with access), Errors & recovery, Security
 & limits, Byte budget chart (last 40 calls, budget line) and Transcript export
 (Markdown and JSON of the current conversation).
+
+Experiment tab (task_0014, S14): plate map painting (click or drag a
+rectangle with the legend's condition, replicate choice, clear), layout CSV
+import and export, Ctrl+Z / Undo restoring the revisions replaced in this
+session, exclusion mode (wells from the plate or the heatmap, mandatory
+reason, include again), conditions table (wells as ranges, replicates, nuclei
+counted, status, reference, add/remove), import preview with the metadata
+source and confirmation, analysis (channels, engine, batch progress), results
+by condition (server SVG figures), statistics table with metric and test
+selectors, per-well heatmap, QC sparklines, figure downloads (SVG, PNG 300
+dpi), Methods text with copy, data exports and a sample gallery (overlays of
+the reference and each compound's highest dose). The document shown is the
+revision the user edits: an `experiment.updated` event of a newer revision
+and a `REVISION_CONFLICT` both show a reload offer instead of swapping the
+document. `web/e2e/experiment.spec.ts` walks W7.
 
 ## 8. Packaging (worker packaging)
 

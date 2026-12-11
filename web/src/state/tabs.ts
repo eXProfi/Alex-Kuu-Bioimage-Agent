@@ -28,7 +28,7 @@ export interface TabDef {
 
 export const TABS: readonly TabDef[] = [
   { id: 'home', group: 'scientist', planned: 'task_0013' },
-  { id: 'experiment', group: 'scientist', planned: 'task_0014' },
+  { id: 'experiment', group: 'scientist' },
   { id: 'images', group: 'scientist' },
   { id: 'segmentation', group: 'scientist' },
   { id: 'measurements', group: 'scientist' },

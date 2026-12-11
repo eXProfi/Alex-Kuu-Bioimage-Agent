@@ -219,6 +219,8 @@
         "CURSOR_EXPIRED",
         "CANCELLED",
         "UNAUTHORIZED",
+        "REVISION_CONFLICT",
+        "READER_UNAVAILABLE",
         "INTERNAL"
       ],
       "title": "ErrorCode",

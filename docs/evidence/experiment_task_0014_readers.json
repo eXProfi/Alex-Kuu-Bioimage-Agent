@@ -1,0 +1,191 @@
+{
+  "with_java": {
+    "czi": {
+      "exit": 0,
+      "seconds": 8.3,
+      "format": "czi",
+      "reader": "bioio-czi 5.0.1",
+      "well": "E01",
+      "size_t": 1,
+      "size_c": 3,
+      "size_z": 21,
+      "size_y": 512,
+      "size_x": 672,
+      "channels": [
+        "TagYFP",
+        "mRFP1.2",
+        "TL DIC"
+      ],
+      "pixel_size_um": {
+        "x": 0.20476190476190476,
+        "y": 0.20476190476190476,
+        "z": 0.35
+      }
+    },
+    "nd2": {
+      "exit": 0,
+      "seconds": 9.7,
+      "format": "nd2",
+      "reader": "bioio-nd2 2.5.0",
+      "well": null,
+      "size_t": 13,
+      "size_c": 1,
+      "size_z": 1,
+      "size_y": 600,
+      "size_x": 800,
+      "channels": [
+        "pdt-405"
+      ],
+      "pixel_size_um": {
+        "x": 0.37,
+        "y": 0.37,
+        "z": null
+      }
+    },
+    "lif": {
+      "exit": 0,
+      "seconds": 8.4,
+      "format": "lif",
+      "reader": "bioio-lif 3.2.0",
+      "well": null,
+      "size_t": 2,
+      "size_c": 2,
+      "size_z": 3,
+      "size_y": 127,
+      "size_x": 127,
+      "channels": [
+        "Green",
+        "Red"
+      ],
+      "pixel_size_um": {
+        "x": 3.968253968253968,
+        "y": 3.968253968253968,
+        "z": 6.227614999999999
+      }
+    },
+    "oir": {
+      "exit": 0,
+      "seconds": 14.4,
+      "format": "oir",
+      "reader": "bioio-bioformats 1.3.2, Bio-Formats 8.5.0",
+      "well": null,
+      "size_t": 32,
+      "size_c": 1,
+      "size_z": 1,
+      "size_y": 512,
+      "size_x": 512,
+      "channels": [
+        "CH3"
+      ],
+      "pixel_size_um": {
+        "x": 1.242961138804478,
+        "y": 1.242961138804478,
+        "z": null
+      }
+    },
+    "vsi": {
+      "exit": 0,
+      "seconds": 12.8,
+      "format": "vsi",
+      "reader": "bioio-bioformats 1.3.2, Bio-Formats 8.5.0",
+      "well": null,
+      "size_t": 5,
+      "size_c": 2,
+      "size_z": 18,
+      "size_y": 216,
+      "size_x": 260,
+      "channels": [
+        "488/640_50um_1x",
+        "488/640_50um_1x"
+      ],
+      "pixel_size_um": {
+        "x": 0.06500000000000002,
+        "y": 0.06500000000000002,
+        "z": 0.1999999999999452
+      }
+    }
+  },
+  "without_java": {
+    "czi": {
+      "exit": 0,
+      "seconds": 8.7,
+      "format": "czi",
+      "reader": "bioio-czi 5.0.1",
+      "well": "E01",
+      "size_t": 1,
+      "size_c": 3,
+      "size_z": 21,
+      "size_y": 512,
+      "size_x": 672,
+      "channels": [
+        "TagYFP",
+        "mRFP1.2",
+        "TL DIC"
+      ],
+      "pixel_size_um": {
+        "x": 0.20476190476190476,
+        "y": 0.20476190476190476,
+        "z": 0.35
+      }
+    },
+    "nd2": {
+      "exit": 0,
+      "seconds": 10.3,
+      "format": "nd2",
+      "reader": "bioio-nd2 2.5.0",
+      "well": null,
+      "size_t": 13,
+      "size_c": 1,
+      "size_z": 1,
+      "size_y": 600,
+      "size_x": 800,
+      "channels": [
+        "pdt-405"
+      ],
+      "pixel_size_um": {
+        "x": 0.37,
+        "y": 0.37,
+        "z": null
+      }
+    },
+    "lif": {
+      "exit": 0,
+      "seconds": 8.4,
+      "format": "lif",
+      "reader": "bioio-lif 3.2.0",
+      "well": null,
+      "size_t": 2,
+      "size_c": 2,
+      "size_z": 3,
+      "size_y": 127,
+      "size_x": 127,
+      "channels": [
+        "Green",
+        "Red"
+      ],
+      "pixel_size_um": {
+        "x": 3.968253968253968,
+        "y": 3.968253968253968,
+        "z": 6.227614999999999
+      }
+    },
+    "oir": {
+      "exit": 3,
+      "seconds": 8.9,
+      "error": {
+        "code": "READER_UNAVAILABLE",
+        "message": "No Java runtime found for Bio-Formats (OIR, VSI).",
+        "recovery": "Olympus OIR and VSI files are read by Bio-Formats, which needs a Java runtime 11 or newer: install one (for example Eclipse Temurin 21 from https://adoptium.net) and set JAVA_HOME or put java on PATH, then restart the server. Zeiss CZI, Nikon ND2, Leica LIF and the other formats work without Java."
+      }
+    },
+    "vsi": {
+      "exit": 3,
+      "seconds": 9.3,
+      "error": {
+        "code": "READER_UNAVAILABLE",
+        "message": "No Java runtime found for Bio-Formats (OIR, VSI).",
+        "recovery": "Olympus OIR and VSI files are read by Bio-Formats, which needs a Java runtime 11 or newer: install one (for example Eclipse Temurin 21 from https://adoptium.net) and set JAVA_HOME or put java on PATH, then restart the server. Zeiss CZI, Nikon ND2, Leica LIF and the other formats work without Java."
+      }
+    }
+  }
+}

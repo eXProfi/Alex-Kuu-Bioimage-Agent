@@ -1,0 +1,481 @@
+experiment_id,revision,well,row,column,condition,compound,concentration,unit,replicate,excluded,exclusion_reason,metric,value,n_objects
+exp_20261210T123501Z_67be06b1,5,A01,A,1,No drug,,0,,1,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,count,351,351
+exp_20261210T123501Z_67be06b1,5,A01,A,1,No drug,,0,,1,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,area,162,351
+exp_20261210T123501Z_67be06b1,5,A01,A,1,No drug,,0,,1,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,marker_mean,19.1795,351
+exp_20261210T123501Z_67be06b1,5,A01,A,1,No drug,,0,,1,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,marker_ratio,0.714358,351
+exp_20261210T123501Z_67be06b1,5,A01,A,1,No drug,,0,,1,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,positive_pct,1.9943,351
+exp_20261210T123501Z_67be06b1,5,A02,A,2,No drug,,0,,1,false,,count,273,273
+exp_20261210T123501Z_67be06b1,5,A02,A,2,No drug,,0,,1,false,,area,174,273
+exp_20261210T123501Z_67be06b1,5,A02,A,2,No drug,,0,,1,false,,marker_mean,23.1038,273
+exp_20261210T123501Z_67be06b1,5,A02,A,2,No drug,,0,,1,false,,marker_ratio,0.672475,273
+exp_20261210T123501Z_67be06b1,5,A02,A,2,No drug,,0,,1,false,,positive_pct,2.1978,273
+exp_20261210T123501Z_67be06b1,5,A03,A,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,1,false,,count,255,255
+exp_20261210T123501Z_67be06b1,5,A03,A,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,1,false,,area,169,255
+exp_20261210T123501Z_67be06b1,5,A03,A,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,1,false,,marker_mean,29.3807,255
+exp_20261210T123501Z_67be06b1,5,A03,A,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,1,false,,marker_ratio,0.797037,255
+exp_20261210T123501Z_67be06b1,5,A03,A,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,1,false,,positive_pct,4.70588,255
+exp_20261210T123501Z_67be06b1,5,A04,A,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,1,false,,count,212,212
+exp_20261210T123501Z_67be06b1,5,A04,A,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,1,false,,area,176.5,212
+exp_20261210T123501Z_67be06b1,5,A04,A,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,1,false,,marker_mean,35.6534,212
+exp_20261210T123501Z_67be06b1,5,A04,A,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,1,false,,marker_ratio,0.747596,212
+exp_20261210T123501Z_67be06b1,5,A04,A,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,1,false,,positive_pct,9.90566,212
+exp_20261210T123501Z_67be06b1,5,A05,A,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,1,false,,count,230,230
+exp_20261210T123501Z_67be06b1,5,A05,A,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,1,false,,area,175,230
+exp_20261210T123501Z_67be06b1,5,A05,A,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,1,false,,marker_mean,39.7517,230
+exp_20261210T123501Z_67be06b1,5,A05,A,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,1,false,,marker_ratio,0.935373,230
+exp_20261210T123501Z_67be06b1,5,A05,A,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,1,false,,positive_pct,17.8261,230
+exp_20261210T123501Z_67be06b1,5,A06,A,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,1,false,,count,244,244
+exp_20261210T123501Z_67be06b1,5,A06,A,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,1,false,,area,170.5,244
+exp_20261210T123501Z_67be06b1,5,A06,A,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,1,false,,marker_mean,30.6579,244
+exp_20261210T123501Z_67be06b1,5,A06,A,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,1,false,,marker_ratio,1.29958,244
+exp_20261210T123501Z_67be06b1,5,A06,A,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,1,false,,positive_pct,13.9344,244
+exp_20261210T123501Z_67be06b1,5,A07,A,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,1,false,,count,214,214
+exp_20261210T123501Z_67be06b1,5,A07,A,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,1,false,,area,171,214
+exp_20261210T123501Z_67be06b1,5,A07,A,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,1,false,,marker_mean,53.5496,214
+exp_20261210T123501Z_67be06b1,5,A07,A,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,1,false,,marker_ratio,3.27991,214
+exp_20261210T123501Z_67be06b1,5,A07,A,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,1,false,,positive_pct,33.6449,214
+exp_20261210T123501Z_67be06b1,5,A08,A,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,1,false,,count,211,211
+exp_20261210T123501Z_67be06b1,5,A08,A,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,1,false,,area,172,211
+exp_20261210T123501Z_67be06b1,5,A08,A,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,1,false,,marker_mean,78.9521,211
+exp_20261210T123501Z_67be06b1,5,A08,A,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,1,false,,marker_ratio,4.17981,211
+exp_20261210T123501Z_67be06b1,5,A08,A,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,1,false,,positive_pct,54.0284,211
+exp_20261210T123501Z_67be06b1,5,A09,A,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,1,false,,count,207,207
+exp_20261210T123501Z_67be06b1,5,A09,A,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,1,false,,area,172,207
+exp_20261210T123501Z_67be06b1,5,A09,A,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,1,false,,marker_mean,79.0373,207
+exp_20261210T123501Z_67be06b1,5,A09,A,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,1,false,,marker_ratio,4.46104,207
+exp_20261210T123501Z_67be06b1,5,A09,A,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,1,false,,positive_pct,55.5556,207
+exp_20261210T123501Z_67be06b1,5,A10,A,10,Wortmannin 125 nM,Wortmannin,125,nM,1,false,,count,182,182
+exp_20261210T123501Z_67be06b1,5,A10,A,10,Wortmannin 125 nM,Wortmannin,125,nM,1,false,,area,166.5,182
+exp_20261210T123501Z_67be06b1,5,A10,A,10,Wortmannin 125 nM,Wortmannin,125,nM,1,false,,marker_mean,82.1462,182
+exp_20261210T123501Z_67be06b1,5,A10,A,10,Wortmannin 125 nM,Wortmannin,125,nM,1,false,,marker_ratio,4.35641,182
+exp_20261210T123501Z_67be06b1,5,A10,A,10,Wortmannin 125 nM,Wortmannin,125,nM,1,false,,positive_pct,55.4945,182
+exp_20261210T123501Z_67be06b1,5,A11,A,11,Wortmannin 250 nM,Wortmannin,250,nM,1,false,,count,202,202
+exp_20261210T123501Z_67be06b1,5,A11,A,11,Wortmannin 250 nM,Wortmannin,250,nM,1,false,,area,169.5,202
+exp_20261210T123501Z_67be06b1,5,A11,A,11,Wortmannin 250 nM,Wortmannin,250,nM,1,false,,marker_mean,69.7987,202
+exp_20261210T123501Z_67be06b1,5,A11,A,11,Wortmannin 250 nM,Wortmannin,250,nM,1,false,,marker_ratio,4.25728,202
+exp_20261210T123501Z_67be06b1,5,A11,A,11,Wortmannin 250 nM,Wortmannin,250,nM,1,false,,positive_pct,49.505,202
+exp_20261210T123501Z_67be06b1,5,A12,A,12,Wortmannin 150 nM,Wortmannin,150,nM,1,false,,count,202,202
+exp_20261210T123501Z_67be06b1,5,A12,A,12,Wortmannin 150 nM,Wortmannin,150,nM,1,false,,area,151.5,202
+exp_20261210T123501Z_67be06b1,5,A12,A,12,Wortmannin 150 nM,Wortmannin,150,nM,1,false,,marker_mean,67.2373,202
+exp_20261210T123501Z_67be06b1,5,A12,A,12,Wortmannin 150 nM,Wortmannin,150,nM,1,false,,marker_ratio,4.38672,202
+exp_20261210T123501Z_67be06b1,5,A12,A,12,Wortmannin 150 nM,Wortmannin,150,nM,1,false,,positive_pct,46.5347,202
+exp_20261210T123501Z_67be06b1,5,B01,B,1,No drug,,0,,2,false,,count,168,168
+exp_20261210T123501Z_67be06b1,5,B01,B,1,No drug,,0,,2,false,,area,175,168
+exp_20261210T123501Z_67be06b1,5,B01,B,1,No drug,,0,,2,false,,marker_mean,23.7854,168
+exp_20261210T123501Z_67be06b1,5,B01,B,1,No drug,,0,,2,false,,marker_ratio,0.638123,168
+exp_20261210T123501Z_67be06b1,5,B01,B,1,No drug,,0,,2,false,,positive_pct,4.16667,168
+exp_20261210T123501Z_67be06b1,5,B02,B,2,No drug,,0,,2,false,,count,213,213
+exp_20261210T123501Z_67be06b1,5,B02,B,2,No drug,,0,,2,false,,area,178,213
+exp_20261210T123501Z_67be06b1,5,B02,B,2,No drug,,0,,2,false,,marker_mean,33.928,213
+exp_20261210T123501Z_67be06b1,5,B02,B,2,No drug,,0,,2,false,,marker_ratio,0.690523,213
+exp_20261210T123501Z_67be06b1,5,B02,B,2,No drug,,0,,2,false,,positive_pct,4.69484,213
+exp_20261210T123501Z_67be06b1,5,B03,B,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,2,false,,count,261,261
+exp_20261210T123501Z_67be06b1,5,B03,B,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,2,false,,area,182,261
+exp_20261210T123501Z_67be06b1,5,B03,B,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,2,false,,marker_mean,29.3356,261
+exp_20261210T123501Z_67be06b1,5,B03,B,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,2,false,,marker_ratio,0.688448,261
+exp_20261210T123501Z_67be06b1,5,B03,B,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,2,false,,positive_pct,8.04598,261
+exp_20261210T123501Z_67be06b1,5,B04,B,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,2,false,,count,224,224
+exp_20261210T123501Z_67be06b1,5,B04,B,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,2,false,,area,178.5,224
+exp_20261210T123501Z_67be06b1,5,B04,B,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,2,false,,marker_mean,33.3327,224
+exp_20261210T123501Z_67be06b1,5,B04,B,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,2,false,,marker_ratio,0.770292,224
+exp_20261210T123501Z_67be06b1,5,B04,B,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,2,false,,positive_pct,9.82143,224
+exp_20261210T123501Z_67be06b1,5,B05,B,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,2,false,,count,236,236
+exp_20261210T123501Z_67be06b1,5,B05,B,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,2,false,,area,180,236
+exp_20261210T123501Z_67be06b1,5,B05,B,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,2,false,,marker_mean,40.6275,236
+exp_20261210T123501Z_67be06b1,5,B05,B,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,2,false,,marker_ratio,0.940527,236
+exp_20261210T123501Z_67be06b1,5,B05,B,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,2,false,,positive_pct,16.1017,236
+exp_20261210T123501Z_67be06b1,5,B06,B,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,2,false,,count,211,211
+exp_20261210T123501Z_67be06b1,5,B06,B,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,2,false,,area,171,211
+exp_20261210T123501Z_67be06b1,5,B06,B,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,2,false,,marker_mean,51.1497,211
+exp_20261210T123501Z_67be06b1,5,B06,B,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,2,false,,marker_ratio,1.54174,211
+exp_20261210T123501Z_67be06b1,5,B06,B,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,2,false,,positive_pct,27.9621,211
+exp_20261210T123501Z_67be06b1,5,B07,B,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,2,false,,count,217,217
+exp_20261210T123501Z_67be06b1,5,B07,B,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,2,false,,area,170,217
+exp_20261210T123501Z_67be06b1,5,B07,B,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,2,false,,marker_mean,72.3906,217
+exp_20261210T123501Z_67be06b1,5,B07,B,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,2,false,,marker_ratio,3.23266,217
+exp_20261210T123501Z_67be06b1,5,B07,B,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,2,false,,positive_pct,51.1521,217
+exp_20261210T123501Z_67be06b1,5,B08,B,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,2,false,,count,196,196
+exp_20261210T123501Z_67be06b1,5,B08,B,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,2,false,,area,174,196
+exp_20261210T123501Z_67be06b1,5,B08,B,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,2,false,,marker_mean,87.8293,196
+exp_20261210T123501Z_67be06b1,5,B08,B,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,2,false,,marker_ratio,4.31332,196
+exp_20261210T123501Z_67be06b1,5,B08,B,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,2,false,,positive_pct,60.7143,196
+exp_20261210T123501Z_67be06b1,5,B09,B,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,2,false,,count,179,179
+exp_20261210T123501Z_67be06b1,5,B09,B,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,2,false,,area,169,179
+exp_20261210T123501Z_67be06b1,5,B09,B,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,2,false,,marker_mean,85.4016,179
+exp_20261210T123501Z_67be06b1,5,B09,B,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,2,false,,marker_ratio,4.29473,179
+exp_20261210T123501Z_67be06b1,5,B09,B,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,2,false,,positive_pct,60.8939,179
+exp_20261210T123501Z_67be06b1,5,B10,B,10,Wortmannin 125 nM,Wortmannin,125,nM,2,false,,count,209,209
+exp_20261210T123501Z_67be06b1,5,B10,B,10,Wortmannin 125 nM,Wortmannin,125,nM,2,false,,area,159,209
+exp_20261210T123501Z_67be06b1,5,B10,B,10,Wortmannin 125 nM,Wortmannin,125,nM,2,false,,marker_mean,54.9542,209
+exp_20261210T123501Z_67be06b1,5,B10,B,10,Wortmannin 125 nM,Wortmannin,125,nM,2,false,,marker_ratio,4.8122,209
+exp_20261210T123501Z_67be06b1,5,B10,B,10,Wortmannin 125 nM,Wortmannin,125,nM,2,false,,positive_pct,31.5789,209
+exp_20261210T123501Z_67be06b1,5,B11,B,11,Wortmannin 250 nM,Wortmannin,250,nM,2,false,,count,200,200
+exp_20261210T123501Z_67be06b1,5,B11,B,11,Wortmannin 250 nM,Wortmannin,250,nM,2,false,,area,177.5,200
+exp_20261210T123501Z_67be06b1,5,B11,B,11,Wortmannin 250 nM,Wortmannin,250,nM,2,false,,marker_mean,90.347,200
+exp_20261210T123501Z_67be06b1,5,B11,B,11,Wortmannin 250 nM,Wortmannin,250,nM,2,false,,marker_ratio,4.45074,200
+exp_20261210T123501Z_67be06b1,5,B11,B,11,Wortmannin 250 nM,Wortmannin,250,nM,2,false,,positive_pct,57.5,200
+exp_20261210T123501Z_67be06b1,5,B12,B,12,Wortmannin 150 nM,Wortmannin,150,nM,2,false,,count,164,164
+exp_20261210T123501Z_67be06b1,5,B12,B,12,Wortmannin 150 nM,Wortmannin,150,nM,2,false,,area,152,164
+exp_20261210T123501Z_67be06b1,5,B12,B,12,Wortmannin 150 nM,Wortmannin,150,nM,2,false,,marker_mean,74.018,164
+exp_20261210T123501Z_67be06b1,5,B12,B,12,Wortmannin 150 nM,Wortmannin,150,nM,2,false,,marker_ratio,4.33153,164
+exp_20261210T123501Z_67be06b1,5,B12,B,12,Wortmannin 150 nM,Wortmannin,150,nM,2,false,,positive_pct,53.6585,164
+exp_20261210T123501Z_67be06b1,5,C01,C,1,No drug,,0,,3,false,,count,160,160
+exp_20261210T123501Z_67be06b1,5,C01,C,1,No drug,,0,,3,false,,area,186.5,160
+exp_20261210T123501Z_67be06b1,5,C01,C,1,No drug,,0,,3,false,,marker_mean,30.8912,160
+exp_20261210T123501Z_67be06b1,5,C01,C,1,No drug,,0,,3,false,,marker_ratio,0.667309,160
+exp_20261210T123501Z_67be06b1,5,C01,C,1,No drug,,0,,3,false,,positive_pct,5,160
+exp_20261210T123501Z_67be06b1,5,C02,C,2,No drug,,0,,3,false,,count,199,199
+exp_20261210T123501Z_67be06b1,5,C02,C,2,No drug,,0,,3,false,,area,176,199
+exp_20261210T123501Z_67be06b1,5,C02,C,2,No drug,,0,,3,false,,marker_mean,23.2784,199
+exp_20261210T123501Z_67be06b1,5,C02,C,2,No drug,,0,,3,false,,marker_ratio,0.690105,199
+exp_20261210T123501Z_67be06b1,5,C02,C,2,No drug,,0,,3,false,,positive_pct,6.53266,199
+exp_20261210T123501Z_67be06b1,5,C03,C,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,3,false,,count,222,222
+exp_20261210T123501Z_67be06b1,5,C03,C,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,3,false,,area,170.5,222
+exp_20261210T123501Z_67be06b1,5,C03,C,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,3,false,,marker_mean,29.1066,222
+exp_20261210T123501Z_67be06b1,5,C03,C,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,3,false,,marker_ratio,0.771147,222
+exp_20261210T123501Z_67be06b1,5,C03,C,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,3,false,,positive_pct,8.10811,222
+exp_20261210T123501Z_67be06b1,5,C04,C,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,3,false,,count,226,226
+exp_20261210T123501Z_67be06b1,5,C04,C,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,3,false,,area,175.5,226
+exp_20261210T123501Z_67be06b1,5,C04,C,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,3,false,,marker_mean,30.5609,226
+exp_20261210T123501Z_67be06b1,5,C04,C,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,3,false,,marker_ratio,0.746563,226
+exp_20261210T123501Z_67be06b1,5,C04,C,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,3,false,,positive_pct,7.07965,226
+exp_20261210T123501Z_67be06b1,5,C05,C,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,3,false,,count,212,212
+exp_20261210T123501Z_67be06b1,5,C05,C,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,3,false,,area,162.5,212
+exp_20261210T123501Z_67be06b1,5,C05,C,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,3,false,,marker_mean,20.3441,212
+exp_20261210T123501Z_67be06b1,5,C05,C,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,3,false,,marker_ratio,0.900648,212
+exp_20261210T123501Z_67be06b1,5,C05,C,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,3,false,,positive_pct,3.77358,212
+exp_20261210T123501Z_67be06b1,5,C06,C,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,3,false,,count,208,208
+exp_20261210T123501Z_67be06b1,5,C06,C,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,3,false,,area,167,208
+exp_20261210T123501Z_67be06b1,5,C06,C,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,3,false,,marker_mean,40.7266,208
+exp_20261210T123501Z_67be06b1,5,C06,C,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,3,false,,marker_ratio,1.59089,208
+exp_20261210T123501Z_67be06b1,5,C06,C,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,3,false,,positive_pct,19.7115,208
+exp_20261210T123501Z_67be06b1,5,C07,C,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,3,false,,count,170,170
+exp_20261210T123501Z_67be06b1,5,C07,C,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,3,false,,area,171,170
+exp_20261210T123501Z_67be06b1,5,C07,C,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,3,false,,marker_mean,89.3844,170
+exp_20261210T123501Z_67be06b1,5,C07,C,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,3,false,,marker_ratio,3.9517,170
+exp_20261210T123501Z_67be06b1,5,C07,C,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,3,false,,positive_pct,59.4118,170
+exp_20261210T123501Z_67be06b1,5,C08,C,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,3,false,,count,197,197
+exp_20261210T123501Z_67be06b1,5,C08,C,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,3,false,,area,170,197
+exp_20261210T123501Z_67be06b1,5,C08,C,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,3,false,,marker_mean,84.8732,197
+exp_20261210T123501Z_67be06b1,5,C08,C,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,3,false,,marker_ratio,4.0789,197
+exp_20261210T123501Z_67be06b1,5,C08,C,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,3,false,,positive_pct,59.8985,197
+exp_20261210T123501Z_67be06b1,5,C09,C,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,3,false,,count,145,145
+exp_20261210T123501Z_67be06b1,5,C09,C,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,3,false,,area,161,145
+exp_20261210T123501Z_67be06b1,5,C09,C,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,3,false,,marker_mean,48.8351,145
+exp_20261210T123501Z_67be06b1,5,C09,C,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,3,false,,marker_ratio,4.42594,145
+exp_20261210T123501Z_67be06b1,5,C09,C,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,3,false,,positive_pct,20,145
+exp_20261210T123501Z_67be06b1,5,C10,C,10,Wortmannin 125 nM,Wortmannin,125,nM,3,false,,count,213,213
+exp_20261210T123501Z_67be06b1,5,C10,C,10,Wortmannin 125 nM,Wortmannin,125,nM,3,false,,area,167,213
+exp_20261210T123501Z_67be06b1,5,C10,C,10,Wortmannin 125 nM,Wortmannin,125,nM,3,false,,marker_mean,85.7188,213
+exp_20261210T123501Z_67be06b1,5,C10,C,10,Wortmannin 125 nM,Wortmannin,125,nM,3,false,,marker_ratio,4.22842,213
+exp_20261210T123501Z_67be06b1,5,C10,C,10,Wortmannin 125 nM,Wortmannin,125,nM,3,false,,positive_pct,59.1549,213
+exp_20261210T123501Z_67be06b1,5,C11,C,11,Wortmannin 250 nM,Wortmannin,250,nM,3,false,,count,174,174
+exp_20261210T123501Z_67be06b1,5,C11,C,11,Wortmannin 250 nM,Wortmannin,250,nM,3,false,,area,141,174
+exp_20261210T123501Z_67be06b1,5,C11,C,11,Wortmannin 250 nM,Wortmannin,250,nM,3,false,,marker_mean,51.9597,174
+exp_20261210T123501Z_67be06b1,5,C11,C,11,Wortmannin 250 nM,Wortmannin,250,nM,3,false,,marker_ratio,3.94845,174
+exp_20261210T123501Z_67be06b1,5,C11,C,11,Wortmannin 250 nM,Wortmannin,250,nM,3,false,,positive_pct,32.1839,174
+exp_20261210T123501Z_67be06b1,5,C12,C,12,Wortmannin 150 nM,Wortmannin,150,nM,3,false,,count,231,231
+exp_20261210T123501Z_67be06b1,5,C12,C,12,Wortmannin 150 nM,Wortmannin,150,nM,3,false,,area,163,231
+exp_20261210T123501Z_67be06b1,5,C12,C,12,Wortmannin 150 nM,Wortmannin,150,nM,3,false,,marker_mean,86.9625,231
+exp_20261210T123501Z_67be06b1,5,C12,C,12,Wortmannin 150 nM,Wortmannin,150,nM,3,false,,marker_ratio,4.61707,231
+exp_20261210T123501Z_67be06b1,5,C12,C,12,Wortmannin 150 nM,Wortmannin,150,nM,3,false,,positive_pct,59.7403,231
+exp_20261210T123501Z_67be06b1,5,D01,D,1,No drug,,0,,4,false,,count,191,191
+exp_20261210T123501Z_67be06b1,5,D01,D,1,No drug,,0,,4,false,,area,175,191
+exp_20261210T123501Z_67be06b1,5,D01,D,1,No drug,,0,,4,false,,marker_mean,35.5294,191
+exp_20261210T123501Z_67be06b1,5,D01,D,1,No drug,,0,,4,false,,marker_ratio,0.701052,191
+exp_20261210T123501Z_67be06b1,5,D01,D,1,No drug,,0,,4,false,,positive_pct,9.42408,191
+exp_20261210T123501Z_67be06b1,5,D02,D,2,No drug,,0,,4,false,,count,210,210
+exp_20261210T123501Z_67be06b1,5,D02,D,2,No drug,,0,,4,false,,area,167.5,210
+exp_20261210T123501Z_67be06b1,5,D02,D,2,No drug,,0,,4,false,,marker_mean,25.6913,210
+exp_20261210T123501Z_67be06b1,5,D02,D,2,No drug,,0,,4,false,,marker_ratio,0.685925,210
+exp_20261210T123501Z_67be06b1,5,D02,D,2,No drug,,0,,4,false,,positive_pct,2.85714,210
+exp_20261210T123501Z_67be06b1,5,D03,D,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,4,false,,count,213,213
+exp_20261210T123501Z_67be06b1,5,D03,D,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,4,false,,area,169,213
+exp_20261210T123501Z_67be06b1,5,D03,D,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,4,false,,marker_mean,23.5357,213
+exp_20261210T123501Z_67be06b1,5,D03,D,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,4,false,,marker_ratio,0.760649,213
+exp_20261210T123501Z_67be06b1,5,D03,D,3,Wortmannin 0.98 nM,Wortmannin,0.98,nM,4,false,,positive_pct,3.75587,213
+exp_20261210T123501Z_67be06b1,5,D04,D,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,4,false,,count,207,207
+exp_20261210T123501Z_67be06b1,5,D04,D,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,4,false,,area,170,207
+exp_20261210T123501Z_67be06b1,5,D04,D,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,4,false,,marker_mean,35.0312,207
+exp_20261210T123501Z_67be06b1,5,D04,D,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,4,false,,marker_ratio,0.793403,207
+exp_20261210T123501Z_67be06b1,5,D04,D,4,Wortmannin 1.95 nM,Wortmannin,1.95,nM,4,false,,positive_pct,11.5942,207
+exp_20261210T123501Z_67be06b1,5,D05,D,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,4,false,,count,209,209
+exp_20261210T123501Z_67be06b1,5,D05,D,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,4,false,,area,177,209
+exp_20261210T123501Z_67be06b1,5,D05,D,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,4,false,,marker_mean,40.7379,209
+exp_20261210T123501Z_67be06b1,5,D05,D,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,4,false,,marker_ratio,0.913827,209
+exp_20261210T123501Z_67be06b1,5,D05,D,5,Wortmannin 3.91 nM,Wortmannin,3.91,nM,4,false,,positive_pct,17.7033,209
+exp_20261210T123501Z_67be06b1,5,D06,D,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,4,false,,count,202,202
+exp_20261210T123501Z_67be06b1,5,D06,D,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,4,false,,area,175,202
+exp_20261210T123501Z_67be06b1,5,D06,D,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,4,false,,marker_mean,46.6261,202
+exp_20261210T123501Z_67be06b1,5,D06,D,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,4,false,,marker_ratio,1.86614,202
+exp_20261210T123501Z_67be06b1,5,D06,D,6,Wortmannin 7.81 nM,Wortmannin,7.81,nM,4,false,,positive_pct,31.6832,202
+exp_20261210T123501Z_67be06b1,5,D07,D,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,4,false,,count,195,195
+exp_20261210T123501Z_67be06b1,5,D07,D,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,4,false,,area,180,195
+exp_20261210T123501Z_67be06b1,5,D07,D,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,4,false,,marker_mean,80.3014,195
+exp_20261210T123501Z_67be06b1,5,D07,D,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,4,false,,marker_ratio,3.59626,195
+exp_20261210T123501Z_67be06b1,5,D07,D,7,Wortmannin 15.63 nM,Wortmannin,15.63,nM,4,false,,positive_pct,58.9744,195
+exp_20261210T123501Z_67be06b1,5,D08,D,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,4,false,,count,174,174
+exp_20261210T123501Z_67be06b1,5,D08,D,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,4,false,,area,170,174
+exp_20261210T123501Z_67be06b1,5,D08,D,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,4,false,,marker_mean,91.459,174
+exp_20261210T123501Z_67be06b1,5,D08,D,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,4,false,,marker_ratio,4.6748,174
+exp_20261210T123501Z_67be06b1,5,D08,D,8,Wortmannin 31.25 nM,Wortmannin,31.25,nM,4,false,,positive_pct,64.9425,174
+exp_20261210T123501Z_67be06b1,5,D09,D,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,4,false,,count,177,177
+exp_20261210T123501Z_67be06b1,5,D09,D,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,4,false,,area,163,177
+exp_20261210T123501Z_67be06b1,5,D09,D,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,4,false,,marker_mean,87.9717,177
+exp_20261210T123501Z_67be06b1,5,D09,D,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,4,false,,marker_ratio,4.03301,177
+exp_20261210T123501Z_67be06b1,5,D09,D,9,Wortmannin 62.5 nM,Wortmannin,62.5,nM,4,false,,positive_pct,57.6271,177
+exp_20261210T123501Z_67be06b1,5,D10,D,10,Wortmannin 125 nM,Wortmannin,125,nM,4,false,,count,176,176
+exp_20261210T123501Z_67be06b1,5,D10,D,10,Wortmannin 125 nM,Wortmannin,125,nM,4,false,,area,168,176
+exp_20261210T123501Z_67be06b1,5,D10,D,10,Wortmannin 125 nM,Wortmannin,125,nM,4,false,,marker_mean,70.9112,176
+exp_20261210T123501Z_67be06b1,5,D10,D,10,Wortmannin 125 nM,Wortmannin,125,nM,4,false,,marker_ratio,4.2089,176
+exp_20261210T123501Z_67be06b1,5,D10,D,10,Wortmannin 125 nM,Wortmannin,125,nM,4,false,,positive_pct,50.5682,176
+exp_20261210T123501Z_67be06b1,5,D11,D,11,Wortmannin 250 nM,Wortmannin,250,nM,4,false,,count,193,193
+exp_20261210T123501Z_67be06b1,5,D11,D,11,Wortmannin 250 nM,Wortmannin,250,nM,4,false,,area,161,193
+exp_20261210T123501Z_67be06b1,5,D11,D,11,Wortmannin 250 nM,Wortmannin,250,nM,4,false,,marker_mean,74.6646,193
+exp_20261210T123501Z_67be06b1,5,D11,D,11,Wortmannin 250 nM,Wortmannin,250,nM,4,false,,marker_ratio,4.14718,193
+exp_20261210T123501Z_67be06b1,5,D11,D,11,Wortmannin 250 nM,Wortmannin,250,nM,4,false,,positive_pct,51.8135,193
+exp_20261210T123501Z_67be06b1,5,D12,D,12,Wortmannin 150 nM,Wortmannin,150,nM,4,false,,count,208,208
+exp_20261210T123501Z_67be06b1,5,D12,D,12,Wortmannin 150 nM,Wortmannin,150,nM,4,false,,area,158,208
+exp_20261210T123501Z_67be06b1,5,D12,D,12,Wortmannin 150 nM,Wortmannin,150,nM,4,false,,marker_mean,91.3212,208
+exp_20261210T123501Z_67be06b1,5,D12,D,12,Wortmannin 150 nM,Wortmannin,150,nM,4,false,,marker_ratio,4.11924,208
+exp_20261210T123501Z_67be06b1,5,D12,D,12,Wortmannin 150 nM,Wortmannin,150,nM,4,false,,positive_pct,59.6154,208
+exp_20261210T123501Z_67be06b1,5,E01,E,1,LY294002 80 µM,LY294002,80,µM,1,false,,count,229,229
+exp_20261210T123501Z_67be06b1,5,E01,E,1,LY294002 80 µM,LY294002,80,µM,1,false,,area,153,229
+exp_20261210T123501Z_67be06b1,5,E01,E,1,LY294002 80 µM,LY294002,80,µM,1,false,,marker_mean,50.0082,229
+exp_20261210T123501Z_67be06b1,5,E01,E,1,LY294002 80 µM,LY294002,80,µM,1,false,,marker_ratio,4.73615,229
+exp_20261210T123501Z_67be06b1,5,E01,E,1,LY294002 80 µM,LY294002,80,µM,1,false,,positive_pct,28.3843,229
+exp_20261210T123501Z_67be06b1,5,E02,E,2,No drug,,0,,1,false,,count,217,217
+exp_20261210T123501Z_67be06b1,5,E02,E,2,No drug,,0,,1,false,,area,172,217
+exp_20261210T123501Z_67be06b1,5,E02,E,2,No drug,,0,,1,false,,marker_mean,24.9322,217
+exp_20261210T123501Z_67be06b1,5,E02,E,2,No drug,,0,,1,false,,marker_ratio,0.676292,217
+exp_20261210T123501Z_67be06b1,5,E02,E,2,No drug,,0,,1,false,,positive_pct,3.22581,217
+exp_20261210T123501Z_67be06b1,5,E03,E,3,LY294002 0.31 µM,LY294002,0.31,µM,1,false,,count,225,225
+exp_20261210T123501Z_67be06b1,5,E03,E,3,LY294002 0.31 µM,LY294002,0.31,µM,1,false,,area,177,225
+exp_20261210T123501Z_67be06b1,5,E03,E,3,LY294002 0.31 µM,LY294002,0.31,µM,1,false,,marker_mean,34.5895,225
+exp_20261210T123501Z_67be06b1,5,E03,E,3,LY294002 0.31 µM,LY294002,0.31,µM,1,false,,marker_ratio,0.807963,225
+exp_20261210T123501Z_67be06b1,5,E03,E,3,LY294002 0.31 µM,LY294002,0.31,µM,1,false,,positive_pct,11.1111,225
+exp_20261210T123501Z_67be06b1,5,E04,E,4,LY294002 0.63 µM,LY294002,0.63,µM,1,false,,count,220,220
+exp_20261210T123501Z_67be06b1,5,E04,E,4,LY294002 0.63 µM,LY294002,0.63,µM,1,false,,area,173.5,220
+exp_20261210T123501Z_67be06b1,5,E04,E,4,LY294002 0.63 µM,LY294002,0.63,µM,1,false,,marker_mean,30.733,220
+exp_20261210T123501Z_67be06b1,5,E04,E,4,LY294002 0.63 µM,LY294002,0.63,µM,1,false,,marker_ratio,0.753878,220
+exp_20261210T123501Z_67be06b1,5,E04,E,4,LY294002 0.63 µM,LY294002,0.63,µM,1,false,,positive_pct,8.63636,220
+exp_20261210T123501Z_67be06b1,5,E05,E,5,LY294002 1.25 µM,LY294002,1.25,µM,1,false,,count,196,196
+exp_20261210T123501Z_67be06b1,5,E05,E,5,LY294002 1.25 µM,LY294002,1.25,µM,1,false,,area,166.5,196
+exp_20261210T123501Z_67be06b1,5,E05,E,5,LY294002 1.25 µM,LY294002,1.25,µM,1,false,,marker_mean,41.5238,196
+exp_20261210T123501Z_67be06b1,5,E05,E,5,LY294002 1.25 µM,LY294002,1.25,µM,1,false,,marker_ratio,0.947767,196
+exp_20261210T123501Z_67be06b1,5,E05,E,5,LY294002 1.25 µM,LY294002,1.25,µM,1,false,,positive_pct,17.8571,196
+exp_20261210T123501Z_67be06b1,5,E06,E,6,LY294002 2.5 µM,LY294002,2.5,µM,1,false,,count,164,164
+exp_20261210T123501Z_67be06b1,5,E06,E,6,LY294002 2.5 µM,LY294002,2.5,µM,1,false,,area,170,164
+exp_20261210T123501Z_67be06b1,5,E06,E,6,LY294002 2.5 µM,LY294002,2.5,µM,1,false,,marker_mean,47.8107,164
+exp_20261210T123501Z_67be06b1,5,E06,E,6,LY294002 2.5 µM,LY294002,2.5,µM,1,false,,marker_ratio,1.37743,164
+exp_20261210T123501Z_67be06b1,5,E06,E,6,LY294002 2.5 µM,LY294002,2.5,µM,1,false,,positive_pct,28.0488,164
+exp_20261210T123501Z_67be06b1,5,E07,E,7,LY294002 5 µM,LY294002,5,µM,1,false,,count,190,190
+exp_20261210T123501Z_67be06b1,5,E07,E,7,LY294002 5 µM,LY294002,5,µM,1,false,,area,160.5,190
+exp_20261210T123501Z_67be06b1,5,E07,E,7,LY294002 5 µM,LY294002,5,µM,1,false,,marker_mean,51.2967,190
+exp_20261210T123501Z_67be06b1,5,E07,E,7,LY294002 5 µM,LY294002,5,µM,1,false,,marker_ratio,2.9185,190
+exp_20261210T123501Z_67be06b1,5,E07,E,7,LY294002 5 µM,LY294002,5,µM,1,false,,positive_pct,34.2105,190
+exp_20261210T123501Z_67be06b1,5,E08,E,8,LY294002 10 µM,LY294002,10,µM,1,false,,count,192,192
+exp_20261210T123501Z_67be06b1,5,E08,E,8,LY294002 10 µM,LY294002,10,µM,1,false,,area,166,192
+exp_20261210T123501Z_67be06b1,5,E08,E,8,LY294002 10 µM,LY294002,10,µM,1,false,,marker_mean,101.349,192
+exp_20261210T123501Z_67be06b1,5,E08,E,8,LY294002 10 µM,LY294002,10,µM,1,false,,marker_ratio,4.12916,192
+exp_20261210T123501Z_67be06b1,5,E08,E,8,LY294002 10 µM,LY294002,10,µM,1,false,,positive_pct,59.8958,192
+exp_20261210T123501Z_67be06b1,5,E09,E,9,LY294002 20 µM,LY294002,20,µM,1,false,,count,185,185
+exp_20261210T123501Z_67be06b1,5,E09,E,9,LY294002 20 µM,LY294002,20,µM,1,false,,area,161,185
+exp_20261210T123501Z_67be06b1,5,E09,E,9,LY294002 20 µM,LY294002,20,µM,1,false,,marker_mean,57.7305,185
+exp_20261210T123501Z_67be06b1,5,E09,E,9,LY294002 20 µM,LY294002,20,µM,1,false,,marker_ratio,4.55374,185
+exp_20261210T123501Z_67be06b1,5,E09,E,9,LY294002 20 µM,LY294002,20,µM,1,false,,positive_pct,40,185
+exp_20261210T123501Z_67be06b1,5,E10,E,10,LY294002 40 µM,LY294002,40,µM,1,false,,count,147,147
+exp_20261210T123501Z_67be06b1,5,E10,E,10,LY294002 40 µM,LY294002,40,µM,1,false,,area,164,147
+exp_20261210T123501Z_67be06b1,5,E10,E,10,LY294002 40 µM,LY294002,40,µM,1,false,,marker_mean,82.4518,147
+exp_20261210T123501Z_67be06b1,5,E10,E,10,LY294002 40 µM,LY294002,40,µM,1,false,,marker_ratio,4.95042,147
+exp_20261210T123501Z_67be06b1,5,E10,E,10,LY294002 40 µM,LY294002,40,µM,1,false,,positive_pct,60.5442,147
+exp_20261210T123501Z_67be06b1,5,E11,E,11,LY294002 80 µM,LY294002,80,µM,1,false,,count,181,181
+exp_20261210T123501Z_67be06b1,5,E11,E,11,LY294002 80 µM,LY294002,80,µM,1,false,,area,163,181
+exp_20261210T123501Z_67be06b1,5,E11,E,11,LY294002 80 µM,LY294002,80,µM,1,false,,marker_mean,66.7845,181
+exp_20261210T123501Z_67be06b1,5,E11,E,11,LY294002 80 µM,LY294002,80,µM,1,false,,marker_ratio,4.49758,181
+exp_20261210T123501Z_67be06b1,5,E11,E,11,LY294002 80 µM,LY294002,80,µM,1,false,,positive_pct,48.6188,181
+exp_20261210T123501Z_67be06b1,5,E12,E,12,No drug,,0,,1,false,,count,216,216
+exp_20261210T123501Z_67be06b1,5,E12,E,12,No drug,,0,,1,false,,area,159.5,216
+exp_20261210T123501Z_67be06b1,5,E12,E,12,No drug,,0,,1,false,,marker_mean,21.2588,216
+exp_20261210T123501Z_67be06b1,5,E12,E,12,No drug,,0,,1,false,,marker_ratio,0.782524,216
+exp_20261210T123501Z_67be06b1,5,E12,E,12,No drug,,0,,1,false,,positive_pct,1.38889,216
+exp_20261210T123501Z_67be06b1,5,F01,F,1,LY294002 80 µM,LY294002,80,µM,2,false,,count,250,250
+exp_20261210T123501Z_67be06b1,5,F01,F,1,LY294002 80 µM,LY294002,80,µM,2,false,,area,162,250
+exp_20261210T123501Z_67be06b1,5,F01,F,1,LY294002 80 µM,LY294002,80,µM,2,false,,marker_mean,95.3825,250
+exp_20261210T123501Z_67be06b1,5,F01,F,1,LY294002 80 µM,LY294002,80,µM,2,false,,marker_ratio,4.23933,250
+exp_20261210T123501Z_67be06b1,5,F01,F,1,LY294002 80 µM,LY294002,80,µM,2,false,,positive_pct,65.6,250
+exp_20261210T123501Z_67be06b1,5,F02,F,2,No drug,,0,,2,false,,count,197,197
+exp_20261210T123501Z_67be06b1,5,F02,F,2,No drug,,0,,2,false,,area,178,197
+exp_20261210T123501Z_67be06b1,5,F02,F,2,No drug,,0,,2,false,,marker_mean,31.7209,197
+exp_20261210T123501Z_67be06b1,5,F02,F,2,No drug,,0,,2,false,,marker_ratio,0.71555,197
+exp_20261210T123501Z_67be06b1,5,F02,F,2,No drug,,0,,2,false,,positive_pct,4.56853,197
+exp_20261210T123501Z_67be06b1,5,F03,F,3,LY294002 0.31 µM,LY294002,0.31,µM,2,false,,count,133,133
+exp_20261210T123501Z_67be06b1,5,F03,F,3,LY294002 0.31 µM,LY294002,0.31,µM,2,false,,area,161,133
+exp_20261210T123501Z_67be06b1,5,F03,F,3,LY294002 0.31 µM,LY294002,0.31,µM,2,false,,marker_mean,32.8607,133
+exp_20261210T123501Z_67be06b1,5,F03,F,3,LY294002 0.31 µM,LY294002,0.31,µM,2,false,,marker_ratio,0.755323,133
+exp_20261210T123501Z_67be06b1,5,F03,F,3,LY294002 0.31 µM,LY294002,0.31,µM,2,false,,positive_pct,8.27068,133
+exp_20261210T123501Z_67be06b1,5,F04,F,4,LY294002 0.63 µM,LY294002,0.63,µM,2,false,,count,183,183
+exp_20261210T123501Z_67be06b1,5,F04,F,4,LY294002 0.63 µM,LY294002,0.63,µM,2,false,,area,170,183
+exp_20261210T123501Z_67be06b1,5,F04,F,4,LY294002 0.63 µM,LY294002,0.63,µM,2,false,,marker_mean,31.2432,183
+exp_20261210T123501Z_67be06b1,5,F04,F,4,LY294002 0.63 µM,LY294002,0.63,µM,2,false,,marker_ratio,0.751409,183
+exp_20261210T123501Z_67be06b1,5,F04,F,4,LY294002 0.63 µM,LY294002,0.63,µM,2,false,,positive_pct,6.01093,183
+exp_20261210T123501Z_67be06b1,5,F05,F,5,LY294002 1.25 µM,LY294002,1.25,µM,2,false,,count,182,182
+exp_20261210T123501Z_67be06b1,5,F05,F,5,LY294002 1.25 µM,LY294002,1.25,µM,2,false,,area,173.5,182
+exp_20261210T123501Z_67be06b1,5,F05,F,5,LY294002 1.25 µM,LY294002,1.25,µM,2,false,,marker_mean,37.4522,182
+exp_20261210T123501Z_67be06b1,5,F05,F,5,LY294002 1.25 µM,LY294002,1.25,µM,2,false,,marker_ratio,0.824912,182
+exp_20261210T123501Z_67be06b1,5,F05,F,5,LY294002 1.25 µM,LY294002,1.25,µM,2,false,,positive_pct,17.033,182
+exp_20261210T123501Z_67be06b1,5,F06,F,6,LY294002 2.5 µM,LY294002,2.5,µM,2,false,,count,190,190
+exp_20261210T123501Z_67be06b1,5,F06,F,6,LY294002 2.5 µM,LY294002,2.5,µM,2,false,,area,176,190
+exp_20261210T123501Z_67be06b1,5,F06,F,6,LY294002 2.5 µM,LY294002,2.5,µM,2,false,,marker_mean,33.3339,190
+exp_20261210T123501Z_67be06b1,5,F06,F,6,LY294002 2.5 µM,LY294002,2.5,µM,2,false,,marker_ratio,1.45155,190
+exp_20261210T123501Z_67be06b1,5,F06,F,6,LY294002 2.5 µM,LY294002,2.5,µM,2,false,,positive_pct,16.3158,190
+exp_20261210T123501Z_67be06b1,5,F07,F,7,LY294002 5 µM,LY294002,5,µM,2,false,,count,190,190
+exp_20261210T123501Z_67be06b1,5,F07,F,7,LY294002 5 µM,LY294002,5,µM,2,false,,area,179.5,190
+exp_20261210T123501Z_67be06b1,5,F07,F,7,LY294002 5 µM,LY294002,5,µM,2,false,,marker_mean,63.2249,190
+exp_20261210T123501Z_67be06b1,5,F07,F,7,LY294002 5 µM,LY294002,5,µM,2,false,,marker_ratio,3.00121,190
+exp_20261210T123501Z_67be06b1,5,F07,F,7,LY294002 5 µM,LY294002,5,µM,2,false,,positive_pct,45.7895,190
+exp_20261210T123501Z_67be06b1,5,F08,F,8,LY294002 10 µM,LY294002,10,µM,2,false,,count,180,180
+exp_20261210T123501Z_67be06b1,5,F08,F,8,LY294002 10 µM,LY294002,10,µM,2,false,,area,164.5,180
+exp_20261210T123501Z_67be06b1,5,F08,F,8,LY294002 10 µM,LY294002,10,µM,2,false,,marker_mean,85.5198,180
+exp_20261210T123501Z_67be06b1,5,F08,F,8,LY294002 10 µM,LY294002,10,µM,2,false,,marker_ratio,4.46867,180
+exp_20261210T123501Z_67be06b1,5,F08,F,8,LY294002 10 µM,LY294002,10,µM,2,false,,positive_pct,60,180
+exp_20261210T123501Z_67be06b1,5,F09,F,9,LY294002 20 µM,LY294002,20,µM,2,false,,count,196,196
+exp_20261210T123501Z_67be06b1,5,F09,F,9,LY294002 20 µM,LY294002,20,µM,2,false,,area,169,196
+exp_20261210T123501Z_67be06b1,5,F09,F,9,LY294002 20 µM,LY294002,20,µM,2,false,,marker_mean,100.551,196
+exp_20261210T123501Z_67be06b1,5,F09,F,9,LY294002 20 µM,LY294002,20,µM,2,false,,marker_ratio,4.27961,196
+exp_20261210T123501Z_67be06b1,5,F09,F,9,LY294002 20 µM,LY294002,20,µM,2,false,,positive_pct,62.7551,196
+exp_20261210T123501Z_67be06b1,5,F10,F,10,LY294002 40 µM,LY294002,40,µM,2,false,,count,157,157
+exp_20261210T123501Z_67be06b1,5,F10,F,10,LY294002 40 µM,LY294002,40,µM,2,false,,area,165,157
+exp_20261210T123501Z_67be06b1,5,F10,F,10,LY294002 40 µM,LY294002,40,µM,2,false,,marker_mean,58.9773,157
+exp_20261210T123501Z_67be06b1,5,F10,F,10,LY294002 40 µM,LY294002,40,µM,2,false,,marker_ratio,4.67612,157
+exp_20261210T123501Z_67be06b1,5,F10,F,10,LY294002 40 µM,LY294002,40,µM,2,false,,positive_pct,40.7643,157
+exp_20261210T123501Z_67be06b1,5,F11,F,11,LY294002 80 µM,LY294002,80,µM,2,false,,count,218,218
+exp_20261210T123501Z_67be06b1,5,F11,F,11,LY294002 80 µM,LY294002,80,µM,2,false,,area,168,218
+exp_20261210T123501Z_67be06b1,5,F11,F,11,LY294002 80 µM,LY294002,80,µM,2,false,,marker_mean,94.2129,218
+exp_20261210T123501Z_67be06b1,5,F11,F,11,LY294002 80 µM,LY294002,80,µM,2,false,,marker_ratio,4.52231,218
+exp_20261210T123501Z_67be06b1,5,F11,F,11,LY294002 80 µM,LY294002,80,µM,2,false,,positive_pct,59.1743,218
+exp_20261210T123501Z_67be06b1,5,F12,F,12,No drug,,0,,2,false,,count,221,221
+exp_20261210T123501Z_67be06b1,5,F12,F,12,No drug,,0,,2,false,,area,158,221
+exp_20261210T123501Z_67be06b1,5,F12,F,12,No drug,,0,,2,false,,marker_mean,27.8138,221
+exp_20261210T123501Z_67be06b1,5,F12,F,12,No drug,,0,,2,false,,marker_ratio,0.768084,221
+exp_20261210T123501Z_67be06b1,5,F12,F,12,No drug,,0,,2,false,,positive_pct,4.52489,221
+exp_20261210T123501Z_67be06b1,5,G01,G,1,LY294002 80 µM,LY294002,80,µM,3,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,count,334,334
+exp_20261210T123501Z_67be06b1,5,G01,G,1,LY294002 80 µM,LY294002,80,µM,3,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,area,160,334
+exp_20261210T123501Z_67be06b1,5,G01,G,1,LY294002 80 µM,LY294002,80,µM,3,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,marker_mean,62.8676,334
+exp_20261210T123501Z_67be06b1,5,G01,G,1,LY294002 80 µM,LY294002,80,µM,3,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,marker_ratio,4.33601,334
+exp_20261210T123501Z_67be06b1,5,G01,G,1,LY294002 80 µM,LY294002,80,µM,3,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,positive_pct,43.4132,334
+exp_20261210T123501Z_67be06b1,5,G02,G,2,No drug,,0,,3,false,,count,165,165
+exp_20261210T123501Z_67be06b1,5,G02,G,2,No drug,,0,,3,false,,area,168,165
+exp_20261210T123501Z_67be06b1,5,G02,G,2,No drug,,0,,3,false,,marker_mean,32.8133,165
+exp_20261210T123501Z_67be06b1,5,G02,G,2,No drug,,0,,3,false,,marker_ratio,0.681433,165
+exp_20261210T123501Z_67be06b1,5,G02,G,2,No drug,,0,,3,false,,positive_pct,7.87879,165
+exp_20261210T123501Z_67be06b1,5,G03,G,3,LY294002 0.31 µM,LY294002,0.31,µM,3,false,,count,207,207
+exp_20261210T123501Z_67be06b1,5,G03,G,3,LY294002 0.31 µM,LY294002,0.31,µM,3,false,,area,173,207
+exp_20261210T123501Z_67be06b1,5,G03,G,3,LY294002 0.31 µM,LY294002,0.31,µM,3,false,,marker_mean,37.9684,207
+exp_20261210T123501Z_67be06b1,5,G03,G,3,LY294002 0.31 µM,LY294002,0.31,µM,3,false,,marker_ratio,0.764641,207
+exp_20261210T123501Z_67be06b1,5,G03,G,3,LY294002 0.31 µM,LY294002,0.31,µM,3,false,,positive_pct,10.628,207
+exp_20261210T123501Z_67be06b1,5,G04,G,4,LY294002 0.63 µM,LY294002,0.63,µM,3,false,,count,186,186
+exp_20261210T123501Z_67be06b1,5,G04,G,4,LY294002 0.63 µM,LY294002,0.63,µM,3,false,,area,159.5,186
+exp_20261210T123501Z_67be06b1,5,G04,G,4,LY294002 0.63 µM,LY294002,0.63,µM,3,false,,marker_mean,34.0877,186
+exp_20261210T123501Z_67be06b1,5,G04,G,4,LY294002 0.63 µM,LY294002,0.63,µM,3,false,,marker_ratio,0.74957,186
+exp_20261210T123501Z_67be06b1,5,G04,G,4,LY294002 0.63 µM,LY294002,0.63,µM,3,false,,positive_pct,8.06452,186
+exp_20261210T123501Z_67be06b1,5,G05,G,5,LY294002 1.25 µM,LY294002,1.25,µM,3,false,,count,217,217
+exp_20261210T123501Z_67be06b1,5,G05,G,5,LY294002 1.25 µM,LY294002,1.25,µM,3,false,,area,159,217
+exp_20261210T123501Z_67be06b1,5,G05,G,5,LY294002 1.25 µM,LY294002,1.25,µM,3,false,,marker_mean,27.5723,217
+exp_20261210T123501Z_67be06b1,5,G05,G,5,LY294002 1.25 µM,LY294002,1.25,µM,3,false,,marker_ratio,0.923541,217
+exp_20261210T123501Z_67be06b1,5,G05,G,5,LY294002 1.25 µM,LY294002,1.25,µM,3,false,,positive_pct,8.29493,217
+exp_20261210T123501Z_67be06b1,5,G06,G,6,LY294002 2.5 µM,LY294002,2.5,µM,3,false,,count,236,236
+exp_20261210T123501Z_67be06b1,5,G06,G,6,LY294002 2.5 µM,LY294002,2.5,µM,3,false,,area,172,236
+exp_20261210T123501Z_67be06b1,5,G06,G,6,LY294002 2.5 µM,LY294002,2.5,µM,3,false,,marker_mean,34.5984,236
+exp_20261210T123501Z_67be06b1,5,G06,G,6,LY294002 2.5 µM,LY294002,2.5,µM,3,false,,marker_ratio,1.21393,236
+exp_20261210T123501Z_67be06b1,5,G06,G,6,LY294002 2.5 µM,LY294002,2.5,µM,3,false,,positive_pct,18.6441,236
+exp_20261210T123501Z_67be06b1,5,G07,G,7,LY294002 5 µM,LY294002,5,µM,3,false,,count,194,194
+exp_20261210T123501Z_67be06b1,5,G07,G,7,LY294002 5 µM,LY294002,5,µM,3,false,,area,153,194
+exp_20261210T123501Z_67be06b1,5,G07,G,7,LY294002 5 µM,LY294002,5,µM,3,false,,marker_mean,77.2431,194
+exp_20261210T123501Z_67be06b1,5,G07,G,7,LY294002 5 µM,LY294002,5,µM,3,false,,marker_ratio,2.78732,194
+exp_20261210T123501Z_67be06b1,5,G07,G,7,LY294002 5 µM,LY294002,5,µM,3,false,,positive_pct,55.6701,194
+exp_20261210T123501Z_67be06b1,5,G08,G,8,LY294002 10 µM,LY294002,10,µM,3,false,,count,164,164
+exp_20261210T123501Z_67be06b1,5,G08,G,8,LY294002 10 µM,LY294002,10,µM,3,false,,area,156,164
+exp_20261210T123501Z_67be06b1,5,G08,G,8,LY294002 10 µM,LY294002,10,µM,3,false,,marker_mean,95.9834,164
+exp_20261210T123501Z_67be06b1,5,G08,G,8,LY294002 10 µM,LY294002,10,µM,3,false,,marker_ratio,3.93827,164
+exp_20261210T123501Z_67be06b1,5,G08,G,8,LY294002 10 µM,LY294002,10,µM,3,false,,positive_pct,63.4146,164
+exp_20261210T123501Z_67be06b1,5,G09,G,9,LY294002 20 µM,LY294002,20,µM,3,false,,count,179,179
+exp_20261210T123501Z_67be06b1,5,G09,G,9,LY294002 20 µM,LY294002,20,µM,3,false,,area,169,179
+exp_20261210T123501Z_67be06b1,5,G09,G,9,LY294002 20 µM,LY294002,20,µM,3,false,,marker_mean,102.747,179
+exp_20261210T123501Z_67be06b1,5,G09,G,9,LY294002 20 µM,LY294002,20,µM,3,false,,marker_ratio,4.64518,179
+exp_20261210T123501Z_67be06b1,5,G09,G,9,LY294002 20 µM,LY294002,20,µM,3,false,,positive_pct,67.0391,179
+exp_20261210T123501Z_67be06b1,5,G10,G,10,LY294002 40 µM,LY294002,40,µM,3,false,,count,189,189
+exp_20261210T123501Z_67be06b1,5,G10,G,10,LY294002 40 µM,LY294002,40,µM,3,false,,area,154,189
+exp_20261210T123501Z_67be06b1,5,G10,G,10,LY294002 40 µM,LY294002,40,µM,3,false,,marker_mean,55.9524,189
+exp_20261210T123501Z_67be06b1,5,G10,G,10,LY294002 40 µM,LY294002,40,µM,3,false,,marker_ratio,4.3803,189
+exp_20261210T123501Z_67be06b1,5,G10,G,10,LY294002 40 µM,LY294002,40,µM,3,false,,positive_pct,37.5661,189
+exp_20261210T123501Z_67be06b1,5,G11,G,11,LY294002 80 µM,LY294002,80,µM,3,false,,count,177,177
+exp_20261210T123501Z_67be06b1,5,G11,G,11,LY294002 80 µM,LY294002,80,µM,3,false,,area,155,177
+exp_20261210T123501Z_67be06b1,5,G11,G,11,LY294002 80 µM,LY294002,80,µM,3,false,,marker_mean,70.5455,177
+exp_20261210T123501Z_67be06b1,5,G11,G,11,LY294002 80 µM,LY294002,80,µM,3,false,,marker_ratio,4.32508,177
+exp_20261210T123501Z_67be06b1,5,G11,G,11,LY294002 80 µM,LY294002,80,µM,3,false,,positive_pct,49.7175,177
+exp_20261210T123501Z_67be06b1,5,G12,G,12,No drug,,0,,3,false,,count,194,194
+exp_20261210T123501Z_67be06b1,5,G12,G,12,No drug,,0,,3,false,,area,152.5,194
+exp_20261210T123501Z_67be06b1,5,G12,G,12,No drug,,0,,3,false,,marker_mean,26.6472,194
+exp_20261210T123501Z_67be06b1,5,G12,G,12,No drug,,0,,3,false,,marker_ratio,0.791934,194
+exp_20261210T123501Z_67be06b1,5,G12,G,12,No drug,,0,,3,false,,positive_pct,6.70103,194
+exp_20261210T123501Z_67be06b1,5,H01,H,1,LY294002 80 µM,LY294002,80,µM,4,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,count,332,332
+exp_20261210T123501Z_67be06b1,5,H01,H,1,LY294002 80 µM,LY294002,80,µM,4,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,area,138,332
+exp_20261210T123501Z_67be06b1,5,H01,H,1,LY294002 80 µM,LY294002,80,µM,4,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,marker_mean,77.2117,332
+exp_20261210T123501Z_67be06b1,5,H01,H,1,LY294002 80 µM,LY294002,80,µM,4,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,marker_ratio,4.81669,332
+exp_20261210T123501Z_67be06b1,5,H01,H,1,LY294002 80 µM,LY294002,80,µM,4,true,QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate,positive_pct,55.1205,332
+exp_20261210T123501Z_67be06b1,5,H02,H,2,No drug,,0,,4,false,,count,200,200
+exp_20261210T123501Z_67be06b1,5,H02,H,2,No drug,,0,,4,false,,area,164.5,200
+exp_20261210T123501Z_67be06b1,5,H02,H,2,No drug,,0,,4,false,,marker_mean,30.4411,200
+exp_20261210T123501Z_67be06b1,5,H02,H,2,No drug,,0,,4,false,,marker_ratio,0.752022,200
+exp_20261210T123501Z_67be06b1,5,H02,H,2,No drug,,0,,4,false,,positive_pct,11,200
+exp_20261210T123501Z_67be06b1,5,H03,H,3,LY294002 0.31 µM,LY294002,0.31,µM,4,false,,count,188,188
+exp_20261210T123501Z_67be06b1,5,H03,H,3,LY294002 0.31 µM,LY294002,0.31,µM,4,false,,area,168,188
+exp_20261210T123501Z_67be06b1,5,H03,H,3,LY294002 0.31 µM,LY294002,0.31,µM,4,false,,marker_mean,34.4464,188
+exp_20261210T123501Z_67be06b1,5,H03,H,3,LY294002 0.31 µM,LY294002,0.31,µM,4,false,,marker_ratio,0.813819,188
+exp_20261210T123501Z_67be06b1,5,H03,H,3,LY294002 0.31 µM,LY294002,0.31,µM,4,false,,positive_pct,9.04255,188
+exp_20261210T123501Z_67be06b1,5,H04,H,4,LY294002 0.63 µM,LY294002,0.63,µM,4,false,,count,198,198
+exp_20261210T123501Z_67be06b1,5,H04,H,4,LY294002 0.63 µM,LY294002,0.63,µM,4,false,,area,166,198
+exp_20261210T123501Z_67be06b1,5,H04,H,4,LY294002 0.63 µM,LY294002,0.63,µM,4,false,,marker_mean,28.1251,198
+exp_20261210T123501Z_67be06b1,5,H04,H,4,LY294002 0.63 µM,LY294002,0.63,µM,4,false,,marker_ratio,0.774077,198
+exp_20261210T123501Z_67be06b1,5,H04,H,4,LY294002 0.63 µM,LY294002,0.63,µM,4,false,,positive_pct,6.56566,198
+exp_20261210T123501Z_67be06b1,5,H05,H,5,LY294002 1.25 µM,LY294002,1.25,µM,4,false,,count,306,306
+exp_20261210T123501Z_67be06b1,5,H05,H,5,LY294002 1.25 µM,LY294002,1.25,µM,4,false,,area,154,306
+exp_20261210T123501Z_67be06b1,5,H05,H,5,LY294002 1.25 µM,LY294002,1.25,µM,4,false,,marker_mean,33.7988,306
+exp_20261210T123501Z_67be06b1,5,H05,H,5,LY294002 1.25 µM,LY294002,1.25,µM,4,false,,marker_ratio,0.864621,306
+exp_20261210T123501Z_67be06b1,5,H05,H,5,LY294002 1.25 µM,LY294002,1.25,µM,4,false,,positive_pct,12.0915,306
+exp_20261210T123501Z_67be06b1,5,H06,H,6,LY294002 2.5 µM,LY294002,2.5,µM,4,false,,count,172,172
+exp_20261210T123501Z_67be06b1,5,H06,H,6,LY294002 2.5 µM,LY294002,2.5,µM,4,false,,area,151.5,172
+exp_20261210T123501Z_67be06b1,5,H06,H,6,LY294002 2.5 µM,LY294002,2.5,µM,4,false,,marker_mean,27.3739,172
+exp_20261210T123501Z_67be06b1,5,H06,H,6,LY294002 2.5 µM,LY294002,2.5,µM,4,false,,marker_ratio,0.984896,172
+exp_20261210T123501Z_67be06b1,5,H06,H,6,LY294002 2.5 µM,LY294002,2.5,µM,4,false,,positive_pct,7.55814,172
+exp_20261210T123501Z_67be06b1,5,H07,H,7,LY294002 5 µM,LY294002,5,µM,4,false,,count,198,198
+exp_20261210T123501Z_67be06b1,5,H07,H,7,LY294002 5 µM,LY294002,5,µM,4,false,,area,158.5,198
+exp_20261210T123501Z_67be06b1,5,H07,H,7,LY294002 5 µM,LY294002,5,µM,4,false,,marker_mean,65.5086,198
+exp_20261210T123501Z_67be06b1,5,H07,H,7,LY294002 5 µM,LY294002,5,µM,4,false,,marker_ratio,2.56881,198
+exp_20261210T123501Z_67be06b1,5,H07,H,7,LY294002 5 µM,LY294002,5,µM,4,false,,positive_pct,47.4747,198
+exp_20261210T123501Z_67be06b1,5,H08,H,8,LY294002 10 µM,LY294002,10,µM,4,false,,count,171,171
+exp_20261210T123501Z_67be06b1,5,H08,H,8,LY294002 10 µM,LY294002,10,µM,4,false,,area,170,171
+exp_20261210T123501Z_67be06b1,5,H08,H,8,LY294002 10 µM,LY294002,10,µM,4,false,,marker_mean,76.8051,171
+exp_20261210T123501Z_67be06b1,5,H08,H,8,LY294002 10 µM,LY294002,10,µM,4,false,,marker_ratio,4.20389,171
+exp_20261210T123501Z_67be06b1,5,H08,H,8,LY294002 10 µM,LY294002,10,µM,4,false,,positive_pct,52.6316,171
+exp_20261210T123501Z_67be06b1,5,H09,H,9,LY294002 20 µM,LY294002,20,µM,4,false,,count,240,240
+exp_20261210T123501Z_67be06b1,5,H09,H,9,LY294002 20 µM,LY294002,20,µM,4,false,,area,160,240
+exp_20261210T123501Z_67be06b1,5,H09,H,9,LY294002 20 µM,LY294002,20,µM,4,false,,marker_mean,67.1945,240
+exp_20261210T123501Z_67be06b1,5,H09,H,9,LY294002 20 µM,LY294002,20,µM,4,false,,marker_ratio,4.28893,240
+exp_20261210T123501Z_67be06b1,5,H09,H,9,LY294002 20 µM,LY294002,20,µM,4,false,,positive_pct,46.6667,240
+exp_20261210T123501Z_67be06b1,5,H10,H,10,LY294002 40 µM,LY294002,40,µM,4,false,,count,149,149
+exp_20261210T123501Z_67be06b1,5,H10,H,10,LY294002 40 µM,LY294002,40,µM,4,false,,area,160,149
+exp_20261210T123501Z_67be06b1,5,H10,H,10,LY294002 40 µM,LY294002,40,µM,4,false,,marker_mean,77.7627,149
+exp_20261210T123501Z_67be06b1,5,H10,H,10,LY294002 40 µM,LY294002,40,µM,4,false,,marker_ratio,4.34475,149
+exp_20261210T123501Z_67be06b1,5,H10,H,10,LY294002 40 µM,LY294002,40,µM,4,false,,positive_pct,55.0336,149
+exp_20261210T123501Z_67be06b1,5,H11,H,11,LY294002 80 µM,LY294002,80,µM,4,false,,count,258,258
+exp_20261210T123501Z_67be06b1,5,H11,H,11,LY294002 80 µM,LY294002,80,µM,4,false,,area,151,258
+exp_20261210T123501Z_67be06b1,5,H11,H,11,LY294002 80 µM,LY294002,80,µM,4,false,,marker_mean,77.2706,258
+exp_20261210T123501Z_67be06b1,5,H11,H,11,LY294002 80 µM,LY294002,80,µM,4,false,,marker_ratio,4.41742,258
+exp_20261210T123501Z_67be06b1,5,H11,H,11,LY294002 80 µM,LY294002,80,µM,4,false,,positive_pct,56.2016,258
+exp_20261210T123501Z_67be06b1,5,H12,H,12,No drug,,0,,4,false,,count,268,268
+exp_20261210T123501Z_67be06b1,5,H12,H,12,No drug,,0,,4,false,,area,151.5,268
+exp_20261210T123501Z_67be06b1,5,H12,H,12,No drug,,0,,4,false,,marker_mean,23.3393,268
+exp_20261210T123501Z_67be06b1,5,H12,H,12,No drug,,0,,4,false,,marker_ratio,0.804812,268
+exp_20261210T123501Z_67be06b1,5,H12,H,12,No drug,,0,,4,false,,positive_pct,3.73134,268

@@ -8,6 +8,7 @@ import {
   formatMeasure,
   formatNumber,
   formatScore,
+  formatSignificant,
   formatTimeUtc,
   parseEditableNumber,
   secondsBetween,
@@ -113,5 +114,15 @@ describe('formatScore', () => {
     expect(formatScore(0.30392, 'en', 2)).toBe('0.30');
     expect(formatScore(0.941122, 'ru')).toBe('0,941');
     expect(formatScore(null, 'en')).toBe('—');
+  });
+});
+
+describe('formatSignificant', () => {
+  it('keeps three significant digits for molar IC50 values instead of rounding to 0', () => {
+    expect(formatSignificant(1.1e-8, 'en')).toBe('1.1E-8');
+    expect(formatSignificant(0.0109, 'en')).toBe('0.0109');
+    expect(formatSignificant(10.932, 'en')).toBe('10.9');
+    expect(formatSignificant(4693.2, 'en')).toBe('4,690');
+    expect(formatSignificant(null, 'en')).toBe('—');
   });
 });

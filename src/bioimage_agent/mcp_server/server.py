@@ -1,4 +1,4 @@
-"""Product MCP server: eight typed tools and three resource templates over the shared App.
+"""Product MCP server: nine typed tools and four resource templates over the shared App.
 
 One :class:`McpServerHandle` serves the same handlers on two transports:
 
@@ -67,6 +67,7 @@ from bioimage_agent.domain.types import (
     RunManifest,
     SegmentationParams,
     SegmentRequest,
+    StatsResult,
 )
 from bioimage_agent.settings import Settings
 
@@ -78,6 +79,7 @@ from .catalog import (
     SERVER_TITLE,
     TOOLS,
     CompareRunsArgs,
+    ExperimentStatsArgs,
     FindImagesArgs,
     InspectImageArgs,
     JobArgs,
@@ -135,6 +137,14 @@ EXCHANGE_TEXT_LIMIT: Final = 64 * 1024
 _LISTED_RUNS: Final = 10
 _SAFE_RUN_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _RUN_URI = re.compile(r"bia://runs/(?P<run_id>[^/]+)/(?P<name>[^/]+)")
+_EXPERIMENT_URI = re.compile(r"bia://experiments/(?P<experiment_id>[^/]+)/files/(?P<key>[^/]+)/(?P<name>[^/]+)")
+_EXPERIMENT_MEDIA: Final = {
+    "svg": "image/svg+xml",
+    "png": "image/png",
+    "csv": "text/csv",
+    "txt": "text/plain",
+    "json": "application/json",
+}
 
 _PLANE_ARGS: Final = {"channel": "c", "z": "z", "t": "t", "level": "level"}
 _PARAM_ARGS: Final = ("engine", "diameter_px", "flow_threshold", "cellprob_threshold", "min_size_px")
@@ -211,6 +221,12 @@ class McpApp(Protocol):
     def record_mcp_call(self, record: McpCallRecord, exchange: McpExchange | None = None) -> None: ...
 
     def mcp_calls(self, limit: int = 100) -> list[McpCallRecord]: ...
+    def experiment_stats(
+        self, experiment_id: str, metric: Any = None, test_family: Any = "kruskal_dunn"
+    ) -> StatsResult: ...
+
+    def experiment_file(self, experiment_id: str, key: str, name: str) -> Path: ...
+
 
     def mcp_client_seen(self, session_id: str, client: str | None, transport: TransportName) -> None: ...
 
@@ -600,6 +616,7 @@ class McpServerHandle:
             "measurements": self._measurements,
             "compare_runs": self._compare_runs,
             "segment_batch": self._segment_batch,
+            "experiment_stats": self._experiment_stats,
         }
         self._http_server = self._build_server(None)
         self._manager: StreamableHTTPSessionManager | None = None
@@ -936,6 +953,20 @@ class McpServerHandle:
         outcome.job_id = page.batch_id
         return result
 
+    async def _experiment_stats(
+        self, ctx: ServerRequestContext[Any, Any], args: ExperimentStatsArgs, outcome: _CallOutcome
+    ) -> types.CallToolResult:
+        """The ``bia.stats/1`` document of REST and CLI, shortened (``truncated``) when it exceeds 16 KiB."""
+        result = await self._call(
+            partial(self._app.experiment_stats, args.experiment_id, args.metric, args.test_family)
+        )
+        outcome.job_id = result.batch_id
+
+        def fits(candidate: StatsResult) -> bool:
+            return _budget_size(_text_result(model_text(candidate))) <= RESULT_BUDGET
+
+        return _text_result(model_text(compact_stats(result, fits)))
+
     async def _fit_page(
         self, fetch: Callable[[int], _PageT], rows_field: str, limit: int
     ) -> tuple[_PageT, types.CallToolResult]:
@@ -993,6 +1024,18 @@ class McpServerHandle:
     ) -> types.ReadResourceResult:
         outcome = _outcome()
         uri = params.uri
+        experiment = _EXPERIMENT_URI.fullmatch(uri)
+        if experiment is not None:
+            try:
+                contents = await self._experiment_contents(
+                    uri, experiment["experiment_id"], experiment["key"], experiment["name"]
+                )
+            except BiaError as exc:
+                raise _resource_error(exc) from None
+            except Exception:
+                logger.exception("reading MCP resource %s failed", uri)
+                raise _resource_error(_internal_error(f"Reading {experiment['name']}")) from None
+            return types.ReadResourceResult(contents=[contents])
         match = _RUN_URI.fullmatch(uri)
         if match is None or match["name"] not in RUN_ARTIFACTS:
             raise _resource_error(
@@ -1000,7 +1043,8 @@ class McpServerHandle:
                     ErrorCode.INVALID_ARGUMENT,
                     f"Unknown resource {uri!r}.",
                     field="uri",
-                    recovery="Read bia://runs/{run_id}/measurements.csv, overlay.png or manifest.json.",
+                    recovery="Read bia://runs/{run_id}/measurements.csv, overlay.png or manifest.json, "
+                    "or a file of experiment_stats (files.uri + name).",
                 )
             )
         run_id, name = match["run_id"], match["name"]
@@ -1038,6 +1082,61 @@ class McpServerHandle:
         path = await self._call(partial(self._app.artifact_path, run_id, name))
         data = await anyio.to_thread.run_sync(_read_bounded, path, _MAX_CSV_RESOURCE_BYTES, run_id)
         return types.TextResourceContents(uri=uri, mime_type=mime_type, text=data.decode("utf-8"))
+
+    async def _experiment_contents(
+        self, uri: str, experiment_id: str, key: str, name: str
+    ) -> types.TextResourceContents | types.BlobResourceContents:
+        path = await self._call(partial(self._app.experiment_file, experiment_id, key, name))
+        data = await anyio.to_thread.run_sync(_read_bounded, path, _MAX_CSV_RESOURCE_BYTES, name)
+        mime_type = _EXPERIMENT_MEDIA.get(name.rsplit(".", 1)[-1], "application/octet-stream")
+        if mime_type == "image/png":
+            return types.BlobResourceContents(uri=uri, mime_type=mime_type, blob=base64.b64encode(data).decode("ascii"))
+        return types.TextResourceContents(uri=uri, mime_type=mime_type, text=data.decode("utf-8"))
+
+
+def compact_stats(result: StatsResult, fits: Callable[[StatsResult], bool]) -> StatsResult:
+    """A shorter copy of ``result`` for a size-limited consumer (the 16 KiB MCP result), or ``result`` itself.
+
+    REST, the CLI and the Studio always get the complete result; only the MCP
+    tool calls this. In order, until ``fits`` accepts the copy: conditions
+    without analysed wells are left out, the Methods text is shortened (the
+    full text is ``methods.txt``), then the last conditions (never the
+    reference) are left out of ``groups`` and ``comparisons``. ``truncated``
+    and a note say so; the complete result stays readable as ``files.uri`` +
+    ``result.json``.
+    """
+    if fits(result):
+        return result
+    out = result.model_copy(deep=True)
+    total = len(out.groups)
+    out.groups = [g for g in out.groups if g.n_wells > 0 or g.condition == out.reference]
+    out.truncated = True
+    note_index = min(1, len(out.notes))
+    out.notes.insert(note_index, "")
+
+    def describe() -> None:
+        out.notes[note_index] = (
+            f"Shortened to fit the MCP result size: {len(out.groups)} of {total} conditions are listed "
+            f"(conditions without analysed wells first, then the last ones); the complete result is "
+            f"{out.files.uri}result.json."
+        )
+
+    describe()
+    if fits(out):
+        return out
+    marker = " … (full text: methods.txt)"
+    if len(out.methods_text) > 400:
+        out.methods_text = out.methods_text[:400].rstrip() + marker
+    while not fits(out):
+        droppable = [i for i, g in enumerate(out.groups) if g.condition != out.reference]
+        if not droppable:
+            break
+        dropped = out.groups.pop(droppable[-1]).condition
+        out.comparisons = [c for c in out.comparisons if c.condition != dropped]
+        describe()
+    if not fits(out):
+        logger.warning("the statistics result exceeds its size limit even with only the reference condition")
+    return out
 
 
 def _batch_result(info: BatchInfo) -> dict[str, Any]:
@@ -1080,13 +1179,19 @@ def build_mcp_server(app: McpApp) -> McpServerHandle:
     return McpServerHandle(app)
 
 
-def _read_bounded(path: Path, limit: int, run_id: str) -> bytes:
+def _read_bounded(path: Path, limit: int, owner: str) -> bytes:
     with path.open("rb") as handle:
         data = handle.read(limit + 1)
     if len(data) > limit:
+        if path.name != "measurements.csv":
+            raise BiaError(
+                ErrorCode.INPUT_TOO_LARGE,
+                f"{owner} is larger than {limit // (1024 * 1024)} MiB.",
+                recovery="Download it through the REST files URL of the experiment_stats result.",
+            )
         raise BiaError(
             ErrorCode.INPUT_TOO_LARGE,
-            f"measurements.csv of {run_id} is larger than {limit // (1024 * 1024)} MiB.",
-            recovery=f"Page with the measurements tool or download /api/runs/{run_id}/artifacts/measurements.csv.",
+            f"measurements.csv of {owner} is larger than {limit // (1024 * 1024)} MiB.",
+            recovery=f"Page with the measurements tool or download /api/runs/{owner}/artifacts/measurements.csv.",
         )
     return data
