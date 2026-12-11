@@ -6,19 +6,19 @@ resolved, so listing runs or images does not pay their import cost.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
 from bioimage_agent.domain.errors import BiaError, ErrorCode
 from bioimage_agent.domain.ports import ImageSource
-from bioimage_agent.domain.types import ImageFormat, ImageListItem
+from bioimage_agent.domain.types import BATCH_MAX_ITEMS, ImageFormat, ImageListItem, SkippedFile
 from bioimage_agent.settings import Settings
 
 from .cache import load_json
 from .refs import BROWSE_PREFIXES, ParsedRef, allowed_host, confine, parse_ref
 
-__all__ = ["find_images", "parse_ref", "resolve_source"]
+__all__ = ["find_images", "parse_ref", "resolve_source", "scan_local_images"]
 
 
 def resolve_source(ref: str, settings: Settings) -> ImageSource:
@@ -91,7 +91,13 @@ def _vsi_companion(path: Path) -> bool:
     )
 
 
-def _entries(folder: Path, root: Path, *, descend: bool) -> Iterator[tuple[Path, ImageFormat]]:
+def _entries(
+    folder: Path,
+    root: Path,
+    *,
+    descend: bool,
+    skip: Callable[[Path, str], None] | None = None,
+) -> Iterator[tuple[Path, ImageFormat]]:
     try:
         children = list(folder.iterdir())
     except OSError:
@@ -104,13 +110,59 @@ def _entries(folder: Path, root: Path, *, descend: bool) -> Iterator[tuple[Path,
                 attrs = load_json(confine(path / ".zattrs", root)) or {}
                 multiscales = attrs.get("multiscales")
                 if not isinstance(multiscales, list) or not multiscales:
+                    if skip:
+                        skip(child, "Directory is missing OME-Zarr multiscales metadata.")
                     continue
-        except BiaError:
+        except BiaError as exc:
+            if skip:
+                skip(child, exc.message)
             continue
         if image_format is not None:
             yield path, image_format
-        elif descend and path.is_dir() and not _vsi_companion(path):
-            yield from _entries(path, root, descend=False)
+        elif path.is_dir():
+            if descend and not _vsi_companion(path):
+                try:
+                    yield from _entries(path, root, descend=False, skip=skip)
+                except BiaError as exc:
+                    if skip is None:
+                        raise
+                    skip(child, exc.message)
+            elif skip and not _vsi_companion(path):
+                skip(child, "Nested folder is outside the folder scan depth.")
+        elif skip:
+            skip(child, "Unsupported local image format.")
+
+
+def scan_local_images(settings: Settings, folder: str) -> tuple[str, list[ImageListItem], list[SkippedFile]]:
+    """Use the local browser's file discovery and retain reasons for skipped inputs."""
+    root = settings.resolved_data_root
+    directory = confine(folder, root, field="folder")
+    if not directory.is_dir():
+        raise BiaError(ErrorCode.SOURCE_INVALID, "The selected folder is not a directory.", field="folder")
+
+    skipped: list[SkippedFile] = []
+
+    def record_skip(path: Path, reason: str) -> None:
+        skipped.append(SkippedFile(path=path.relative_to(root).as_posix(), reason=reason))
+
+    items: dict[Path, ImageListItem] = {}
+    for path, image_format in _entries(directory, root, descend=True, skip=record_skip):
+        if path not in items:
+            items[path] = ImageListItem(
+                ref=f"file:{path.relative_to(root).as_posix()}", name=path.name, format=image_format
+            )
+            if len(items) > BATCH_MAX_ITEMS:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    f"Quick analysis supports at most {BATCH_MAX_ITEMS} images in a folder.",
+                    field="folder",
+                    recovery="Choose a folder for one batch.",
+                )
+    return (
+        directory.relative_to(root).as_posix(),
+        sorted(items.values(), key=lambda item: (item.ref.casefold(), item.ref)),
+        skipped,
+    )
 
 
 def find_images(

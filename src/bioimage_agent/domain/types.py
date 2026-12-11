@@ -46,6 +46,7 @@ SAVED_FILTERS_SCHEMA = "bia.saved-filters/1"
 MODEL_SCHEMA = "bia.model/1"
 REGISTRY_SCHEMA = "bia.registry/1"
 CLASSIFIER_SCHEMA = "bia.classifier/1"
+DETECTION_SCHEMA = "bia.detection/1"
 BATCH_MAX_ITEMS = 200
 
 # IoU thresholds of every evaluation: 0.50, 0.55, …, 0.95.
@@ -2546,3 +2547,59 @@ class PlateFixtureInfo(_Model):
     samples: list[FixtureFile]
     ready: bool
     fetch_command: str = "bia fixtures fetch f5"
+
+
+# --------------------------------------------------------------------------- quick analysis
+
+
+class DetectedChannel(_Model):
+    index: int = Field(ge=0)
+    name: str
+    role: Literal["nuclei", "marker", "cytoplasm", "unknown"]
+    confidence: Literal["high", "low"]
+    reason: str
+
+
+class DetectedField(_Model):
+    ref: str
+    name: str
+    format: ImageFormat
+    channels: list[DetectedChannel]
+    pixel_size: PixelSize | None = None
+    size_z: int = Field(ge=1)
+    well: WellId | None = None
+    field: int | None = Field(default=None, ge=1)
+    well_source: ImageWellSource | None = None
+
+
+class SkippedFile(_Model):
+    path: str
+    reason: str
+
+
+class DetectionWarning(_Model):
+    code: Literal["empty", "incomplete_plate", "unmapped_wells", "unknown_pixel_size", "confirm_channels", "multiple_z"]
+    message: str
+
+
+class DetectionReport(_Model):
+    """Metadata and proposed mappings from a local folder preview."""
+
+    schema_: Literal["bia.detection/1"] = Field(default=DETECTION_SCHEMA, alias="schema")
+    folder: str
+    formats: dict[ImageFormat, int]
+    plate_format: PlateFormat | None = None
+    fields: list[DetectedField]
+    skipped: list[SkippedFile]
+    warnings: list[DetectionWarning]
+
+
+class QuickAnalysisPlan(_Model):
+    """The detected inputs and the requests consumed by Batch and Experiment."""
+
+    detection: DetectionReport
+    preset: Literal["marker-positive"] = "marker-positive"
+    preset_version: int = 1
+    batch: BatchRequest
+    analysis: ExperimentAnalysis
+    metric: Literal["positive_pct"] = "positive_pct"

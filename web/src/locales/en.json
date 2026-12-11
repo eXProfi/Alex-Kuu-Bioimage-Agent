@@ -1754,5 +1754,41 @@
       "title": "Training log",
       "empty": "The worker's log appears here while it trains."
     }
+  },
+  "home": {
+    "title": "Quick analysis",
+    "dataTitle": "Microscope folder",
+    "detectionTitle": "Detected images",
+    "folder": "Folder in the data root",
+    "folderHint": "Enter the folder path relative to the Studio data root.",
+    "detect": "Scan folder",
+    "scanning": "Reading image metadata…",
+    "prompt": "Scan a folder to review its images, channels and plate positions.",
+    "empty": "No supported images were found.",
+    "detectedCount": "{{count, number}} detected",
+    "skippedCount": "{{count, number}} skipped",
+    "plate": "{{count, number}}-well plate",
+    "image": "Image",
+    "format": "Format",
+    "well": "Well",
+    "channels": "Channels and suggested roles",
+    "pixelSize": "Pixel size",
+    "planes": "Z planes",
+    "skipped": "Skipped files",
+    "roles": {
+      "nuclei": "nuclei",
+      "marker": "marker",
+      "cytoplasm": "cytoplasm",
+      "unknown": "unassigned"
+    },
+    "lowConfidence": "Low confidence",
+    "warnings": {
+      "empty": "No readable microscopy fields found.",
+      "incomplete_plate": "Mapped wells do not identify a complete standard plate.",
+      "unmapped_wells": "Some fields have no well in their metadata or file name.",
+      "unknown_pixel_size": "Pixel size is missing from some source metadata. Measurements on those fields use pixels.",
+      "confirm_channels": "Some channel roles need confirmation.",
+      "multiple_z": "Multiple Z planes were found. Best focus has not been measured."
+    }
   }
 }

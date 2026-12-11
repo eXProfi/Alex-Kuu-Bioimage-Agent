@@ -1,7 +1,7 @@
 # task_0013 — Home: projects, quick analysis from a folder, watch folder and auto report
 
 ## Status
-planned
+active
 
 ## Goal
 A scientist who is not an image-analysis expert drops an experiment folder on
@@ -74,5 +74,26 @@ require confirmation below the threshold. Best-focus metric can fail on sparse
 fields: fall back to max projection with a warning.
 
 ## Result
-Planned.
+The folder-detection preview is delivered in Home, REST and the CLI.
+Home scans a path within the configured data root, lists readable images
+and skipped inputs, and shows channels, roles, plate positions, pixel
+size, Z planes and localized warnings. The CLI
+`bia quick f5/plate --preset marker-positive --dry-run --json` returns the
+same detection with a versioned marker-positive plan using the existing
+Batch and Experiment contracts. Dry-run creates no application state.
+
+On F5 the preview detected 96 OME-TIFF fields in 96 wells, with DNA
+(DRAQ) as nuclei and FKHR-EGFP as marker. The missing XY calibration is
+shown explicitly. A CZI fixture returned E01 and native pixel calibration.
+Chrome verified the folder boundary, F5 result and both EN/RU views with
+zero serious or critical English-view axe findings. See
+[English preview](../../evidence/home_task_0013_preview_en.png) and
+[Russian preview](../../evidence/home_task_0013_preview_ru.png).
+
+The next acceptance slice is confirming and overriding the detection on
+a project revision, then running the three-field trial through the shared
+batch runner. Best focus, preset expansion, whole-plate execution and
+results, HTML/PDF report and watch mode remain open. The read-only scanner
+skips OIR/VSI because the normal Bio-Formats reader can initialize Java
+and Maven; those formats stay available in the Experiment import.
 NO_PRIMARY_PROGRESS_CYCLES: 0

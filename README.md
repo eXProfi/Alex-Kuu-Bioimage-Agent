@@ -169,6 +169,12 @@ Studio header's **Open in napari** starts the same viewer on the server
 machine (loopback-bound servers only) and `POST
 /api/runs/RUN_ID/import-labels?filename=NAME` accepts the file over REST.
 
+Home previews a microscope folder under the Studio data root. Enter its
+relative path, for example `f5/plate`, then scan to inspect channels and
+plate positions. To print the same detection with a marker-positive job
+plan without creating runs, use
+`bia quick f5/plate --preset marker-positive --dry-run --json`.
+
 Plate experiments (Experiment tab, task_0014): describe a plate (conditions,
 replicates, exclusions with reasons), map a plate folder to wells, analyse it
 as one batch and compare conditions per well (Kruskal–Wallis + Dunn with Holm

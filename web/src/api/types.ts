@@ -2084,3 +2084,44 @@ export interface ObjectClasses {
   class_names: string[];
   values: (number | null)[];
 }
+
+
+// ----------------------------------------------------------------------------- Home folder preview (task_0013)
+
+export interface DetectedChannel {
+  index: number;
+  name: string;
+  role: 'nuclei' | 'marker' | 'cytoplasm' | 'unknown';
+  confidence: 'high' | 'low';
+  reason: string;
+}
+
+export interface DetectedField {
+  ref: string;
+  name: string;
+  format: ImageFormat;
+  channels: DetectedChannel[];
+  pixel_size?: PixelSize | null;
+  size_z: number;
+  well?: string | null;
+  field?: number | null;
+  well_source?: 'metadata' | 'filename' | null;
+}
+
+export interface DetectionReport {
+  schema: 'bia.detection/1';
+  folder: string;
+  formats: Partial<Record<ImageFormat, number>>;
+  plate_format?: number | null;
+  fields: DetectedField[];
+  skipped: { path: string; reason: string }[];
+  warnings: { code: DetectionWarningCode; message: string }[];
+}
+
+export type DetectionWarningCode =
+  | 'empty'
+  | 'incomplete_plate'
+  | 'unmapped_wells'
+  | 'unknown_pixel_size'
+  | 'confirm_channels'
+  | 'multiple_z';

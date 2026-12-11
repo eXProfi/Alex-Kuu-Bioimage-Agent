@@ -2708,6 +2708,280 @@
         "title": "DeployInfo",
         "type": "object"
       },
+      "DetectFolderRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "Folder under the configured data root",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Folder",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder"
+        ],
+        "title": "DetectFolderRequest",
+        "type": "object"
+      },
+      "DetectedChannel": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "enum": [
+              "high",
+              "low"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "nuclei",
+              "marker",
+              "cytoplasm",
+              "unknown"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "name",
+          "role",
+          "confidence",
+          "reason"
+        ],
+        "title": "DetectedChannel",
+        "type": "object"
+      },
+      "DetectedField": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/DetectedChannel"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "format": {
+            "enum": [
+              "ome-zarr",
+              "ome-tiff",
+              "tiff",
+              "png",
+              "czi",
+              "nd2",
+              "lif",
+              "oir",
+              "vsi"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pixel_size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PixelSize"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "size_z": {
+            "minimum": 1.0,
+            "title": "Size Z",
+            "type": "integer"
+          },
+          "well": {
+            "anyOf": [
+              {
+                "description": "Row letter and two-digit column, e.g. B03",
+                "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Well"
+          },
+          "well_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "metadata",
+                  "filename",
+                  "manual"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Well Source"
+          }
+        },
+        "required": [
+          "ref",
+          "name",
+          "format",
+          "channels",
+          "size_z"
+        ],
+        "title": "DetectedField",
+        "type": "object"
+      },
+      "DetectionReport": {
+        "additionalProperties": false,
+        "description": "Metadata and proposed mappings from a local folder preview.",
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/DetectedField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "folder": {
+            "title": "Folder",
+            "type": "string"
+          },
+          "formats": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "ome-zarr",
+                "ome-tiff",
+                "tiff",
+                "png",
+                "czi",
+                "nd2",
+                "lif",
+                "oir",
+                "vsi"
+              ]
+            },
+            "title": "Formats",
+            "type": "object"
+          },
+          "plate_format": {
+            "anyOf": [
+              {
+                "enum": [
+                  6,
+                  12,
+                  24,
+                  48,
+                  96,
+                  384
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Format"
+          },
+          "schema": {
+            "const": "bia.detection/1",
+            "default": "bia.detection/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedFile"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/DetectionWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "folder",
+          "formats",
+          "fields",
+          "skipped",
+          "warnings"
+        ],
+        "title": "DetectionReport",
+        "type": "object"
+      },
+      "DetectionWarning": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "empty",
+              "incomplete_plate",
+              "unmapped_wells",
+              "unknown_pixel_size",
+              "confirm_channels",
+              "multiple_z"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "DetectionWarning",
+        "type": "object"
+      },
       "DiameterEstimate": {
         "additionalProperties": false,
         "properties": {
@@ -9873,6 +10147,25 @@
         "title": "SetReferenceOp",
         "type": "object"
       },
+      "SkippedFile": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "reason"
+        ],
+        "title": "SkippedFile",
+        "type": "object"
+      },
       "SplitGroup": {
         "additionalProperties": false,
         "properties": {
@@ -15082,6 +15375,48 @@
         "summary": "Overview",
         "tags": [
           "status"
+        ]
+      }
+    },
+    "/api/quick/detect": {
+      "post": {
+        "description": "Preview supported files and microscope metadata before submitting analysis.",
+        "operationId": "detect_folder_api_quick_detect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetectFolderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectionReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Detect Folder",
+        "tags": [
+          "quick analysis"
         ]
       }
     },

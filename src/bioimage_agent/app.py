@@ -63,6 +63,7 @@ from .domain.types import (
     DIAMETER_MIN_PX,
     IOU_THRESHOLDS,
     MEASUREMENT_COLUMNS,
+    PLATE_FORMATS,
     PRUNE_MAX_LISTED,
     SAVED_FILTER_NAME_MAX,
     SAVED_FILTERS_PER_RUN,
@@ -91,6 +92,10 @@ from .domain.types import (
     Conversation,
     CreateExperimentRequest,
     DeployInfo,
+    DetectedChannel,
+    DetectedField,
+    DetectionReport,
+    DetectionWarning,
     DiameterEstimate,
     DiameterRequest,
     EditSummary,
@@ -101,6 +106,7 @@ from .domain.types import (
     EvalSummary,
     EvaluateRequest,
     Experiment,
+    ExperimentAnalysis,
     ExperimentEdit,
     ExperimentSummary,
     FilterCheck,
@@ -110,6 +116,7 @@ from .domain.types import (
     Histogram,
     ImageDelta,
     ImageEvaluation,
+    ImageFormat,
     ImageListItem,
     ImageMetadata,
     ImagePage,
@@ -148,6 +155,7 @@ from .domain.types import (
     PruneRequest,
     QcFinding,
     QueueStats,
+    QuickAnalysisPlan,
     RegistryState,
     ReproduceReport,
     RunHistoryItem,
@@ -160,6 +168,7 @@ from .domain.types import (
     SegmentationParams,
     SegmentParamsInfo,
     SegmentRequest,
+    SkippedFile,
     SplitGroup,
     StatsMetric,
     StatsResult,
@@ -209,7 +218,7 @@ from .pipeline import (
     plane_sha256,
     resolve_plane,
 )
-from .projects import ExperimentStore, assign_fields, well_from_name
+from .projects import ExperimentStore, assign_fields, normalize_well, plate_wells, well_from_name
 from .registry import PRODUCTION_MODEL, ModelRegistry, model_metrics, promotion_gate, sha256_file
 from .settings import Settings
 from .store import (
@@ -830,6 +839,10 @@ class App:
         digest = query_digest("images", query, folder, total)
         check_digest(offset, token, digest)
         return ImagePage(items=items, next_cursor=next_cursor(offset, len(items), total, digest), total=total)
+
+    def scan_folder(self, folder: str) -> DetectionReport:
+        """Preview local microscopy metadata without saving a project."""
+        return scan_folder(self.settings, folder, inspect_image=self.inspect_image)
 
     def inspect_image(self, ref: str) -> ImageMetadata:
         with self._sources.lease(ref) as source:
@@ -3159,6 +3172,181 @@ class App:
         if example is None:
             return 'find_images {"limit":10}'
         return f'inspect_image {{"ref":"{example}"}}, then segment {{"ref":"{example}"}}'
+
+
+_NUCLEI_CHANNEL = re.compile(r"\b(?:dapi|hoechst\d*|h2b|draq\d*|dna|nucle(?:i|ar|us))\b", re.IGNORECASE)
+_MARKER_CHANNEL = re.compile(r"\b(?:ki[ -]?67|fkhr|marker)\b", re.IGNORECASE)
+_CYTOPLASM_CHANNEL = re.compile(r"\b(?:cytoplasm(?:ic)?|phalloidin|actin|tubulin)\b", re.IGNORECASE)
+_FLUORESCENT_LABEL = re.compile(r"\b(?:e?gfp|fitc|af[ -]?\d+|alexa[ -]?(?:fluor[ -]?)?\d+)\b", re.IGNORECASE)
+
+
+def _detected_channels(metadata: ImageMetadata) -> list[DetectedChannel]:
+    channels = []
+    for channel in metadata.channels:
+        name = channel.name
+        if _NUCLEI_CHANNEL.search(name):
+            role, confidence, reason = "nuclei", "high", "Channel name identifies a nuclear stain or target."
+        elif _CYTOPLASM_CHANNEL.search(name):
+            role, confidence, reason = "cytoplasm", "high", "Channel name identifies a cytoplasmic stain or target."
+        elif _MARKER_CHANNEL.search(name):
+            role, confidence, reason = "marker", "high", "Channel name identifies a marker target."
+        elif _FLUORESCENT_LABEL.search(name):
+            role, confidence, reason = "marker", "low", "Fluorophore is named but its target needs confirmation."
+        else:
+            role, confidence, reason = "unknown", "low", "Channel metadata does not identify a role."
+        channels.append(
+            DetectedChannel(index=channel.index, name=name, role=role, confidence=confidence, reason=reason)
+        )
+    return channels
+
+
+def scan_folder(
+    settings: Settings,
+    folder: str,
+    *,
+    inspect_image: Callable[[str], ImageMetadata] | None = None,
+) -> DetectionReport:
+    """Read metadata through the production source readers without opening an App store."""
+    from .sources import resolve_source, scan_local_images
+
+    def inspect_local(ref: str) -> ImageMetadata:
+        source = resolve_source(ref, settings)
+        try:
+            return source.metadata()
+        finally:
+            source.close()
+
+    inspect = inspect_image or inspect_local
+    relative, listed, skipped = scan_local_images(settings, folder)
+    fields: list[DetectedField] = []
+    mappings: list[PlateImportItem] = []
+    formats: dict[ImageFormat, int] = {}
+    for entry in listed:
+        path = entry.ref.removeprefix("file:")
+        if entry.format in {"oir", "vsi"}:
+            # The existing reader may start Java and resolve Maven artifacts.
+            skipped.append(
+                SkippedFile(path=path, reason="This format needs Bio-Formats, which the folder preview does not start.")
+            )
+            continue
+        try:
+            metadata = inspect(entry.ref)
+        except BiaError as exc:
+            skipped.append(SkippedFile(path=path, reason=f"{exc.code.value}: {exc.message}"))
+            continue
+        well = normalize_well(metadata.well) if metadata.well else None
+        mapping = PlateImportItem(ref=entry.ref, name=entry.name, format=metadata.format)
+        if well:
+            mapping.well, mapping.source = well, "metadata"
+        elif inferred := well_from_name(entry.name, max(PLATE_FORMATS)):
+            mapping.well, mapping.field, mapping.source = inferred[0], inferred[1], "filename"
+        mappings.append(mapping)
+        fields.append(
+            DetectedField(
+                ref=entry.ref,
+                name=entry.name,
+                format=metadata.format,
+                channels=_detected_channels(metadata),
+                pixel_size=metadata.pixel_size,
+                size_z=metadata.size_z,
+            )
+        )
+        formats[metadata.format] = formats.get(metadata.format, 0) + 1
+
+    assign_fields(mappings)
+    for detected, mapping in zip(fields, mappings, strict=True):
+        detected.well, detected.field, detected.well_source = mapping.well, mapping.field, mapping.source
+    wells = {field.well for field in fields if field.well}
+    plate_format = next((size for size in PLATE_FORMATS if wells == set(plate_wells(size))), None)
+    warnings: list[DetectionWarning] = []
+    if not fields:
+        warnings.append(DetectionWarning(code="empty", message="No readable microscopy fields found."))
+    if wells and plate_format is None:
+        warnings.append(
+            DetectionWarning(code="incomplete_plate", message="Mapped wells do not identify a complete standard plate.")
+        )
+    if fields and any(field.well is None for field in fields):
+        warnings.append(
+            DetectionWarning(code="unmapped_wells", message="Some fields have no well in their metadata or file name.")
+        )
+    if any(field.pixel_size is None for field in fields):
+        warnings.append(
+            DetectionWarning(
+                code="unknown_pixel_size",
+                message="Pixel size is missing from some source metadata. Measurements on those fields use pixels.",
+            )
+        )
+    if any(channel.confidence == "low" for field in fields for channel in field.channels):
+        warnings.append(DetectionWarning(code="confirm_channels", message="Some channel roles need confirmation."))
+    if any(field.size_z > 1 for field in fields):
+        warnings.append(
+            DetectionWarning(
+                code="multiple_z", message="Multiple Z planes were found. Best focus has not been measured."
+            )
+        )
+
+    return DetectionReport(
+        folder=relative,
+        formats=dict(sorted(formats.items())),
+        plate_format=plate_format,
+        fields=fields,
+        skipped=sorted(skipped, key=lambda item: (item.path.casefold(), item.path)),
+        warnings=warnings,
+    )
+
+
+def plan_quick_analysis(settings: Settings, folder: str, preset: str) -> QuickAnalysisPlan:
+    """Produce existing Batch and Experiment payloads for a read-only quick plan."""
+    if preset != "marker-positive":
+        raise BiaError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"Unknown quick-analysis preset {preset!r}.",
+            field="preset",
+            recovery="Use --preset marker-positive.",
+        )
+    report = scan_folder(settings, folder)
+    if not report.fields:
+        reason = f" First skipped input: {report.skipped[0].reason}" if report.skipped else ""
+        raise BiaError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"No readable microscopy images were found in the selected folder.{reason}",
+            field="folder",
+            recovery="Select a data-root folder containing supported microscopy images.",
+        )
+
+    channel_maps: set[tuple[int, int]] = set()
+    for detected in report.fields:
+        nuclei = [
+            channel.index for channel in detected.channels if channel.role == "nuclei" and channel.confidence == "high"
+        ]
+        markers = [
+            channel.index for channel in detected.channels if channel.role == "marker" and channel.confidence == "high"
+        ]
+        if len(nuclei) != 1 or len(markers) != 1 or nuclei == markers:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"{detected.name}: marker-positive needs one clear nuclei role and one clear marker role.",
+                field="preset",
+                recovery="Check the channel names in source metadata. The marker must name its biological target.",
+            )
+        channel_maps.add((nuclei[0], markers[0]))
+    if len(channel_maps) != 1:
+        raise BiaError(
+            ErrorCode.INVALID_ARGUMENT,
+            "Channel indices differ between fields.",
+            field="preset",
+            recovery="Choose a folder with the same nuclei and marker channel order in every image.",
+        )
+    nuclear, marker = channel_maps.pop()
+    z = 0 if all(field.size_z == 1 for field in report.fields) else None
+    params = SegmentationParams(device=settings.device)
+    return QuickAnalysisPlan(
+        detection=report,
+        batch=BatchRequest(
+            refs=[field.ref for field in report.fields], plane=PlaneSelection(c=nuclear, z=z), params=params
+        ),
+        analysis=ExperimentAnalysis(nuclear_channel=nuclear, marker_channel=marker, z=z, params=params),
+    )
 
 
 def build_app(

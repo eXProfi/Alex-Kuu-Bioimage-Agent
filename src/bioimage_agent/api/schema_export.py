@@ -6,6 +6,7 @@
 * ``compare.schema.json`` — JSON Schema of a run comparison (``bia.compare/1``).
 * ``batch.schema.json`` — JSON Schema of a batch summary (``bia.batch/1``).
 * ``transcript.schema.json`` — JSON Schema of an assistant transcript receipt (``bia.transcript/1``).
+* ``detection.schema.json`` — JSON Schema of a folder preview (``bia.detection/1``).
 * ``experiment.schema.json`` — JSON Schema of an experiment document (``bia.experiment/1``).
 * ``stats.schema.json`` — JSON Schema of a statistics result (``bia.stats/1``).
 * ``model.schema.json`` — JSON Schema of a model registry version record (``bia.model/1``).
@@ -33,6 +34,7 @@ from bioimage_agent.domain.types import (
     BATCH_SCHEMA,
     CLASSIFIER_SCHEMA,
     COMPARE_SCHEMA,
+    DETECTION_SCHEMA,
     EVAL_SCHEMA,
     EVENTS_SCHEMA,
     EXPERIMENT_SCHEMA,
@@ -45,6 +47,7 @@ from bioimage_agent.domain.types import (
     BatchInfo,
     ClassifierVersion,
     CompareReport,
+    DetectionReport,
     EvalReport,
     Event,
     Experiment,
@@ -63,6 +66,7 @@ __all__ = [
     "batch_schema",
     "classifier_schema",
     "compare_schema",
+    "detection_schema",
     "eval_schema",
     "events_schema",
     "experiment_schema",
@@ -115,6 +119,10 @@ def transcript_schema() -> dict[str, Any]:
     return _model_schema(Transcript, f"urn:bioimage-agent:schema:{TRANSCRIPT_SCHEMA}", TRANSCRIPT_SCHEMA)
 
 
+def detection_schema() -> dict[str, Any]:
+    return _model_schema(DetectionReport, f"urn:bioimage-agent:schema:{DETECTION_SCHEMA}", DETECTION_SCHEMA)
+
+
 def experiment_schema() -> dict[str, Any]:
     return _model_schema(Experiment, f"urn:bioimage-agent:schema:{EXPERIMENT_SCHEMA}", EXPERIMENT_SCHEMA)
 
@@ -150,6 +158,7 @@ def generate() -> dict[str, str]:
         "compare.schema.json": render(compare_schema()),
         "batch.schema.json": render(batch_schema()),
         "transcript.schema.json": render(transcript_schema()),
+        "detection.schema.json": render(detection_schema()),
         "experiment.schema.json": render(experiment_schema()),
         "stats.schema.json": render(stats_schema()),
         "model.schema.json": render(model_schema()),

@@ -1,0 +1,326 @@
+{
+  "$defs": {
+    "DetectedChannel": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "index": {
+          "minimum": 0,
+          "title": "Index",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "nuclei",
+            "marker",
+            "cytoplasm",
+            "unknown"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "name",
+        "role",
+        "confidence",
+        "reason"
+      ],
+      "title": "DetectedChannel",
+      "type": "object"
+    },
+    "DetectedField": {
+      "additionalProperties": false,
+      "properties": {
+        "channels": {
+          "items": {
+            "$ref": "#/$defs/DetectedChannel"
+          },
+          "title": "Channels",
+          "type": "array"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "format": {
+          "enum": [
+            "ome-zarr",
+            "ome-tiff",
+            "tiff",
+            "png",
+            "czi",
+            "nd2",
+            "lif",
+            "oir",
+            "vsi"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "pixel_size": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PixelSize"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "size_z": {
+          "minimum": 1,
+          "title": "Size Z",
+          "type": "integer"
+        },
+        "well": {
+          "anyOf": [
+            {
+              "description": "Row letter and two-digit column, e.g. B03",
+              "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Well"
+        },
+        "well_source": {
+          "anyOf": [
+            {
+              "enum": [
+                "metadata",
+                "filename",
+                "manual"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Well Source"
+        }
+      },
+      "required": [
+        "ref",
+        "name",
+        "format",
+        "channels",
+        "size_z"
+      ],
+      "title": "DetectedField",
+      "type": "object"
+    },
+    "DetectionWarning": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "empty",
+            "incomplete_plate",
+            "unmapped_wells",
+            "unknown_pixel_size",
+            "confirm_channels",
+            "multiple_z"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "DetectionWarning",
+      "type": "object"
+    },
+    "PixelSize": {
+      "additionalProperties": false,
+      "description": "Physical size of one level-0 pixel, always normalised to micrometres.",
+      "properties": {
+        "unit": {
+          "const": "µm",
+          "default": "µm",
+          "title": "Unit",
+          "type": "string"
+        },
+        "x": {
+          "exclusiveMinimum": 0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "exclusiveMinimum": 0,
+          "title": "Y",
+          "type": "number"
+        },
+        "z": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Z"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "PixelSize",
+      "type": "object"
+    },
+    "SkippedFile": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "reason"
+      ],
+      "title": "SkippedFile",
+      "type": "object"
+    }
+  },
+  "$id": "urn:bioimage-agent:schema:bia.detection/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Metadata and proposed mappings from a local folder preview.",
+  "properties": {
+    "fields": {
+      "items": {
+        "$ref": "#/$defs/DetectedField"
+      },
+      "title": "Fields",
+      "type": "array"
+    },
+    "folder": {
+      "title": "Folder",
+      "type": "string"
+    },
+    "formats": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "propertyNames": {
+        "enum": [
+          "ome-zarr",
+          "ome-tiff",
+          "tiff",
+          "png",
+          "czi",
+          "nd2",
+          "lif",
+          "oir",
+          "vsi"
+        ]
+      },
+      "title": "Formats",
+      "type": "object"
+    },
+    "plate_format": {
+      "anyOf": [
+        {
+          "enum": [
+            6,
+            12,
+            24,
+            48,
+            96,
+            384
+          ],
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plate Format"
+    },
+    "schema": {
+      "const": "bia.detection/1",
+      "default": "bia.detection/1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "skipped": {
+      "items": {
+        "$ref": "#/$defs/SkippedFile"
+      },
+      "title": "Skipped",
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "$ref": "#/$defs/DetectionWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "folder",
+    "formats",
+    "fields",
+    "skipped",
+    "warnings"
+  ],
+  "title": "bia.detection/1",
+  "type": "object"
+}

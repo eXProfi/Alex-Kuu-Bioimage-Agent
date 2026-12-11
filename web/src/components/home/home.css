@@ -1,0 +1,93 @@
+.home-page {
+  display: grid;
+  align-content: start;
+  gap: var(--gutter);
+  padding: var(--gutter);
+}
+
+.home-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.home-data,
+.home-detection {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.home-data p,
+.home-detection p {
+  margin: 0;
+}
+
+.home-form,
+.home-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.home-folder-field {
+  display: grid;
+  flex: 1 1 24rem;
+  gap: 5px;
+  max-width: 46rem;
+}
+
+.home-folder-field input {
+  width: 100%;
+}
+
+.home-field-scroll {
+  max-height: min(58vh, 42rem);
+  overflow: auto;
+}
+
+.home-field-scroll th {
+  text-align: left;
+}
+
+.home-field-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+
+.home-field-scroll thead th.num {
+  text-align: right;
+}
+
+.home-channel-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-channel-list li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.home-detection-warnings {
+  color: var(--amber);
+}
+
+.home-detection-warnings,
+.home-skipped ul {
+  margin: 0;
+  padding-inline-start: 1.5rem;
+}
+
+.home-skipped summary {
+  cursor: pointer;
+}

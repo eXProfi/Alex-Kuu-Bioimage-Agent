@@ -39,6 +39,7 @@ from bioimage_agent.domain.types import (
     CompareReport,
     CreateExperimentRequest,
     DeployInfo,
+    DetectionReport,
     DiameterEstimate,
     DiameterRequest,
     EditSummary,
@@ -100,7 +101,7 @@ from bioimage_agent.domain.types import (
 )
 from bioimage_agent.logging_setup import LOG_BUFFER_RECORDS, recent_logs
 
-from .models import HealthLive, HealthReady, LabelAt
+from .models import DetectFolderRequest, HealthLive, HealthReady, LabelAt
 
 __all__ = [
     "IMAGE_TILE_CACHE",
@@ -786,6 +787,12 @@ _EXPERIMENT_MEDIA = {
 @router.get("/api/experiments", response_model=list[ExperimentSummary], tags=["experiments"])
 def list_experiments(bia: BiaApp) -> list[ExperimentSummary]:
     return bia.list_experiments()
+
+
+@router.post("/api/quick/detect", response_model=DetectionReport, tags=["quick analysis"])
+def detect_folder(bia: BiaApp, body: DetectFolderRequest) -> DetectionReport:
+    """Preview supported files and microscope metadata before submitting analysis."""
+    return bia.scan_folder(body.folder)
 
 
 @router.post("/api/experiments", status_code=201, response_model=Experiment, tags=["experiments"])

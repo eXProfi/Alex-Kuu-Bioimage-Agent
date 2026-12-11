@@ -1,6 +1,6 @@
 """``bia`` command line (connection packet §6).
 
-Every command except ``serve``, ``mcp`` and ``export-schemas`` embeds its own
+Every command except ``serve``, ``mcp``, ``export-schemas`` and the read-only ``quick`` preview embeds its own
 ``App`` for the duration of the call (commands that run jobs start the compute
 worker); a running server picks the new runs up by watching the run store.
 
@@ -24,6 +24,7 @@ import sys
 import threading
 import time
 import webbrowser
+from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from enum import StrEnum
@@ -79,6 +80,7 @@ from bioimage_agent.domain.types import (
     PlateImportPreview,
     PruneReport,
     PruneRequest,
+    QuickAnalysisPlan,
     RegistryState,
     ReproduceReport,
     RunManifest,
@@ -516,6 +518,81 @@ def inspect(
     """Axes, sizes, pyramid levels, channels and pixel size of an image."""
     with _embedded_app(json_out) as bia:
         _output(bia.inspect_image(ref), json_out, _print_metadata)
+
+
+def _print_quick(plan: QuickAnalysisPlan) -> None:
+    report = plan.detection
+    typer.echo(f"DetectionReport ({report.schema_}) for {report.folder}")
+    typer.echo(f"{len(report.fields)} readable fields, {len(report.skipped)} skipped")
+    typer.echo("Formats: " + ", ".join(f"{name} ({count})" for name, count in report.formats.items()))
+    if report.plate_format:
+        typer.echo(f"Plate: {report.plate_format} wells mapped")
+    else:
+        typer.echo("Plate: size undetermined")
+    channel_layouts = Counter(
+        tuple((c.index, c.name, c.role, c.confidence, c.reason) for c in field.channels) for field in report.fields
+    )
+    for channels, count in channel_layouts.items():
+        typer.echo(f"Channel mapping ({count} fields):")
+        for index, name, role, confidence, reason in channels:
+            typer.echo(f"  {index}  {name} → {role} ({confidence}) — {reason}")
+    typer.echo(
+        _table(
+            ("image", "well", "field", "well source", "Z", "pixel size"),
+            [
+                (
+                    f.name,
+                    f.well,
+                    f.field,
+                    f.well_source,
+                    f.size_z,
+                    f"{f.pixel_size.x:g} × {f.pixel_size.y:g} µm/px" if f.pixel_size else "unknown",
+                )
+                for f in report.fields
+            ],
+        )
+    )
+    for item in report.skipped:
+        typer.echo(f"Skipped {item.path}: {item.reason}")
+    for warning in report.warnings:
+        typer.echo(f"Warning: {warning.message}")
+
+    plane, params = plan.batch.plane, plan.batch.params
+    z = "middle plane" if plane.z is None else f"Z={plane.z}"
+    typer.echo(f"Job plan ({plan.preset} v{plan.preset_version}, dry-run)")
+    typer.echo(
+        f"  Segment {len(report.fields)} fields with {params.engine}/{params.model} on {params.device}, "
+        f"channel {plane.c}, T={plane.t}, {z}, level {plane.level}."
+    )
+    typer.echo(f"  Measure marker channel {plan.analysis.marker_channel} and aggregate {plan.metric} per well.")
+    typer.echo(
+        "  Confirm the reference wells to use their 95th-percentile marker intensity as the positivity threshold."
+    )
+
+
+@cli.command()
+def quick(
+    folder: Annotated[str, typer.Argument(help="Microscopy folder inside BIA_DATA_ROOT.")],
+    preset: Annotated[str, typer.Option(help="Named analysis recipe.")] = "marker-positive",
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Print metadata and the plan without writing state.")
+    ] = False,
+    json_out: JsonFlag = False,
+) -> None:
+    """Preview microscopy folder detection and quick analysis."""
+    from bioimage_agent.app import plan_quick_analysis
+
+    with _cli_errors(json_out):
+        if not dry_run:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                "Quick analysis is available as a dry-run preview.",
+                field="dry-run",
+                recovery="Add --dry-run to inspect the detection report and job plan.",
+            )
+        settings = _load_settings()
+        _configure_command_logging(settings)
+        _output(plan_quick_analysis(settings, folder, preset), json_out, _print_quick)
 
 
 @cli.command()
