@@ -88,6 +88,7 @@ import {
 import { formatNumber, formatSignificant } from '../../lib/format';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Chip, CopyButton, ErrorNote, Panel } from '../ui';
+import { ClassFractionsPanel } from './ClassFractionsPanel';
 
 const TERMINAL = new Set(['succeeded', 'partial', 'failed', 'cancelled']);
 const EMPTY_PAINT = '__empty__';
@@ -1223,6 +1224,7 @@ export function ExperimentTab() {
           <FiguresRow stats={result} />
           <StatsPanel stats={result} metric={metric} onMetric={setMetric} family={family} onFamily={setFamily} loading={stats.isFetching} error={stats.error} />
           <HeatmapPanel doc={doc} table={table} metric={shownMetric} selection={selection} onToggle={toggleSelection} />
+          {table ? <ClassFractionsPanel conditions={doc.conditions} wells={table.rows} /> : null}
           <FilesPanel stats={result} />
           <MethodsPanel stats={result} />
           <ExportPanel doc={doc} stats={result} />

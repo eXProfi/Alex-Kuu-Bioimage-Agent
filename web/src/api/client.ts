@@ -20,11 +20,18 @@ import type {
   StatsResult,
   TestFamily,
   WellTable,
+  ActiveLearningPage,
+  AutoTrainRequest,
   BatchInfo,
   BatchRequest,
   BatchSummary,
   ChannelRender,
   ColdStartReceipt,
+  ClassFractions,
+  ClassifierApplyRequest,
+  ClassifierApplyResult,
+  ClassifierTrainRequest,
+  ClassifierVersion,
   CompareObjects,
   CompareReport,
   Conversation,
@@ -55,11 +62,16 @@ import type {
   McpLimits,
   MeasurementsPage,
   MeasurementSummary,
+  ModelExportInfo,
+  ModelsPage,
+  ModelStatusRequest,
+  ModelVersion,
   NapariLaunch,
   ObjectDetail,
   PruneReport,
   PruneRequest,
   QcFinding,
+  RegistryState,
   ReproduceReport,
   RunHistoryItem,
   RunManifest,
@@ -72,6 +84,10 @@ import type {
   Telemetry,
   TelemetryWindow,
   TrackingStatus,
+  TrainingJob,
+  TrainingPlan,
+  TrainingRequest,
+  TrainingSet,
 } from './types';
 import { ERROR_CODES } from './types';
 
@@ -348,6 +364,27 @@ export const api = {
   experimentStats: (id: string, query: { metric?: StatsMetric | undefined; test_family: TestFamily }, signal?: AbortSignal) =>
     request<StatsResult>('GET', `/api/experiments/${enc(id)}/stats`, { query, signal }),
   plateFixture: (signal?: AbortSignal) => request<PlateFixtureInfo>('GET', '/api/fixtures/f5', { signal }),
+  trainingSet: (project: string | null, signal?: AbortSignal) =>
+    request<TrainingSet>('GET', '/api/training/set', { query: { project }, signal }),
+  planTraining: (body: TrainingRequest) => request<TrainingPlan>('POST', '/api/training/plan', { body }),
+  startTraining: (body: TrainingRequest) => request<TrainingJob>('POST', '/api/training', { body }),
+  trainingJobs: (limit: number, signal?: AbortSignal) => request<TrainingJob[]>('GET', '/api/training', { query: { limit }, signal }),
+  trainingJob: (trainingId: string, signal?: AbortSignal) => request<TrainingJob>('GET', `/api/training/${enc(trainingId)}`, { signal }),
+  trainingControl: (trainingId: string, action: 'pause' | 'resume' | 'stop') =>
+    request<TrainingJob>('POST', `/api/training/${enc(trainingId)}/${action}`),
+  activeLearning: (project: string | null, limit: number, signal?: AbortSignal) =>
+    request<ActiveLearningPage>('GET', '/api/active-learning', { query: { project, limit }, signal }),
+  models: (signal?: AbortSignal) => request<ModelsPage>('GET', '/api/models', { signal }),
+  registry: (signal?: AbortSignal) => request<RegistryState>('GET', '/api/models/registry', { signal }),
+  modelVersion: (version: string, signal?: AbortSignal) => request<ModelVersion>('GET', `/api/models/${enc(version)}`, { signal }),
+  setModelStatus: (body: ModelStatusRequest) => request<RegistryState>('POST', '/api/models/status', { body }),
+  setAutoTrain: (body: AutoTrainRequest) => request<RegistryState>('POST', '/api/models/auto-train', { body }),
+  exportModel: (version: string) => request<ModelExportInfo>('POST', `/api/models/${enc(version)}/export`),
+  classifiers: (signal?: AbortSignal) => request<ClassifierVersion[]>('GET', '/api/classifiers', { signal }),
+  trainClassifier: (body: ClassifierTrainRequest) => request<ClassifierVersion>('POST', '/api/classifiers', { body }),
+  applyClassifier: (body: ClassifierApplyRequest) => request<ClassifierApplyResult>('POST', '/api/classifiers/apply', { body }),
+  classFractions: (runIds: readonly string[], signal?: AbortSignal) =>
+    request<ClassFractions[]>('GET', `/api/class-fractions?${runIds.map((r) => `run_ids=${enc(r)}`).join('&')}`, { signal }),
 };
 
 export const urls = {
@@ -371,6 +408,7 @@ export const urls = {
   qcThumbnail: (runId: string, index: number): string => `/api/runs/${enc(runId)}/qc/${index}/thumbnail`,
   evalArtifact: (evalId: string, name: string): string => `/api/evaluations/${enc(evalId)}/artifacts/${enc(name)}`,
   batchSummaryCsv: (batchId: string): string => `/api/batches/${enc(batchId)}/summary.csv`,
+  modelPackage: (version: string): string => `/api/models/${enc(version)}/package`,
   /** Filtered measurement CSV with the same filter, sort and columns as the table. */
   measurementsCsv: (runId: string, q: ExportQuery): string =>
     buildUrl(`/api/runs/${enc(runId)}/measurements.csv`, {

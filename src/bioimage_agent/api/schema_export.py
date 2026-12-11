@@ -8,6 +8,9 @@
 * ``transcript.schema.json`` — JSON Schema of an assistant transcript receipt (``bia.transcript/1``).
 * ``experiment.schema.json`` — JSON Schema of an experiment document (``bia.experiment/1``).
 * ``stats.schema.json`` — JSON Schema of a statistics result (``bia.stats/1``).
+* ``model.schema.json`` — JSON Schema of a model registry version record (``bia.model/1``).
+* ``registry.schema.json`` — JSON Schema of the model registry state (``bia.registry/1``).
+* ``classifier.schema.json`` — JSON Schema of an object classifier record (``bia.classifier/1``).
 * ``openapi.json`` — the REST API document.
 
 Output is deterministic (sorted keys, two-space indent, LF, trailing newline) so
@@ -28,19 +31,25 @@ from pydantic import BaseModel
 
 from bioimage_agent.domain.types import (
     BATCH_SCHEMA,
+    CLASSIFIER_SCHEMA,
     COMPARE_SCHEMA,
     EVAL_SCHEMA,
     EVENTS_SCHEMA,
     EXPERIMENT_SCHEMA,
     MEASUREMENT_COLUMNS,
+    MODEL_SCHEMA,
+    REGISTRY_SCHEMA,
     RUN_SCHEMA,
     STATS_SCHEMA,
     TRANSCRIPT_SCHEMA,
     BatchInfo,
+    ClassifierVersion,
     CompareReport,
     EvalReport,
     Event,
     Experiment,
+    ModelVersion,
+    RegistryState,
     RunManifest,
     StatsResult,
     Transcript,
@@ -52,6 +61,7 @@ __all__ = [
     "RUN_SCHEMA_ID",
     "ExportResult",
     "batch_schema",
+    "classifier_schema",
     "compare_schema",
     "eval_schema",
     "events_schema",
@@ -59,6 +69,8 @@ __all__ = [
     "export_schemas",
     "generate",
     "missing_measurement_columns",
+    "model_schema",
+    "registry_schema",
     "render",
     "run_schema",
     "stats_schema",
@@ -111,6 +123,18 @@ def stats_schema() -> dict[str, Any]:
     return _model_schema(StatsResult, f"urn:bioimage-agent:schema:{STATS_SCHEMA}", STATS_SCHEMA)
 
 
+def model_schema() -> dict[str, Any]:
+    return _model_schema(ModelVersion, f"urn:bioimage-agent:schema:{MODEL_SCHEMA}", MODEL_SCHEMA)
+
+
+def registry_schema() -> dict[str, Any]:
+    return _model_schema(RegistryState, f"urn:bioimage-agent:schema:{REGISTRY_SCHEMA}", REGISTRY_SCHEMA)
+
+
+def classifier_schema() -> dict[str, Any]:
+    return _model_schema(ClassifierVersion, f"urn:bioimage-agent:schema:{CLASSIFIER_SCHEMA}", CLASSIFIER_SCHEMA)
+
+
 def render(document: dict[str, Any]) -> str:
     return json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
@@ -128,6 +152,9 @@ def generate() -> dict[str, str]:
         "transcript.schema.json": render(transcript_schema()),
         "experiment.schema.json": render(experiment_schema()),
         "stats.schema.json": render(stats_schema()),
+        "model.schema.json": render(model_schema()),
+        "registry.schema.json": render(registry_schema()),
+        "classifier.schema.json": render(classifier_schema()),
         "openapi.json": render(openapi_document()),
     }
 

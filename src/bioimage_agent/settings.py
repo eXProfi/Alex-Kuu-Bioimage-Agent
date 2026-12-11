@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     )
     queue_capacity: int = Field(default=8, ge=1, le=64)
     device: Literal["cpu", "cuda", "auto"] = "cpu"
+    training_python: Path | None = Field(
+        default=None,
+        description="Interpreter of the training worker process (Cellpose 3.1.1.3 + PyTorch, CPU or CUDA); "
+        "default: the server's own Python",
+    )
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     mlflow_uri: str | None = Field(

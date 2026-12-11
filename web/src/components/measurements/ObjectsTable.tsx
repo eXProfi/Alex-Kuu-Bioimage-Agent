@@ -5,7 +5,8 @@
  * the blocks on screen; sorting happens on the server. A row click selects
  * the object in the shared selection (Images viewer and inspector); Enter
  * selects, Shift adds, arrows move between rows, double click or "Show in
- * viewer" opens the object in the Images tab.
+ * viewer" opens the object in the Images tab. When a classifier was applied
+ * to the run, a read-only class column follows the measurements.
  */
 
 import { keepPreviousData, useQueries } from '@tanstack/react-query';
@@ -68,22 +69,30 @@ export function ObjectsTable({ runId, columns, filter, sort, descending, count, 
   });
   const rowsByIndex = useMemo(() => {
     const map = new Map<number, MeasurementValue[]>();
+    const classMap = new Map<number, string>();
     results.forEach((r, i) => {
       const page = r.data;
       const block = blocks[i];
       if (!page || block === undefined || r.isPlaceholderData || page.columns.join(',') !== columns.join(',')) return;
       page.rows.forEach((row, j) => map.set(block * TABLE_BLOCK + j, row));
+      const classes = page.classes;
+      if (!classes) return;
+      classes.values.forEach((value, j) => {
+        if (value !== null) classMap.set(block * TABLE_BLOCK + j, classes.class_names[value] ?? String(value));
+      });
     });
-    return map;
+    return { rows: map, classes: classMap };
     // results changes identity every render; the data identities decide.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [results.map((r) => r.dataUpdatedAt).join(','), blocks.join(','), columns.join(',')]);
   const failed = results.find((r) => r.error)?.error;
+  const hasClasses = results.some((r) => r.data?.classes);
+  const extra = hasClasses ? 1 : 0;
 
   const selected = new Set(selection);
   const primary = selection.length > 0 ? selection[selection.length - 1] : undefined;
-  const template = `56px 76px repeat(${Math.max(columns.length - 1, 0)}, minmax(104px, 1fr))`;
-  const minWidth = 56 + 76 + Math.max(columns.length - 1, 0) * 104;
+  const template = `56px 76px repeat(${Math.max(columns.length - 1, 0) + extra}, minmax(104px, 1fr))`;
+  const minWidth = 56 + 76 + (Math.max(columns.length - 1, 0) + extra) * 104;
 
   const focusRow = (index: number) => {
     const clamped = Math.max(0, Math.min(count - 1, index));
@@ -113,11 +122,16 @@ export function ObjectsTable({ runId, columns, filter, sort, descending, count, 
                 </div>
               );
             })}
+            {hasClasses ? (
+              <div role="columnheader" className="mtable-cell col-value">
+                {t('measureTab.classColumn')}
+              </div>
+            ) : null}
           </div>
         </div>
         <div role="rowgroup" style={{ height: virtualizer.getTotalSize(), position: 'relative', minWidth }}>
           {items.map((item) => {
-            const row = rowsByIndex.get(item.index);
+            const row = rowsByIndex.rows.get(item.index);
             const label = row ? Number(row[0]) : null;
             const isSelected = label !== null && selected.has(label);
             return (
@@ -161,6 +175,11 @@ export function ObjectsTable({ runId, columns, filter, sort, descending, count, 
                     {row ? (c === 'label' ? `#${row[j]}` : formatMeasure(row[j] ?? null, lang)) : j === 0 ? t('measureTab.loadingRow') : ''}
                   </div>
                 ))}
+                {hasClasses ? (
+                  <div role="cell" className="mtable-cell col-value">
+                    {rowsByIndex.classes.get(item.index) ?? ''}
+                  </div>
+                ) : null}
               </div>
             );
           })}

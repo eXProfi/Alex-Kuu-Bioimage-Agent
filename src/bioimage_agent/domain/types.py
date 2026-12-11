@@ -43,6 +43,9 @@ COMPARE_SCHEMA = "bia.compare/1"
 BATCH_SCHEMA = "bia.batch/1"
 FILTER_GRAMMAR = "bia.filter/1"
 SAVED_FILTERS_SCHEMA = "bia.saved-filters/1"
+MODEL_SCHEMA = "bia.model/1"
+REGISTRY_SCHEMA = "bia.registry/1"
+CLASSIFIER_SCHEMA = "bia.classifier/1"
 BATCH_MAX_ITEMS = 200
 
 # IoU thresholds of every evaluation: 0.50, 0.55, …, 0.95.
@@ -325,6 +328,7 @@ class SegmentationOutput(_Model):
     model_id: str
     model_sha256: str | None = None
     model: ModelIdentity | None = None
+    model_version: str | None = None
     device: Literal["cpu", "cuda"]
     effective_params: dict[str, Any] = Field(default_factory=dict)
 
@@ -454,6 +458,11 @@ class EngineRecord(_Model):
     model_id: str
     model_sha256: str | None = None
     model: ModelIdentity | None = Field(default=None, description="Pinned published model (bioimageio engine)")
+    model_version: str | None = Field(
+        default=None,
+        description="Model registry version that ran (cellpose engine: 'base' or a trained version such as 'v2'); "
+        "null for engines without a registry and for runs stored before task_0015",
+    )
     device: Literal["cpu", "cuda"]
     effective_params: dict[str, Any] = Field(default_factory=dict)
 
@@ -556,6 +565,7 @@ class RunSummary(_Model):
     z_resolved: int | Literal["max"]
     engine: RunEngineName
     model_id: str | None = None
+    model_version: str | None = Field(default=None, description="Model registry version (cellpose runs)")
     object_count: int | None = None
     parent_run: str | None = None
     edit_source: EditSource | None = None
@@ -576,6 +586,7 @@ class RunSummary(_Model):
             z_resolved=m.input.z_resolved,
             engine=m.engine.name if m.engine else m.params.engine,
             model_id=m.engine.model_id if m.engine else None,
+            model_version=m.engine.model_version if m.engine else None,
             object_count=m.object_count,
             parent_run=m.parent_run,
             edit_source=m.edit_source,
@@ -890,6 +901,15 @@ class ColumnSummary(_Model):
     median: float | None = None
 
 
+class ObjectClasses(_Model):
+    """Class column of a measurements page: ``values[i]`` is the class index of ``rows[i]`` (null = unclassified)."""
+
+    classifier_id: str
+    name: str
+    class_names: list[str]
+    values: list[int | None]
+
+
 class MeasurementsPage(_Model):
     run_id: str
     schema_: Literal["bia.measurements/1"] = Field(default=MEASUREMENTS_SCHEMA, alias="schema")
@@ -903,6 +923,9 @@ class MeasurementsPage(_Model):
     columns: list[str]
     rows: list[list[float | int | None]]
     next_cursor: str | None = None
+    classes: ObjectClasses | None = Field(
+        default=None, description="Class column of the page's rows when an object classifier was applied to the run"
+    )
 
 
 FilterOp = Literal[">", ">=", "<", "<=", "==", "!="]
@@ -1461,6 +1484,344 @@ class CiStatus(_Model):
     fetched_at: datetime | None = None
 
 
+# --------------------------------------------------------------------------- training and model registry (task_0015)
+
+ModelStatus = Literal["candidate", "stopped", "production", "archived", "rejected"]
+ModelAction = Literal["promote", "reject", "rollback"]
+TrainingState = Literal["starting", "running", "paused", "evaluating", "succeeded", "stopped", "failed"]
+SplitName = Literal["train", "val"]
+BASE_VERSION = "base"
+TRAINING_MIN_IMAGES = 3
+AUTO_TRAIN_AFTER = 10  # default N of the auto-train toggle "after N new corrections" (control C21)
+
+
+class TrainingImage(_Model):
+    """One corrected image of the TrainingSet: its newest ``manual-edit`` run and its split."""
+
+    key: str = Field(description="Image key: reference and plane, e.g. file:f4/images/a.png#t0c0z0l0")
+    ref: str
+    image_name: str
+    plane: PlaneSelection
+    correction_run: str = Field(description="Newest succeeded manual-edit run of the image (its labels train)")
+    source_run: str = Field(description="Parent of the correction run (the segmentation that was corrected)")
+    labels_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    objects: int = Field(ge=0)
+    edits: int = Field(ge=0, description="Objects added, removed or changed by the correction")
+    diameter_px: float | None = Field(default=None, description="Diameter the source run used (evaluation scale)")
+    split: SplitName
+
+
+class TrainingSet(_Model):
+    """Corrections saved in the Segmentation tab, split by image with a fixed seed."""
+
+    project: str | None = Field(default=None, description="Data-root folder the images belong to; null = all")
+    seed: int
+    val_fraction: float
+    images: list[TrainingImage]
+    train_count: int = Field(ge=0)
+    val_count: int = Field(ge=0)
+    objects: int = Field(ge=0)
+    hash: str = Field(description="SHA-256 of the image keys, label hashes and splits")
+    min_images: int = TRAINING_MIN_IMAGES
+    ready: bool = Field(description="At least min_images corrected images (Teach the model enabled)")
+    reason: str | None = None
+
+
+class TrainingHyperparameters(_Model):
+    epochs: int = Field(default=100, ge=1, le=2000)
+    learning_rate: float = Field(default=0.005, gt=0, le=1)
+    weight_decay: float = Field(default=1e-5, ge=0, le=1)
+    batch_size: int = Field(default=8, ge=1, le=64)
+    min_train_masks: int = Field(default=1, ge=0, le=1000)
+
+
+class TrainingRequest(_Model):
+    project: str | None = Field(default=None, max_length=200, description="Data-root folder; null = all corrections")
+    hyperparameters: TrainingHyperparameters = Field(default_factory=TrainingHyperparameters)
+    device: Device = "auto"
+
+
+class TrainingPlan(_Model):
+    """What ``start_training`` would do (``bia train --dry-run``)."""
+
+    training_set: TrainingSet
+    base_version: str
+    base_model: str
+    cellpose_version: str = Field(description="Pinned Cellpose version the worker must run")
+    hyperparameters: TrainingHyperparameters
+    device: Device
+    worker_python: str = Field(description="Interpreter of the training worker process (BIA_TRAINING_PYTHON)")
+    steps: list[str]
+
+
+class TrainingEpoch(_Model):
+    epoch: int = Field(ge=1)
+    train_loss: float
+    val_loss: float | None = None
+    learning_rate: float
+    seconds: float = Field(ge=0, description="Wall time of this epoch")
+
+
+class TrainingJob(_Model):
+    """State of one training job (worker process); live through ``training.updated`` events."""
+
+    training_id: str = Field(pattern=r"^train_[0-9a-f]{12}$")
+    state: TrainingState
+    created_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    client: str | None = None
+    project: str | None = None
+    base_version: str
+    version: str | None = Field(default=None, description="Registry version created for the result")
+    hyperparameters: TrainingHyperparameters
+    training_set_hash: str
+    train_images: int = Field(ge=0)
+    val_images: int = Field(ge=0)
+    epoch: int = Field(default=0, ge=0)
+    history: list[TrainingEpoch] = Field(default_factory=list)
+    eta_s: float | None = None
+    device: Literal["cpu", "cuda"] | None = None
+    gpu_name: str | None = None
+    gpu_utilization: float | None = Field(default=None, description="Percent, sampled per epoch")
+    gpu_memory_mb: float | None = None
+    worker_python: str
+    pause_requested: bool = False
+    stop_requested: bool = False
+    log: list[str] = Field(default_factory=list, description="Newest training log lines (at most 200)")
+    error: ErrorPayload | None = None
+
+
+class ModelMetrics(_Model):
+    """Scores of one model on the validation images (corrected labels as reference)."""
+
+    f1_at_50: float | None
+    ap_at_50: float | None
+    f1_curve: list[float | None] = Field(description="F1 at each IoU threshold of IOU_THRESHOLDS")
+    tp: int = Field(ge=0)
+    fp: int = Field(ge=0)
+    fn: int = Field(ge=0)
+    false_splits: int = Field(ge=0, description="Reference objects split into two or more predicted objects")
+    false_merges: int = Field(ge=0, description="Predicted objects that merge two or more reference objects")
+
+
+class ImageDelta(_Model):
+    key: str
+    image_name: str
+    ref: str
+    correction_run: str
+    f1_production: float | None
+    f1_candidate: float | None
+    delta: float | None = Field(description="f1_candidate - f1_production at IoU 0.5")
+
+
+class PromotionGate(_Model):
+    """Frozen before the first full training run (docs/evidence/training_task_0015.md)."""
+
+    rule: str
+    min_improvement: float
+    max_image_drop: float
+    passed: bool
+    improvement: float | None
+    images_better: int = Field(ge=0)
+    images_total: int = Field(ge=0)
+    worst_image: str | None = Field(default=None, description="Key of the image with the largest drop")
+    worst_delta: float | None = None
+    reasons: list[str] = Field(default_factory=list)
+
+
+class ModelWeights(_Model):
+    file: str
+    bytes: int = Field(ge=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class ModelExportInfo(_Model):
+    """bioimage.io package of a version, validated by bioimageio.spec and self-tested by the engine."""
+
+    file: str
+    bytes: int = Field(ge=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    format_version: str
+    validation: str = Field(description="bioimageio.spec validation summary status")
+    self_test: ModelSelfTest
+    created_at: datetime
+
+
+class ModelVersion(_Model):
+    """Registry entry ``bia.model/1``; append-only except ``status`` (kept in ``registry.json``)."""
+
+    schema_: Literal["bia.model/1"] = Field(default=MODEL_SCHEMA, alias="schema")
+    version: str = Field(pattern=r"^(base|v[1-9][0-9]*)$")
+    status: ModelStatus
+    created_at: datetime
+    engine: Literal["cellpose"] = "cellpose"
+    base_version: str | None = None
+    base_model: str
+    cellpose_version: str
+    torch_version: str | None = None
+    device: Literal["cpu", "cuda"] | None = None
+    training_id: str | None = None
+    training_set: TrainingSet | None = None
+    hyperparameters: TrainingHyperparameters | None = None
+    epochs_done: int = Field(default=0, ge=0)
+    train_losses: list[float] = Field(default_factory=list)
+    val_losses: list[float | None] = Field(default_factory=list)
+    diam_mean: float
+    diam_labels: float | None = Field(default=None, description="Mean object diameter of the training labels (px)")
+    weights: ModelWeights
+    production_metrics: ModelMetrics | None = None
+    candidate_metrics: ModelMetrics | None = None
+    per_image: list[ImageDelta] = Field(default_factory=list)
+    gate: PromotionGate | None = None
+    seconds: float | None = Field(default=None, ge=0, description="Training wall time")
+    export: ModelExportInfo | None = None
+
+
+class RegistryEvent(_Model):
+    revision: int = Field(ge=1)
+    at: datetime
+    action: Literal["register", "promote", "reject", "rollback", "auto_train"]
+    version: str | None = None
+    production_before: str
+    production_after: str
+    client: str | None = None
+
+
+class RegistryState(_Model):
+    """``registry.json`` (``bia.registry/1``): statuses and production pointer; every write needs its revision."""
+
+    schema_: Literal["bia.registry/1"] = Field(default=REGISTRY_SCHEMA, alias="schema")
+    revision: int = Field(ge=0)
+    production: str
+    statuses: dict[str, ModelStatus]
+    auto_train_after: int | None = Field(default=None, ge=1, le=1000, description="Null = auto-train off")
+    history: list[RegistryEvent] = Field(default_factory=list)
+
+
+class ModelVersionSummary(_Model):
+    version: str
+    status: ModelStatus
+    base_version: str | None
+    base_model: str
+    cellpose_version: str
+    created_at: datetime
+    training_set_hash: str | None
+    images: int = Field(ge=0)
+    f1_at_50: float | None = Field(description="Validation F1@0.5 of this version (candidate metrics)")
+    gate_passed: bool | None
+    runs: int = Field(ge=0, description="Stored runs that recorded this version")
+    exported: bool
+
+
+class ModelsPage(_Model):
+    """``App.models`` (MCP tool ``models``): registry revision, production and version summaries."""
+
+    revision: int
+    production: str
+    auto_train_after: int | None
+    versions: list[ModelVersionSummary]
+    training: TrainingJob | None = Field(default=None, description="Running or newest training job (log omitted)")
+
+
+class ModelStatusRequest(_Model):
+    action: ModelAction
+    version: str | None = Field(default=None, description="Version to promote or reject; rollback ignores it")
+    expected_revision: int = Field(ge=0)
+
+
+class AutoTrainRequest(_Model):
+    after: int | None = Field(default=None, ge=1, le=1000, description="Null switches auto-train off")
+    expected_revision: int = Field(ge=0)
+
+
+ActiveReason = Literal["low_cell_probability", "flow_error", "models_disagree", "unusual_size", "qc_flags"]
+
+
+class ActiveSuggestion(_Model):
+    rank: int = Field(ge=1)
+    run_id: str
+    ref: str
+    image_name: str
+    model_version: str | None
+    uncertainty: float = Field(ge=0, le=1)
+    reasons: list[ActiveReason]
+    signals: dict[str, float] = Field(description="Raw signal per reason, each scaled to 0..1")
+
+
+class ActiveLearningPage(_Model):
+    items: list[ActiveSuggestion]
+    considered: int = Field(ge=0, description="Uncorrected segmentation runs ranked")
+    rule: str
+
+
+# --------------------------------------------------------------------------- object classifier (task_0015)
+
+CLASSIFIER_MIN_EXAMPLES = 5
+CLASSIFIER_ACCURACY_THRESHOLD = 0.8  # frozen at activation (docs/evidence/training_task_0015.md)
+
+
+class ClassifierExample(_Model):
+    run_id: str
+    label: int = Field(ge=1)
+    class_name: str = Field(min_length=1, max_length=40)
+
+
+class ClassifierTrainRequest(_Model):
+    name: str = Field(min_length=1, max_length=60)
+    classes: list[Annotated[str, Field(min_length=1, max_length=40)]] = Field(min_length=2, max_length=8)
+    examples: list[ClassifierExample] = Field(min_length=1, max_length=5000)
+    features: list[str] | None = Field(default=None, description="Measurement columns; default morphology+intensity")
+
+
+class FeatureImportance(_Model):
+    feature: str
+    importance: float
+
+
+class ClassifierVersion(_Model):
+    """``bia.classifier/1``: a trained object classifier (model file in the skops format, never pickle)."""
+
+    schema_: Literal["bia.classifier/1"] = Field(default=CLASSIFIER_SCHEMA, alias="schema")
+    classifier_id: str = Field(pattern=r"^clf_[0-9a-f]{12}$")
+    name: str
+    created_at: datetime
+    client: str | None = None
+    classes: list[str]
+    features: list[str]
+    examples: list[ClassifierExample]
+    examples_per_class: dict[str, int]
+    held_out: int = Field(ge=0)
+    confusion: list[list[int]] = Field(description="Rows = true class, columns = predicted class (held-out)")
+    accuracy: float = Field(ge=0, le=1)
+    threshold: float = Field(ge=0, le=1, description="Accuracy threshold frozen at activation")
+    passed: bool
+    feature_importance: list[FeatureImportance]
+    seed: int
+    file: ModelWeights
+    sklearn_version: str
+    skops_version: str
+
+
+class ClassifierApplyRequest(_Model):
+    classifier_id: str
+    run_ids: list[str] = Field(min_length=1, max_length=200)
+
+
+class ClassFractions(_Model):
+    run_id: str
+    classifier_id: str
+    class_names: list[str]
+    counts: list[int]
+    fractions: list[float]
+    total: int = Field(ge=0)
+
+
+class ClassifierApplyResult(_Model):
+    classifier_id: str
+    runs: list[ClassFractions]
+
+
 # --------------------------------------------------------------------------- events
 
 
@@ -1477,6 +1838,9 @@ EventType = Literal[
     "batch.updated",
     "batch.finished",
     "experiment.updated",
+    "training.updated",
+    "training.finished",
+    "registry.changed",
 ]
 
 

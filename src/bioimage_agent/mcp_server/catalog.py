@@ -30,6 +30,7 @@ __all__ = [
     "InspectImageArgs",
     "JobArgs",
     "MeasurementsArgs",
+    "ModelsArgs",
     "OverviewArgs",
     "SegmentArgs",
     "SegmentBatchArgs",
@@ -152,6 +153,11 @@ class ExperimentStatsArgs(_Args):
     experiment_id: str = Field(min_length=1)
     metric: Literal["marker_ratio", "marker_mean", "positive_pct", "count", "area"] | None = None
     test_family: Literal["kruskal_dunn", "welch_games_howell"] = "kruskal_dunn"
+
+
+class ModelsArgs(_Args):
+    action: Literal["list", "describe"] = "list"
+    version: str | None = Field(default=None, min_length=1)
 
 
 # --------------------------------------------------------------------------- hand-written schemas
@@ -311,6 +317,13 @@ _COMPARE_RUNS_SCHEMA = _object(
     ("run_a", "run_b"),
 )
 
+_MODELS_SCHEMA = _object(
+    {
+        "action": {"type": "string", "enum": ["list", "describe"]},
+        "version": {"type": "string", "minLength": 1},
+    }
+)
+
 
 _EXPERIMENT_STATS_SCHEMA = _object(
     {
@@ -350,25 +363,22 @@ TOOLS: Final[dict[str, ToolSpec]] = {
     for spec in (
         ToolSpec(
             "overview",
-            "Call first. Scope, engines, accepted image references, allowed hosts, recent runs, "
-            "queue state and next: the suggested next call.",
+            "Call first. Scope, engines, sources, allowed hosts, recent runs, queue, next call.",
             _OVERVIEW_SCHEMA,
             OverviewArgs,
             _READ_ONLY,
         ),
         ToolSpec(
             "find_images",
-            "List images under the local data root by name, or browse IDR: query idr-study:<text> lists "
-            "projects, idr-project:<id> datasets, idr-dataset:<id> images. Returns items, total and "
-            "next_cursor (pass as cursor).",
+            "Search local images or browse IDR via idr-study:<text>, idr-project:<id>, idr-dataset:<id>. "
+            "Pass next_cursor as cursor.",
             _FIND_IMAGES_SCHEMA,
             FindImagesArgs,
             _READ_ONLY,
         ),
         ToolSpec(
             "inspect_image",
-            "Image metadata: sizes, axes, dtype, pyramid levels, channels and pixel size in µm. "
-            "Use it to choose channel, z and level for segment.",
+            "Image sizes, axes, dtype, channels and pixel size in µm. Choose channel, z and pyramid level.",
             _INSPECT_IMAGE_SCHEMA,
             InspectImageArgs,
             _READ_ONLY,
@@ -418,10 +428,16 @@ TOOLS: Final[dict[str, ToolSpec]] = {
         ),
         ToolSpec(
             "experiment_stats",
-            "Per-well plate statistics (bia.stats/1): conditions vs reference, Cliff's delta, IC50 with "
-            "95% CI, QC, Methods text; figures and CSVs are resources (files.uri + name).",
+            "Per-well stats: effects, IC50 95% CI, QC, methods. Figures/CSVs at files.uri + name.",
             _EXPERIMENT_STATS_SCHEMA,
             ExperimentStatsArgs,
+            _READ_ONLY,
+        ),
+        ToolSpec(
+            "models",
+            "List models and training, or describe a version and its gate. Use job for train_ IDs.",
+            _MODELS_SCHEMA,
+            ModelsArgs,
             _READ_ONLY,
         ),
     )

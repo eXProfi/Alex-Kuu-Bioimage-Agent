@@ -10,6 +10,7 @@ import { qk } from '../api/queries';
 import type { ErrorPayload, ObjectDetail } from '../api/types';
 import { useSession } from './session';
 import { useStudio } from './studio';
+import type { TabId } from './tabs';
 
 export type ActionResult = ErrorPayload | null;
 
@@ -53,13 +54,14 @@ export function useNavigation() {
     [client],
   );
 
+  /** Opens a run over its image, in the Images tab or another tab (Segmentation for correction). */
   const openRun = useCallback(
-    async (runId: string): Promise<ActionResult> => {
+    async (runId: string, tab: TabId = 'images'): Promise<ActionResult> => {
       try {
         const run = await client.fetchQuery({ queryKey: qk.run(runId), queryFn: ({ signal }) => api.run(runId, signal), staleTime: Infinity });
         const studio = useStudio.getState();
         studio.openRun(run.run_id, run.input.ref);
-        studio.setTab('images');
+        studio.setTab(tab);
         return null;
       } catch (error) {
         return toErrorPayload(error);

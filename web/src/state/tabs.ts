@@ -32,7 +32,7 @@ export const TABS: readonly TabDef[] = [
   { id: 'images', group: 'scientist' },
   { id: 'segmentation', group: 'scientist' },
   { id: 'measurements', group: 'scientist' },
-  { id: 'training', group: 'scientist', planned: 'task_0015' },
+  { id: 'training', group: 'scientist' },
   { id: 'assistant', group: 'scientist' },
   { id: 'runs', group: 'engineering' },
   { id: 'evaluation', group: 'engineering' },

@@ -18,4 +18,4 @@ Generated from single task cards; update after physical moves.
 | task_0012 | Measurements tab: filter builder, full table and linked charts | done | `docs/tasks/done/task_0012_measurements_tab.md` |
 | task_0013 | Home: projects, quick analysis from a folder, watch folder and auto report | planned | `docs/tasks/planned/task_0013_home_quick_analysis.md` |
 | task_0014 | Experiment: microscope format import, plate layout, conditions and statistics | done | `docs/tasks/done/task_0014_experiment_statistics.md` |
-| task_0015 | Training: teach the model from corrections, active learning, model registry and object classifier | planned | `docs/tasks/planned/task_0015_training_registry_classifier.md` |
+| task_0015 | Training: teach the model from corrections, active learning, model registry and object classifier | blocked | `docs/tasks/active/task_0015_training_registry_classifier.md` |

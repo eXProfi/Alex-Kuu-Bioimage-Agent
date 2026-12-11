@@ -14,6 +14,7 @@ stderr.
 
 from __future__ import annotations
 
+import csv
 import dataclasses
 import json
 import logging
@@ -48,6 +49,10 @@ from bioimage_agent.domain.types import (
     BatchInfo,
     BatchRequest,
     BatchSummary,
+    ClassFractions,
+    ClassifierApplyRequest,
+    ClassifierTrainRequest,
+    ClassifierVersion,
     CompareReport,
     CreateExperimentRequest,
     DiameterEstimate,
@@ -63,18 +68,26 @@ from bioimage_agent.domain.types import (
     ImagePage,
     JobInfo,
     MeasurementsPage,
+    ModelExportInfo,
     ModelPullReport,
+    ModelsPage,
+    ModelStatusRequest,
+    ModelVersion,
     Overview,
     PinnedModelInfo,
     PlateFixtureInfo,
     PlateImportPreview,
     PruneReport,
     PruneRequest,
+    RegistryState,
     ReproduceReport,
     RunManifest,
     RunPage,
     SegmentRequest,
     StatsResult,
+    TrainingJob,
+    TrainingPlan,
+    TrainingRequest,
     WellImage,
     WellTable,
 )
@@ -405,7 +418,13 @@ def _print_measurements(page: MeasurementsPage, manifest: RunManifest | None = N
             typer.echo(f"error: {manifest.error.code.value}: {manifest.error.message}")
     matched = f", {page.matched} match '{page.filter}'" if page.filter else ""
     typer.echo(f"{page.total} objects{matched}")
-    if page.rows:
+    if page.rows and page.classes is not None:
+        # Class column of the newest classifier applied to the run (bia classify apply).
+        names = page.classes.class_names
+        cells = [names[v] if v is not None else None for v in page.classes.values]
+        typer.echo(f"classes: {page.classes.name} ({page.classes.classifier_id})")
+        typer.echo(_table([*page.columns, "class"], [[*row, c] for row, c in zip(page.rows, cells, strict=True)]))
+    elif page.rows:
         typer.echo(_table(page.columns, page.rows))
     if page.next_cursor:
         typer.echo(f"next page: --cursor {page.next_cursor}")
@@ -909,7 +928,8 @@ def demo_data(json_out: JsonFlag = False) -> None:
 
 
 models_cli = typer.Typer(
-    help="Published models pinned in this release: list them, pull and self-test them.",
+    help="Pinned published models (list, pull) and the trained-model registry (registry, show, promote, reject, "
+    "rollback, export).",
     no_args_is_help=True,
 )
 cli.add_typer(models_cli, name="models")
@@ -972,6 +992,371 @@ def models_pull(
                 _err(f"{rdf_id}: verifying files and running the self-test")
             reports.append(bia.pull_model(rdf_id))
         _output(reports, json_out, _print_pull)
+
+
+# ====================================================================== training, registry, classifier (task_0015)
+
+
+class DeviceChoice(StrEnum):
+    auto = "auto"
+    cpu = "cpu"
+    cuda = "cuda"
+
+
+TRAINING_TERMINAL = frozenset({"succeeded", "stopped", "failed"})
+TRAINING_POLL_S = 5.0
+MAX_TRAINING_STOP_WAIT_S = 600.0  # Ctrl+C: wait for the checkpoint and the stopped candidate
+
+
+def _print_plan(plan: TrainingPlan) -> None:
+    ts = plan.training_set
+    typer.echo(f"project: {ts.project or '(all corrections)'}  seed {ts.seed}  validation fraction {ts.val_fraction:g}")
+    typer.echo(
+        f"training set {ts.hash[:12]}: {len(ts.images)} corrected images ({ts.train_count} train, "
+        f"{ts.val_count} validation), {ts.objects} objects; ready: {'yes' if ts.ready else 'no'}"
+    )
+    if ts.reason:
+        typer.echo(f"  {ts.reason}")
+    rows = [(i.split, i.image_name, i.objects, i.edits, i.correction_run, i.source_run) for i in ts.images]
+    if rows:
+        typer.echo(_table(("split", "image", "objects", "edits", "correction run", "source run"), rows))
+    typer.echo(f"base model: {plan.base_version} ({plan.base_model}); Cellpose {plan.cellpose_version}")
+    hp = plan.hyperparameters
+    typer.echo(
+        f"hyperparameters: {hp.epochs} epochs, learning rate {hp.learning_rate:g}, weight decay {hp.weight_decay:g}, "
+        f"batch {hp.batch_size}; device {plan.device}; worker python {plan.worker_python}"
+    )
+    typer.echo("job plan:")
+    for number, step in enumerate(plan.steps, start=1):
+        typer.echo(f"  {number}. {step}")
+
+
+def _print_training(job: TrainingJob) -> None:
+    typer.echo(f"training {job.training_id}: {job.state}  epoch {job.epoch}/{job.hyperparameters.epochs}")
+    typer.echo(
+        f"base {job.base_version}; {job.train_images} train / {job.val_images} validation images; "
+        f"device {job.device or '-'}{' (' + job.gpu_name + ')' if job.gpu_name else ''}"
+    )
+    if job.history:
+        last = job.history[-1]
+        val = f"{last.val_loss:.4g}" if last.val_loss is not None else "-"
+        typer.echo(f"loss: train {last.train_loss:.4g}, validation {val}")
+    if job.version:
+        typer.echo(f"registered version: {job.version}")
+    if job.error is not None:
+        typer.echo(f"error {job.error.code.value}: {job.error.message}")
+
+
+def _print_version(version: ModelVersion) -> None:
+    typer.echo(f"{version.version}: {version.status}  ({_cell(version.created_at)})")
+    typer.echo(f"base: {version.base_version or '-'}  {version.base_model}; Cellpose {version.cellpose_version}")
+    if version.training_set is not None:
+        ts = version.training_set
+        typer.echo(
+            f"training set {ts.hash[:12]}: {ts.train_count} train / {ts.val_count} validation images; "
+            f"{version.epochs_done} epochs on {version.device or '-'} in {version.seconds:.0f} s"
+        )
+    if version.production_metrics and version.candidate_metrics:
+        typer.echo(
+            f"validation F1@0.5: production {_cell(version.production_metrics.f1_at_50)} -> "
+            f"candidate {_cell(version.candidate_metrics.f1_at_50)}"
+        )
+        rows = [(d.image_name, d.f1_production, d.f1_candidate, d.delta, d.correction_run) for d in version.per_image]
+        typer.echo(_table(("image", "production", "candidate", "delta", "correction run"), rows))
+    if version.gate is not None:
+        gate = version.gate
+        typer.echo(f"gate: {'PASSED' if gate.passed else 'FAILED'} - {gate.rule}")
+        for reason in gate.reasons:
+            typer.echo(f"  {reason}")
+    if version.export is not None:
+        typer.echo(
+            f"export: {version.export.file} ({version.export.validation}; self-test {version.export.self_test.status})"
+        )
+
+
+def _print_registry(page: ModelsPage) -> None:
+    auto = f"after {page.auto_train_after} new corrections" if page.auto_train_after else "off"
+    typer.echo(f"registry revision {page.revision}; production {page.production}; auto-train {auto}")
+    rows = [
+        (
+            v.version,
+            v.status,
+            v.base_version,
+            v.images,
+            v.f1_at_50,
+            {True: "passed", False: "failed", None: "-"}[v.gate_passed],
+            v.runs,
+            "yes" if v.exported else "no",
+            v.created_at,
+        )
+        for v in page.versions
+    ]
+    typer.echo(_table(("version", "status", "base", "images", "F1@0.5", "gate", "runs", "exported", "created"), rows))
+    if page.training is not None:
+        typer.echo(f"newest training: {page.training.training_id} {page.training.state}")
+
+
+def _print_state(state: RegistryState) -> None:
+    typer.echo(f"registry revision {state.revision}; production {state.production}")
+    if state.history:
+        last = state.history[-1]
+        typer.echo(
+            f"last change: {last.action} {last.version or ''} ({last.production_before} -> {last.production_after})"
+        )
+
+
+def _follow_training(bia: App, job: TrainingJob, *, progress: bool) -> TrainingJob:
+    """Print epochs until the job ends; Ctrl+C stops it (checkpoint kept: a stopped candidate)."""
+    shown = (job.state, job.epoch)
+    try:
+        while job.state not in TRAINING_TERMINAL:
+            job = bia.wait_training(job.training_id, TRAINING_POLL_S)
+            if progress and (job.state, job.epoch) != shown:
+                shown = (job.state, job.epoch)
+                loss = ""
+                if job.history:
+                    last = job.history[-1]
+                    val = f"{last.val_loss:.4g}" if last.val_loss is not None else "-"
+                    loss = f" loss {last.train_loss:.4g} val {val}"
+                eta = f" ETA {job.eta_s:.0f} s" if job.eta_s is not None else ""
+                _err(f"{job.training_id}: {job.state} epoch {job.epoch}/{job.hyperparameters.epochs}{loss}{eta}")
+    except KeyboardInterrupt:
+        _err(f"{job.training_id}: stop requested; the checkpoint becomes a stopped candidate")
+        bia.training_control(job.training_id, "stop")
+        job = bia.wait_training(job.training_id, MAX_TRAINING_STOP_WAIT_S)
+    return job
+
+
+@cli.command()
+def train(
+    project: Annotated[
+        str | None, typer.Option(help="Data-root folder whose corrections form the training set (default: all).")
+    ] = None,
+    epochs: Annotated[int, typer.Option(min=1, max=2000, help="Training epochs.")] = 100,
+    learning_rate: Annotated[float, typer.Option(min=0.0, max=1.0, help="AdamW learning rate.")] = 0.005,
+    weight_decay: Annotated[float, typer.Option(min=0.0, max=1.0, help="AdamW weight decay.")] = 1e-5,
+    batch_size: Annotated[int, typer.Option(min=1, max=64, help="Images per batch.")] = 8,
+    device: Annotated[DeviceChoice, typer.Option(help="Training device.")] = DeviceChoice.auto,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Print the split, base model and job plan without training.")
+    ] = False,
+    json_out: JsonFlag = False,
+) -> None:
+    """Teach the segmentation model from saved corrections (the Training tab's Teach the model).
+
+    Fine-tunes the production Cellpose model in a worker process (interpreter BIA_TRAINING_PYTHON),
+    scores the candidate on the validation images and registers it; Ctrl+C stops the run and keeps
+    its checkpoint as a stopped candidate. Exit 0 when a candidate is registered.
+    """
+    with _embedded_app(json_out) as bia:
+        request = TrainingRequest.model_validate(
+            {
+                "project": project,
+                "device": device.value,
+                "hyperparameters": {
+                    "epochs": epochs,
+                    "learning_rate": learning_rate,
+                    "weight_decay": weight_decay,
+                    "batch_size": batch_size,
+                },
+            }
+        )
+        if dry_run:
+            _output(bia.plan_training(request), json_out, _print_plan)
+            return
+        job = bia.start_training(request, client="cli")
+        if not json_out:
+            _err(f"{job.training_id}: started; following progress (Ctrl+C stops with a checkpoint)")
+        job = _follow_training(bia, job, progress=not json_out)
+        _output(job, json_out, _print_training)
+        if job.version is not None and not json_out:
+            _print_version(bia.model_version(job.version))
+    if job.state == "failed":
+        raise typer.Exit(EXIT_CODE.get(job.error.code, 4) if job.error else 4)
+
+
+@models_cli.command("registry")
+def models_registry(json_out: JsonFlag = False) -> None:
+    """Trained versions in the model registry with status, gate result and runs that used them."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.models(), json_out, _print_registry)
+
+
+@models_cli.command("show")
+def models_show(
+    version: Annotated[str, typer.Argument(help="Registry version: base, v1, v2, ...")],
+    json_out: JsonFlag = False,
+) -> None:
+    """One registry version (bia.model/1): lineage, metrics, per-image deltas and gate."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.model_version(version), json_out, _print_version)
+
+
+def _set_status(action: str, version: str | None, expected_revision: int | None, json_out: bool) -> None:
+    with _embedded_app(json_out) as bia:
+        revision = expected_revision if expected_revision is not None else bia.registry_state().revision
+        request = ModelStatusRequest.model_validate(
+            {"action": action, "version": version, "expected_revision": revision}
+        )
+        _output(bia.set_model_status(request, client="cli"), json_out, _print_state)
+
+
+ExpectedRevision = Annotated[
+    int | None,
+    typer.Option(
+        min=0, help="Registry revision you inspected; a newer revision fails with REVISION_CONFLICT (default: current)."
+    ),
+]
+
+
+@models_cli.command("promote")
+def models_promote(
+    version: Annotated[str, typer.Argument(help="Candidate version to make the production model.")],
+    expected_revision: ExpectedRevision = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Make a candidate that passed the frozen gate the production model for new runs."""
+    _set_status("promote", version, expected_revision, json_out)
+
+
+@models_cli.command("reject")
+def models_reject(
+    version: Annotated[str, typer.Argument(help="Candidate version to reject.")],
+    expected_revision: ExpectedRevision = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Reject a candidate; it stays in the registry for its lineage."""
+    _set_status("reject", version, expected_revision, json_out)
+
+
+@models_cli.command("rollback")
+def models_rollback(expected_revision: ExpectedRevision = None, json_out: JsonFlag = False) -> None:
+    """Restore the previous production model for new runs; existing runs keep their recorded model."""
+    _set_status("rollback", None, expected_revision, json_out)
+
+
+@models_cli.command("export")
+def models_export(
+    version: Annotated[str, typer.Argument(help="Trained version to export.")],
+    json_out: JsonFlag = False,
+) -> None:
+    """Export a trained version as a bioimage.io package, validated and self-tested on its test tensors."""
+    with _embedded_app(json_out) as bia:
+        info = bia.export_model(version)
+
+        def human(value: ModelExportInfo) -> None:
+            test = value.self_test
+            typer.echo(f"{value.file} ({value.bytes} bytes, sha256 {value.sha256[:12]}), format {value.format_version}")
+            typer.echo(f"bioimageio.spec: {value.validation}")
+            typer.echo(
+                f"self-test {test.status} on {test.device}: {test.mismatched_elements} of {test.elements} elements "
+                f"outside tolerance; max |diff| {test.max_abs_diff:.3g}"
+            )
+
+        _output(info, json_out, human)
+
+
+classify_cli = typer.Typer(
+    help="Object classifier trained from example objects: train, list and apply it.",
+    no_args_is_help=True,
+)
+cli.add_typer(classify_cli, name="classify")
+
+
+def _read_examples(path: Path) -> tuple[list[str], list[dict[str, Any]]]:
+    """``run_id,label,class`` rows of a CSV file (header required) and the class names in first-seen order."""
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle)
+        missing = {"run_id", "label", "class"} - set(reader.fieldnames or ())
+        if missing:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"The examples file needs the columns run_id, label and class; missing {sorted(missing)}.",
+                field="examples",
+            )
+        examples: list[dict[str, Any]] = []
+        for number, row in enumerate(reader, start=2):
+            try:
+                label = int(row["label"])
+            except ValueError:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT, f"Line {number}: label must be an integer.", field="examples"
+                ) from None
+            examples.append({"run_id": row["run_id"].strip(), "label": label, "class_name": row["class"].strip()})
+    return list(dict.fromkeys(e["class_name"] for e in examples)), examples
+
+
+def _print_classifier(version: ClassifierVersion) -> None:
+    verdict = "passed" if version.passed else "below the threshold"
+    typer.echo(f"{version.classifier_id} {version.name!r}: classes {', '.join(version.classes)}")
+    counts = ", ".join(f"{k} {v}" for k, v in version.examples_per_class.items())
+    typer.echo(f"examples: {counts}; held out {version.held_out}")
+    typer.echo(f"held-out accuracy {version.accuracy:.3f} (threshold {version.threshold:g}): {verdict}")
+    typer.echo("confusion (rows true, columns predicted):")
+    rows = [(name, *row) for name, row in zip(version.classes, version.confusion, strict=True)]
+    typer.echo(_table(("", *version.classes), rows))
+    typer.echo(f"file: model.skops (sha256 {version.file.sha256[:12]}); scikit-learn {version.sklearn_version}")
+
+
+def _print_fractions(items: list[ClassFractions]) -> None:
+    rows = [(f.run_id, f.total, *(f"{n} ({p:.1%})" for n, p in zip(f.counts, f.fractions, strict=True))) for f in items]
+    if items:
+        typer.echo(_table(("run", "objects", *items[0].class_names), rows))
+
+
+@classify_cli.command("train")
+def classify_train(
+    examples: Annotated[
+        Path,
+        typer.Argument(exists=True, dir_okay=False, readable=True, help="CSV with columns run_id,label,class."),
+    ],
+    name: Annotated[str, typer.Option(help="Classifier name.")] = "classifier",
+    features: Annotated[
+        str | None, typer.Option(help="Comma-separated measurement columns (default: size, shape and intensity).")
+    ] = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Train a classifier from at least 5 example objects per class; reports the held-out confusion matrix."""
+    with _embedded_app(json_out) as bia:
+        classes, rows = _read_examples(examples)
+        request = ClassifierTrainRequest.model_validate(
+            {
+                "name": name,
+                "classes": classes,
+                "examples": rows,
+                "features": [f.strip() for f in features.split(",") if f.strip()] if features else None,
+            }
+        )
+        _output(bia.train_classifier(request, client="cli"), json_out, _print_classifier)
+
+
+@classify_cli.command("list")
+def classify_list(json_out: JsonFlag = False) -> None:
+    """Trained classifiers, newest first."""
+    with _embedded_app(json_out) as bia:
+        items = bia.classifiers()
+
+        def human(values: list[ClassifierVersion]) -> None:
+            rows = [
+                (c.classifier_id, c.name, ", ".join(c.classes), c.accuracy, "yes" if c.passed else "no", c.created_at)
+                for c in values
+            ]
+            typer.echo(_table(("classifier", "name", "classes", "accuracy", "passed", "created"), rows))
+
+        _output(items, json_out, human)
+
+
+@classify_cli.command("apply")
+def classify_apply(
+    classifier_id: Annotated[str, typer.Argument(help="Classifier ID (clf_...).")],
+    run_ids: Annotated[list[str], typer.Argument(help="Runs whose objects to classify.")],
+    json_out: JsonFlag = False,
+) -> None:
+    """Classify every object of the runs: adds the class column to their measurements; prints class fractions."""
+    with _embedded_app(json_out) as bia:
+        request = ClassifierApplyRequest.model_validate({"classifier_id": classifier_id, "run_ids": run_ids})
+        result = bia.apply_classifier(request, client="cli")
+        _output(result, json_out, lambda value: _print_fractions(value.runs))
 
 
 fixtures_cli = typer.Typer(

@@ -1,4 +1,4 @@
-"""Annotated ground-truth sets (fixture F3 for evaluation, b20 for the batch proof) and their pinned download.
+"""Annotated ground-truth sets (F3 for evaluation, b20 for the batch proof, F4 for training) and their pinned download.
 
 A set is defined by a committed JSON pin file next to this module: the source
 archives, licence, citation and, for every image and mask, the ZIP member name,
@@ -11,6 +11,13 @@ Images land in ``images/`` and are analysed through the ordinary ``file:``
 source; masks land in ``ground_truth/`` and are decoded by :func:`read_mask`.
 The pinned download hosts are fixed in the pin file (like the Cellpose weights
 host), never taken from user input.
+
+Composite masks (F4, BBBC038): the archive stores one PNG per object under
+``<id>/masks/``. An item whose ``mask_member`` ends with ``/`` is composed from
+every PNG under that prefix in name order (object ``i`` = the ``i``-th file,
+later files win where objects overlap) into a ``uint16`` label image, saved as
+``ground_truth/<name>.npy``; the pin is the SHA-256 of that ``.npy`` file and
+``mask_count`` the number of member files, so a changed member is detected.
 """
 
 from __future__ import annotations
@@ -48,7 +55,11 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-GROUND_TRUTH_SETS: Final[dict[str, str]] = {"f3": "f3_bbbc039.json", "b20": "b20_bbbc039.json"}
+GROUND_TRUTH_SETS: Final[dict[str, str]] = {
+    "f3": "f3_bbbc039.json",
+    "b20": "b20_bbbc039.json",
+    "f4": "f4_bbbc038.json",
+}
 IMAGES_DIR: Final = "images"
 MASKS_DIR: Final = "ground_truth"
 _BUFFER_BYTES: Final = 2 * 1024 * 1024
@@ -67,14 +78,19 @@ class GroundTruthItem:
     mask_member: str
     mask_bytes: int
     mask_sha256: str
+    mask_count: int | None = None  # member files of a composite mask (mask_member ends with "/")
+
+    @property
+    def composite(self) -> bool:
+        return self.mask_member.endswith("/")
 
     @property
     def image_file(self) -> str:
-        return f"{IMAGES_DIR}/{self.name}.tif"
+        return f"{IMAGES_DIR}/{self.name}{Path(self.image_member).suffix or '.tif'}"
 
     @property
     def mask_file(self) -> str:
-        return f"{MASKS_DIR}/{self.name}.png"
+        return f"{MASKS_DIR}/{self.name}.npy" if self.composite else f"{MASKS_DIR}/{self.name}.png"
 
 
 @dataclass(frozen=True)
@@ -175,6 +191,8 @@ def read_mask(path: Path) -> np.ndarray:
     from PIL import Image  # loaded on use
     from skimage.measure import label
 
+    if path.suffix == ".npy":  # composite instance mask (F4), written by compose_mask
+        return np.asarray(np.load(path, allow_pickle=False), dtype=np.int32)
     with Image.open(path) as image:
         array = np.asarray(image)
     if array.ndim == 3:
@@ -199,15 +217,23 @@ def fetch(gt: GroundTruthSet, settings: Settings, progress: Progress | None = No
     report = progress or (lambda _text: None)
     root = settings.resolved_data_root / gt.directory
     wanted: list[tuple[str, str, int, str, Path]] = []
+    composites: list[GroundTruthItem] = []
     for item in gt.items:
+        if item.composite and not (
+            _size(root / item.mask_file) == item.mask_bytes
+            and _sha256((root / item.mask_file).read_bytes()) == item.mask_sha256
+        ):
+            composites.append(item)
         for archive, member, size, digest, target in (
             (gt.image_archive, item.image_member, item.image_bytes, item.image_sha256, root / item.image_file),
             (gt.mask_archive, item.mask_member, item.mask_bytes, item.mask_sha256, root / item.mask_file),
         ):
+            if member.endswith("/"):
+                continue  # composite masks are built below from their member files
             if _size(target) == size and _sha256(target.read_bytes()) == digest:
                 continue
             wanted.append((archive, member, size, digest, target))
-    if not wanted:
+    if not wanted and not composites:
         report(f"{gt.id}: all {len(gt.items)} images and masks present and verified")
         return info(gt, settings)
     if settings.offline:
@@ -230,6 +256,15 @@ def fetch(gt: GroundTruthSet, settings: Settings, progress: Progress | None = No
                     for _, member, size, digest, target in members:
                         _extract(bundle, member, size, digest, target)
                         report(f"{gt.id}: {target.relative_to(root).as_posix()} verified")
+            if composites:
+                report(f"{gt.id}: composing {len(composites)} masks from {gt.mask_archive}")
+                with zipfile.ZipFile(io.BufferedReader(_RangeFile(client, gt.mask_archive), _BUFFER_BYTES)) as bundle:
+                    for item in composites:
+                        data = compose_mask(bundle, item)
+                        _write_verified(
+                            data, item.mask_bytes, item.mask_sha256, item.mask_member, root / item.mask_file
+                        )
+                        report(f"{gt.id}: {item.mask_file} verified")
     except httpx.HTTPError as exc:
         raise BiaError(
             ErrorCode.SOURCE_UNREACHABLE,
@@ -238,6 +273,50 @@ def fetch(gt: GroundTruthSet, settings: Settings, progress: Progress | None = No
             recovery="Check the network connection and repeat; verified files are kept.",
         ) from exc
     return info(gt, settings)
+
+
+def compose_mask(bundle: zipfile.ZipFile, item: GroundTruthItem) -> bytes:
+    """The ``.npy`` bytes of a composite instance mask (see the module notes)."""
+    from PIL import Image  # loaded on use
+
+    members = sorted(n for n in bundle.namelist() if n.startswith(item.mask_member) and n.endswith(".png"))
+    if item.mask_count is not None and len(members) != item.mask_count:
+        raise BiaError(
+            ErrorCode.SOURCE_INVALID,
+            f"{item.mask_member} holds {len(members)} masks; the pin says {item.mask_count}.",
+            field="ground_truth",
+        )
+    labels: np.ndarray | None = None
+    for index, member in enumerate(members, start=1):
+        with Image.open(io.BytesIO(bundle.read(member))) as image:
+            mask = np.asarray(image)
+        if mask.ndim == 3:
+            mask = mask[..., 0]
+        if labels is None:
+            labels = np.zeros(mask.shape, dtype=np.uint16)
+        labels[mask > 0] = index
+    if labels is None:
+        raise BiaError(ErrorCode.SOURCE_INVALID, f"{item.mask_member} holds no masks.", field="ground_truth")
+    buffer = io.BytesIO()
+    np.save(buffer, labels, allow_pickle=False)
+    return buffer.getvalue()
+
+
+def _write_verified(data: bytes, size: int, digest: str, member: str, target: Path) -> None:
+    if len(data) != size or _sha256(data) != digest:
+        raise BiaError(
+            ErrorCode.SOURCE_INVALID,
+            f"{member} does not match its SHA-256 pin; nothing was written.",
+            field="ground_truth",
+            recovery="The upstream archive changed; report it instead of replacing the pin.",
+        )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_name(f".{target.name}.{secrets.token_hex(4)}.part")
+    try:
+        partial.write_bytes(data)
+        os.replace(partial, target)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 def _extract(bundle: zipfile.ZipFile, member: str, size: int, digest: str, target: Path) -> None:

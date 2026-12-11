@@ -10,10 +10,12 @@ import {
   BarChart,
   BoxplotChart,
   LineChart,
+  PieChart,
   ScatterChart,
   type BarSeriesOption,
   type BoxplotSeriesOption,
   type LineSeriesOption,
+  type PieSeriesOption,
   type ScatterSeriesOption,
 } from 'echarts/charts';
 import {
@@ -30,12 +32,13 @@ import { type ComposeOption, type ECElementEvent, type EChartsType, init, use as
 import { CanvasRenderer } from 'echarts/renderers';
 import { useEffect, useEffectEvent, useRef } from 'react';
 
-registerEChartsModules([BarChart, BoxplotChart, LineChart, ScatterChart, GridComponent, TooltipComponent, MarkLineComponent, BrushComponent, CanvasRenderer]);
+registerEChartsModules([BarChart, BoxplotChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, MarkLineComponent, BrushComponent, CanvasRenderer]);
 
 export type ChartOption = ComposeOption<
   | BarSeriesOption
   | BoxplotSeriesOption
   | LineSeriesOption
+  | PieSeriesOption
   | ScatterSeriesOption
   | GridComponentOption
   | BrushComponentOption

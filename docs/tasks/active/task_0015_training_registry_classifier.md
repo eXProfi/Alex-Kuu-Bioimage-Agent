@@ -1,7 +1,7 @@
 # task_0015 — Training: teach the model from corrections, active learning, model registry and object classifier
 
 ## Status
-planned
+blocked
 
 ## Goal
 Let a scientist adapt segmentation to a new sample type by correcting a few
@@ -85,5 +85,22 @@ target. Cellpose training API differences between versions: pin the version
 and record it in each ModelVersion.
 
 ## Result
-Planned.
+Integrated the Training workspace, model registry, active learning and
+skops object classifier. Application results add a class column to
+Measurements and object fractions by condition to Experiment. Experiment
+aggregates counts separately per classifier, skips excluded wells and
+reports classified-run coverage.
+
+W8 passed end to end on the RTX 3090, including export, rollback,
+Measurements and the keyboard-accessible training log. The Experiment
+rows and exclusion behavior matched the classifier API in Chrome.
+
+The frozen F3 classifier check remains open. The latest candidate scored
+29/38 (76.32%) with the original split, seed and 0.80 threshold, which
+requires at least 31/38. The minimum leaf size now respects minority
+class support, with a regression test that fails under the original
+sizing rule. The frozen acceptance criterion remains open. See
+[Training evidence](../../evidence/training_task_0015.md) for the frozen
+protocol, confusion matrices and recorded GPU model gate results.
+
 NO_PRIMARY_PROGRESS_CYCLES: 0

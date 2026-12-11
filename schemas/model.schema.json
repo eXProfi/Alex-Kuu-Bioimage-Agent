@@ -1,0 +1,902 @@
+{
+  "$defs": {
+    "ImageDelta": {
+      "additionalProperties": false,
+      "properties": {
+        "correction_run": {
+          "title": "Correction Run",
+          "type": "string"
+        },
+        "delta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "f1_candidate - f1_production at IoU 0.5",
+          "title": "Delta"
+        },
+        "f1_candidate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "F1 Candidate"
+        },
+        "f1_production": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "F1 Production"
+        },
+        "image_name": {
+          "title": "Image Name",
+          "type": "string"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "image_name",
+        "ref",
+        "correction_run",
+        "f1_production",
+        "f1_candidate",
+        "delta"
+      ],
+      "title": "ImageDelta",
+      "type": "object"
+    },
+    "ModelExportInfo": {
+      "additionalProperties": false,
+      "description": "bioimage.io package of a version, validated by bioimageio.spec and self-tested by the engine.",
+      "properties": {
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "format_version": {
+          "title": "Format Version",
+          "type": "string"
+        },
+        "self_test": {
+          "$ref": "#/$defs/ModelSelfTest"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "validation": {
+          "description": "bioimageio.spec validation summary status",
+          "title": "Validation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "bytes",
+        "sha256",
+        "format_version",
+        "validation",
+        "self_test",
+        "created_at"
+      ],
+      "title": "ModelExportInfo",
+      "type": "object"
+    },
+    "ModelMetrics": {
+      "additionalProperties": false,
+      "description": "Scores of one model on the validation images (corrected labels as reference).",
+      "properties": {
+        "ap_at_50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ap At 50"
+        },
+        "f1_at_50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "F1 At 50"
+        },
+        "f1_curve": {
+          "description": "F1 at each IoU threshold of IOU_THRESHOLDS",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "F1 Curve",
+          "type": "array"
+        },
+        "false_merges": {
+          "description": "Predicted objects that merge two or more reference objects",
+          "minimum": 0,
+          "title": "False Merges",
+          "type": "integer"
+        },
+        "false_splits": {
+          "description": "Reference objects split into two or more predicted objects",
+          "minimum": 0,
+          "title": "False Splits",
+          "type": "integer"
+        },
+        "fn": {
+          "minimum": 0,
+          "title": "Fn",
+          "type": "integer"
+        },
+        "fp": {
+          "minimum": 0,
+          "title": "Fp",
+          "type": "integer"
+        },
+        "tp": {
+          "minimum": 0,
+          "title": "Tp",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "f1_at_50",
+        "ap_at_50",
+        "f1_curve",
+        "tp",
+        "fp",
+        "fn",
+        "false_splits",
+        "false_merges"
+      ],
+      "title": "ModelMetrics",
+      "type": "object"
+    },
+    "ModelSelfTest": {
+      "additionalProperties": false,
+      "description": "The model's own packaged test: test input through the model, compared with the test output.",
+      "properties": {
+        "absolute_tolerance": {
+          "minimum": 0,
+          "title": "Absolute Tolerance",
+          "type": "number"
+        },
+        "allowed_mismatched_ppm": {
+          "minimum": 0,
+          "title": "Allowed Mismatched Ppm",
+          "type": "number"
+        },
+        "device": {
+          "enum": [
+            "cpu",
+            "cuda"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "elements": {
+          "minimum": 0,
+          "title": "Elements",
+          "type": "integer"
+        },
+        "max_abs_diff": {
+          "minimum": 0,
+          "title": "Max Abs Diff",
+          "type": "number"
+        },
+        "mismatched_elements": {
+          "minimum": 0,
+          "title": "Mismatched Elements",
+          "type": "integer"
+        },
+        "mismatched_ppm": {
+          "minimum": 0,
+          "title": "Mismatched Ppm",
+          "type": "number"
+        },
+        "output": {
+          "description": "Output tensor compared",
+          "title": "Output",
+          "type": "string"
+        },
+        "relative_tolerance": {
+          "minimum": 0,
+          "title": "Relative Tolerance",
+          "type": "number"
+        },
+        "seconds": {
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "tolerance_source": {
+          "description": "RDF config or the bioimageio.spec default",
+          "title": "Tolerance Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "output",
+        "elements",
+        "mismatched_elements",
+        "mismatched_ppm",
+        "max_abs_diff",
+        "relative_tolerance",
+        "absolute_tolerance",
+        "allowed_mismatched_ppm",
+        "tolerance_source",
+        "device",
+        "seconds"
+      ],
+      "title": "ModelSelfTest",
+      "type": "object"
+    },
+    "ModelWeights": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "bytes",
+        "sha256"
+      ],
+      "title": "ModelWeights",
+      "type": "object"
+    },
+    "PlaneSelection": {
+      "additionalProperties": false,
+      "description": "The 2-D plane an analysis reads. ``z='max'`` requests a maximum projection.",
+      "properties": {
+        "c": {
+          "default": 0,
+          "description": "Channel analysed (nuclear stain for nuclei)",
+          "minimum": 0,
+          "title": "C",
+          "type": "integer"
+        },
+        "level": {
+          "default": 0,
+          "description": "Pyramid level the plane is read at",
+          "minimum": 0,
+          "title": "Level",
+          "type": "integer"
+        },
+        "t": {
+          "default": 0,
+          "minimum": 0,
+          "title": "T",
+          "type": "integer"
+        },
+        "z": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "const": "max",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Z index, 'max' for a maximum projection, null for the middle plane",
+          "title": "Z"
+        }
+      },
+      "title": "PlaneSelection",
+      "type": "object"
+    },
+    "PromotionGate": {
+      "additionalProperties": false,
+      "description": "Frozen before the first full training run (docs/evidence/training_task_0015.md).",
+      "properties": {
+        "images_better": {
+          "minimum": 0,
+          "title": "Images Better",
+          "type": "integer"
+        },
+        "images_total": {
+          "minimum": 0,
+          "title": "Images Total",
+          "type": "integer"
+        },
+        "improvement": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Improvement"
+        },
+        "max_image_drop": {
+          "title": "Max Image Drop",
+          "type": "number"
+        },
+        "min_improvement": {
+          "title": "Min Improvement",
+          "type": "number"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "rule": {
+          "title": "Rule",
+          "type": "string"
+        },
+        "worst_delta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Worst Delta"
+        },
+        "worst_image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Key of the image with the largest drop",
+          "title": "Worst Image"
+        }
+      },
+      "required": [
+        "rule",
+        "min_improvement",
+        "max_image_drop",
+        "passed",
+        "improvement",
+        "images_better",
+        "images_total"
+      ],
+      "title": "PromotionGate",
+      "type": "object"
+    },
+    "TrainingHyperparameters": {
+      "additionalProperties": false,
+      "properties": {
+        "batch_size": {
+          "default": 8,
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "epochs": {
+          "default": 100,
+          "maximum": 2000,
+          "minimum": 1,
+          "title": "Epochs",
+          "type": "integer"
+        },
+        "learning_rate": {
+          "default": 0.005,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Learning Rate",
+          "type": "number"
+        },
+        "min_train_masks": {
+          "default": 1,
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Min Train Masks",
+          "type": "integer"
+        },
+        "weight_decay": {
+          "default": 1e-05,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Weight Decay",
+          "type": "number"
+        }
+      },
+      "title": "TrainingHyperparameters",
+      "type": "object"
+    },
+    "TrainingImage": {
+      "additionalProperties": false,
+      "description": "One corrected image of the TrainingSet: its newest ``manual-edit`` run and its split.",
+      "properties": {
+        "correction_run": {
+          "description": "Newest succeeded manual-edit run of the image (its labels train)",
+          "title": "Correction Run",
+          "type": "string"
+        },
+        "diameter_px": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Diameter the source run used (evaluation scale)",
+          "title": "Diameter Px"
+        },
+        "edits": {
+          "description": "Objects added, removed or changed by the correction",
+          "minimum": 0,
+          "title": "Edits",
+          "type": "integer"
+        },
+        "image_name": {
+          "title": "Image Name",
+          "type": "string"
+        },
+        "key": {
+          "description": "Image key: reference and plane, e.g. file:f4/images/a.png#t0c0z0l0",
+          "title": "Key",
+          "type": "string"
+        },
+        "labels_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Labels Sha256",
+          "type": "string"
+        },
+        "objects": {
+          "minimum": 0,
+          "title": "Objects",
+          "type": "integer"
+        },
+        "plane": {
+          "$ref": "#/$defs/PlaneSelection"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "source_run": {
+          "description": "Parent of the correction run (the segmentation that was corrected)",
+          "title": "Source Run",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "train",
+            "val"
+          ],
+          "title": "Split",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "ref",
+        "image_name",
+        "plane",
+        "correction_run",
+        "source_run",
+        "labels_sha256",
+        "objects",
+        "edits",
+        "split"
+      ],
+      "title": "TrainingImage",
+      "type": "object"
+    },
+    "TrainingSet": {
+      "additionalProperties": false,
+      "description": "Corrections saved in the Segmentation tab, split by image with a fixed seed.",
+      "properties": {
+        "hash": {
+          "description": "SHA-256 of the image keys, label hashes and splits",
+          "title": "Hash",
+          "type": "string"
+        },
+        "images": {
+          "items": {
+            "$ref": "#/$defs/TrainingImage"
+          },
+          "title": "Images",
+          "type": "array"
+        },
+        "min_images": {
+          "default": 3,
+          "title": "Min Images",
+          "type": "integer"
+        },
+        "objects": {
+          "minimum": 0,
+          "title": "Objects",
+          "type": "integer"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Data-root folder the images belong to; null = all",
+          "title": "Project"
+        },
+        "ready": {
+          "description": "At least min_images corrected images (Teach the model enabled)",
+          "title": "Ready",
+          "type": "boolean"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "train_count": {
+          "minimum": 0,
+          "title": "Train Count",
+          "type": "integer"
+        },
+        "val_count": {
+          "minimum": 0,
+          "title": "Val Count",
+          "type": "integer"
+        },
+        "val_fraction": {
+          "title": "Val Fraction",
+          "type": "number"
+        }
+      },
+      "required": [
+        "seed",
+        "val_fraction",
+        "images",
+        "train_count",
+        "val_count",
+        "objects",
+        "hash",
+        "ready"
+      ],
+      "title": "TrainingSet",
+      "type": "object"
+    }
+  },
+  "$id": "urn:bioimage-agent:schema:bia.model/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Registry entry ``bia.model/1``; append-only except ``status`` (kept in ``registry.json``).",
+  "properties": {
+    "base_model": {
+      "title": "Base Model",
+      "type": "string"
+    },
+    "base_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Base Version"
+    },
+    "candidate_metrics": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelMetrics"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "cellpose_version": {
+      "title": "Cellpose Version",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "device": {
+      "anyOf": [
+        {
+          "enum": [
+            "cpu",
+            "cuda"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Device"
+    },
+    "diam_labels": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Mean object diameter of the training labels (px)",
+      "title": "Diam Labels"
+    },
+    "diam_mean": {
+      "title": "Diam Mean",
+      "type": "number"
+    },
+    "engine": {
+      "const": "cellpose",
+      "default": "cellpose",
+      "title": "Engine",
+      "type": "string"
+    },
+    "epochs_done": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Epochs Done",
+      "type": "integer"
+    },
+    "export": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelExportInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "gate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PromotionGate"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "hyperparameters": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrainingHyperparameters"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "per_image": {
+      "items": {
+        "$ref": "#/$defs/ImageDelta"
+      },
+      "title": "Per Image",
+      "type": "array"
+    },
+    "production_metrics": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelMetrics"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "schema": {
+      "const": "bia.model/1",
+      "default": "bia.model/1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "seconds": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Training wall time",
+      "title": "Seconds"
+    },
+    "status": {
+      "enum": [
+        "candidate",
+        "stopped",
+        "production",
+        "archived",
+        "rejected"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "torch_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Torch Version"
+    },
+    "train_losses": {
+      "items": {
+        "type": "number"
+      },
+      "title": "Train Losses",
+      "type": "array"
+    },
+    "training_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Training Id"
+    },
+    "training_set": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrainingSet"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "val_losses": {
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Val Losses",
+      "type": "array"
+    },
+    "version": {
+      "pattern": "^(base|v[1-9][0-9]*)$",
+      "title": "Version",
+      "type": "string"
+    },
+    "weights": {
+      "$ref": "#/$defs/ModelWeights"
+    }
+  },
+  "required": [
+    "version",
+    "status",
+    "created_at",
+    "base_model",
+    "cellpose_version",
+    "diam_mean",
+    "weights"
+  ],
+  "title": "bia.model/1",
+  "type": "object"
+}

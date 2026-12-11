@@ -36,6 +36,21 @@ Diameter estimate. :meth:`CellposeEngine.estimate_diameter` runs the same size m
 the same central crop as a run with a null ``diameter_px``, so the estimate equals the
 diameter such a run would use.
 
+Registry models (task_0015). When the App binds its model registry
+(:meth:`CellposeEngine.bind_models`), ``params.model`` ``nuclei`` runs the
+registry's production version and ``nuclei@<version>`` a pinned version. ``base``
+is the pinned pretrained model above; a trained version is a Cellpose state dict
+in the registry, loaded only after its SHA-256 matches the registry record. A
+trained model has no size model: a null ``diameter_px`` uses the mean label
+diameter of its training set (``diameter_source`` ``model_diam_labels``). The
+version is recorded as ``SegmentationOutput.model_version``.
+
+Uncertainty signals (task_0015 active learning) are recorded in
+``effective_params["uncertainty"]``: the mean cell probability (sigmoid of the
+network's cell-probability map) inside the masks, the share of mask pixels below
+0.5, and Cellpose's mean flow error of the masks (planes up to
+:data:`FLOW_ERROR_MAX_PIXELS` only; larger planes record null).
+
 Device. ``cpu`` always uses the CPU; ``cuda`` and ``auto`` use CUDA only when
 ``torch.cuda.is_available()``. A failure on CUDA is retried once on the CPU and
 recorded in ``effective_params["device_fallback"]``; so is a ``cuda`` request on
@@ -58,7 +73,7 @@ from typing import Any, Literal
 import numpy as np
 
 from ..domain.errors import BiaError, ErrorCode
-from ..domain.ports import CancelToken, ProgressFn, TileFn
+from ..domain.ports import CancelToken, ModelResolver, ProgressFn, TileFn, TrainedWeights
 from ..domain.types import EngineDescriptor, SegmentationOutput, SegmentationParams, TileProgress
 from ..settings import Settings
 from ._common import PinnedFile, download_pinned, file_matches, package_version, torch_threads, validate_plane
@@ -81,6 +96,9 @@ SIZE_ESTIMATE_MAX_SIDE = 512
 # A diameter estimate waits at most this long for a running segmentation to release the model.
 ESTIMATE_LOCK_TIMEOUT_S = 30.0
 LICENCE = "BSD-3-Clause"
+CELLPOSE_PIN = "3.1.1.3"  # the version every trained ModelVersion records (training worker checks it)
+FLOW_ERROR_MAX_PIXELS = 2048 * 2048
+TRAINED_CACHE = 2  # trained models kept loaded per device
 
 DeviceName = Literal["cpu", "cuda"]
 
@@ -163,10 +181,20 @@ class CellposeEngine:
         self._lock = threading.Lock()  # serialises segment(); model instances are not thread-safe
         self._models: dict[DeviceName, tuple[Any, Any]] = {}
         self._verified: dict[str, tuple[int, int]] = {}  # path -> (size, mtime_ns) whose hash matched
+        self._resolve: ModelResolver | None = None
+        self._trained: dict[tuple[DeviceName, str], Any] = {}  # (device, sha256) -> CellposeModel
 
     @property
     def name(self) -> str:
         return ENGINE_NAME
+
+    def bind_models(self, resolve: ModelResolver) -> None:
+        """Use the App's model registry for ``params.model`` (``nuclei`` = production version)."""
+        self._resolve = resolve
+
+    def base_weights(self) -> Path:
+        """Path of the pinned pretrained nuclei weights (downloaded and verified when missing)."""
+        return self.ensure_weights()[NUCLEI_WEIGHTS.name]
 
     @property
     def model_dir(self) -> Path:
@@ -221,12 +249,20 @@ class CellposeEngine:
         tiles: TileFn | None = None,
     ) -> SegmentationOutput:
         plane = validate_plane(image)
-        if params.model != MODEL_TYPE:
+        if self._resolve is not None:
+            trained: TrainedWeights | None = self._resolve(params.model)
+        elif params.model == MODEL_TYPE:
+            trained = None
+        else:
             raise BiaError(
                 ErrorCode.INVALID_ARGUMENT,
                 f"The Cellpose engine supports the {MODEL_TYPE!r} model; got {params.model!r}.",
                 field="params.model",
             )
+        if trained is not None and trained.path is None:
+            trained_or_none: TrainedWeights | None = None
+        else:
+            trained_or_none = trained
         with self._lock:
             cancel.raise_if_cancelled()
             progress(0.0)
@@ -242,7 +278,9 @@ class CellposeEngine:
                 fallback = {"from": "cuda", "to": "cpu", "reason": "CUDA is not available to PyTorch."}
             device: DeviceName = "cuda" if use_cuda else "cpu"
             try:
-                labels, diameter, region, grid = self._run(torch, plane, params, device, paths, cancel, progress, tiles)
+                labels, diameter, region, grid, signals = self._run(
+                    torch, plane, params, device, paths, cancel, progress, tiles, trained_or_none
+                )
             except BiaError:
                 raise
             except Exception as exc:
@@ -251,16 +289,25 @@ class CellposeEngine:
                 reason = f"{type(exc).__name__}: {exc}"[:300]
                 logger.warning("Cellpose failed on CUDA, retrying on CPU: %s", reason)
                 self._models.pop("cuda", None)
+                self._trained = {k: v for k, v in self._trained.items() if k[0] != "cuda"}
                 _release_cuda(torch)
                 fallback = {"from": "cuda", "to": "cpu", "reason": reason}
                 device = "cpu"
-                labels, diameter, region, grid = self._run(torch, plane, params, device, paths, cancel, progress, tiles)
+                labels, diameter, region, grid, signals = self._run(
+                    torch, plane, params, device, paths, cancel, progress, tiles, trained_or_none
+                )
             progress(1.0)
 
+        if params.diameter_px is not None:
+            diameter_source = "params"
+        elif trained_or_none is not None:
+            diameter_source = "model_diam_labels"
+        else:
+            diameter_source = "size_model"
         effective: dict[str, Any] = {
             "model_type": MODEL_TYPE,
             "diameter_px": diameter,
-            "diameter_source": "params" if region is None else "size_model",
+            "diameter_source": diameter_source,
             "diam_mean": NUCLEI_DIAM_MEAN,
             "flow_threshold": params.flow_threshold,
             "cellprob_threshold": params.cellprob_threshold,
@@ -278,6 +325,7 @@ class CellposeEngine:
             "torch_version": str(torch.__version__),
             "device_requested": params.device,
             "size_model_sha256": NUCLEI_SIZE_MODEL.sha256,
+            "uncertainty": signals,
         }
         effective["tiles"] = {"rows": grid[0], "cols": grid[1], "total": grid[0] * grid[1]}
         if region is not None:
@@ -290,7 +338,8 @@ class CellposeEngine:
             labels=labels,
             engine_version=self._version,
             model_id=MODEL_TYPE,
-            model_sha256=NUCLEI_WEIGHTS.sha256,
+            model_sha256=trained_or_none.sha256 if trained_or_none is not None else NUCLEI_WEIGHTS.sha256,
+            model_version=trained.version if trained is not None else None,
             device=device,
             effective_params=effective,
         )
@@ -325,13 +374,19 @@ class CellposeEngine:
         cancel: CancelToken,
         progress: ProgressFn,
         tiles: TileFn | None = None,
-    ) -> tuple[np.ndarray, float, tuple[int, int, int, int] | None, tuple[int, int]]:
-        """Labels, the diameter used, the size-estimate region ``(y0, x0, y1, x1)`` if estimated and the tile grid."""
+        trained: TrainedWeights | None = None,
+    ) -> tuple[np.ndarray, float, tuple[int, int, int, int] | None, tuple[int, int], dict[str, float | None]]:
+        """Labels, the diameter used, the size-estimate region ``(y0, x0, y1, x1)`` if estimated, the tile
+        grid and the uncertainty signals."""
         model, size_model = self._load(torch, device, paths)
+        if trained is not None:
+            model = self._load_trained(torch, device, trained)
         progress(0.4)
         cancel.raise_if_cancelled()
         region: tuple[int, int, int, int] | None = None
-        if params.diameter_px is None:
+        if params.diameter_px is None and trained is not None:
+            diameter = float(trained.diam_labels or NUCLEI_DIAM_MEAN)
+        elif params.diameter_px is None:
             region = size_estimate_region(plane.shape)
             y0, x0, y1, x1 = region
             _seed(torch, device)
@@ -359,7 +414,7 @@ class CellposeEngine:
         hook = model.net.register_forward_hook(count_tiles)
         _seed(torch, device)
         try:
-            masks, _flows, _styles = model.eval(
+            masks, flows, _styles = model.eval(
                 plane,
                 batch_size=BATCH_SIZE,
                 channels=[0, 0],
@@ -383,7 +438,46 @@ class CellposeEngine:
                 f"Cellpose returned masks of shape {labels.shape} and dtype {labels.dtype} "
                 f"for a plane of shape {plane.shape}.",
             )
-        return np.ascontiguousarray(labels, dtype=np.uint32), diameter, region, grid
+        return (
+            np.ascontiguousarray(labels, dtype=np.uint32),
+            diameter,
+            region,
+            grid,
+            uncertainty_signals(labels, flows[1], flows[2]),
+        )
+
+    def _load_trained(self, torch: Any, device: DeviceName, trained: TrainedWeights) -> Any:
+        """A registry version's network, loaded after its file matched the recorded SHA-256."""
+        assert trained.path is not None and trained.sha256 is not None
+        key = (device, trained.sha256)
+        cached = self._trained.get(key)
+        if cached is not None:
+            return cached
+        self._verify(WeightFile(trained.path.name, trained.path.stat().st_size, trained.sha256), trained.path)
+        from cellpose import models as cellpose_models
+
+        _seed(torch, device)
+        try:
+            model = cellpose_models.CellposeModel(
+                gpu=device == "cuda",
+                pretrained_model=str(trained.path),
+                model_type=None,
+                diam_mean=NUCLEI_DIAM_MEAN,
+                device=torch.device(device),
+                nchan=2,
+            )
+        except Exception as exc:
+            if device == "cuda":
+                raise
+            raise BiaError(
+                ErrorCode.MODEL_INVALID,
+                f"Cellpose could not load registry version {trained.version}: {type(exc).__name__}: {exc}",
+            ) from exc
+        if len(self._trained) >= TRAINED_CACHE:
+            self._trained.pop(next(iter(self._trained)))
+        self._trained[key] = model
+        logger.info("Loaded registry model %s on %s", trained.version, device)
+        return model
 
     def estimate_diameter(self, image: np.ndarray, cancel: CancelToken) -> tuple[float, tuple[int, int, int, int]]:
         """Diameter in pixels by the nuclei size model on :func:`size_estimate_region`, on the CPU.
@@ -525,6 +619,33 @@ def _import_torch() -> Any:
     torch.sparse.check_sparse_tensor_invariants.disable()
     _TORCH = torch
     return torch
+
+
+def uncertainty_signals(labels: np.ndarray, flows: Any, cellprob: Any) -> dict[str, float | None]:
+    """Active-learning signals of one Cellpose result (see the module notes)."""
+    mask = labels > 0
+    if not mask.any():
+        return {"mean_cellprob": None, "low_cellprob_fraction": None, "mean_flow_error": None}
+    probability = 1.0 / (1.0 + np.exp(-np.asarray(cellprob, dtype=np.float64)[mask]))
+    flow_error: float | None = None
+    if labels.size <= FLOW_ERROR_MAX_PIXELS and np.asarray(flows).shape[1:] == labels.shape:
+        from cellpose import metrics
+
+        # Cellpose's default device is None, which masks_to_flows cannot use: compute on the CPU.
+        # Tiny objects give empty means inside Cellpose (NaN errors); they are left out of the mean.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            errors, _ = metrics.flow_error(
+                np.asarray(labels, dtype=np.int32), np.asarray(flows), device=_import_torch().device("cpu")
+            )
+        present = np.bincount(labels.ravel(), minlength=int(labels.max()) + 1)[1:] > 0
+        valid = errors[present & np.isfinite(errors)]
+        flow_error = round(float(valid.mean()), 6) if valid.size else None
+    return {
+        "mean_cellprob": round(float(probability.mean()), 6),
+        "low_cellprob_fraction": round(float((probability < 0.5).mean()), 6),
+        "mean_flow_error": flow_error,
+    }
 
 
 def _seed(torch: Any, device: DeviceName) -> None:

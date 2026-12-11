@@ -732,6 +732,90 @@ class ToolCaller(Protocol):             # client (MCP clientInfo name)
   `bia-cold-start`) records `initialize`, `tools/list` and `overview` with the server-measured bytes against
   2 KiB, 8 KiB and 4 KiB.
 
+### Training, model registry and object classifier (task_0015)
+
+Modules: `registry` (service; owner of `<runs_dir>/.models`), `training`
+(service; the training slot and worker processes), `training_worker` (leaf; a
+script run as `[python, "-I", training_worker.py, <job_dir>]`), `active` (leaf;
+ranking) and `classifier` (leaf; scikit-learn and skops). The App is their
+composition root and the only caller.
+
+TrainingSet: the newest succeeded `manual-edit` run per image and plane (image
+key `<ref>#t<t>c<c>z<z|mid>l<level>`), optionally limited to a data-root folder
+(`project`, the `file:<folder>/` prefix matched case-insensitively; the task_0013
+project replaces it). The split is by image with the fixed seed 0: images are
+ordered by SHA-256 of `"0:<key>"` and the first `max(1, round(0.2 n))` validate,
+so an image's place depends only on its key. `ready` needs ≥ 3 images
+(`TRAINING_MIN_IMAGES`); `hash` is SHA-256 of the keys, label hashes and splits.
+
+`App.training_set(project) -> TrainingSet`, `plan_training(TrainingRequest) ->
+TrainingPlan` (the dry run), `start_training(TrainingRequest, client) ->
+TrainingJob` (`INVALID_ARGUMENT` field `project` when not ready, `BUSY` while
+another training job of this run store runs, in any process: an OS lock on
+`.models/training/.active.lock`), `training(id)`, `list_training(limit)`,
+`training_control(id, pause|resume|stop)` (only the owning process's running
+job; else `INVALID_ARGUMENT`), `wait_training(id, timeout_s ≤ 30)`. The worker
+interpreter is `BIA_TRAINING_PYTHON` (`Settings.training_python`, default the
+server's own interpreter); it must have the pinned Cellpose 3.1.1.3 and PyTorch
+(a CUDA build for GPU). Protocol: the App writes `spec.json` (images as
+normalised `.npy` planes and labels, base weights, hyperparameters, device,
+`production_diameter`) and `control.json` (`run`/`pause`/`stop`); the worker
+prints `BIA-EVENT {json}` lines (`started`, `epoch` with train/validation loss,
+learning rate, seconds without paused time, GPU utilisation and memory (NVML,
+else `nvidia-smi`), `state`, `finished`), saves `weights.pt` and predicts the
+validation images with the candidate and the base version. Stop keeps the
+checkpoint: the run is registered as a `stopped` candidate. A job left running
+by a dead server is marked failed (`server restart`) at the next start.
+
+Registry (`bia.registry/1` in `.models/registry.json`, `bia.model/1` per version
+in `.models/versions/<v>/version.json` with `weights.pt`): versions `base`
+(pinned pretrained weights) and `v1`, `v2`, ...; statuses `candidate`,
+`stopped`, `production`, `archived`, `rejected`. Every write takes
+`expected_revision`; another revision → `REVISION_CONFLICT` (HTTP 409, exit 3).
+`App.models() -> ModelsPage`, `model_version(v) -> ModelVersion`,
+`registry_state() -> RegistryState`, `set_model_status(ModelStatusRequest
+{action: promote|reject|rollback, version, expected_revision})`,
+`set_auto_train(AutoTrainRequest)`. Promotion gate, frozen before the first
+full run: F1 at IoU 0.5 on the validation images (TP, FP and FN summed over
+images) improves by ≥ 0.03 and no validation image drops by > 0.02; a failing
+version cannot be promoted (`INVALID_ARGUMENT` naming the reasons and the worst
+image with its correction run). Rollback replays the promotions as a stack
+(promote pushes, rollback pops) and restores the previous production version.
+The Cellpose engine runs `params.model` `nuclei` = the production version at
+job start, or `nuclei@<version>`; `EngineRecord.model_version` and
+`RunSummary.model_version` record it, so a promotion or rollback affects new
+runs only.
+
+`App.export_model(v) -> ModelExportInfo`: a bioimage.io 0.5 package (TorchScript
+of the Cellpose network, normalised input, flows and cell probability output,
+test tensors from a validation image) under `.models/versions/<v>/bioimageio/`,
+validated by `bioimageio.spec` and self-tested by the bioimageio engine
+(`BioimageioEngine.test_package`) on its own test tensors; not `base`.
+
+`App.active_learning(limit ≤ 50, project) -> ActiveLearningPage`: the newest
+uncorrected Cellpose run per image ranked by `active.RULE` (0.30 low cell
+probability + 0.15 flow error + 0.35 disagreement with the baseline engine +
+0.10 unusual object size + 0.10 QC split/merge flags), each suggestion with its
+reasons (signals ≥ 0.3).
+
+Object classifier (`bia.classifier/1` in `<runs_dir>/.classifiers/<id>/` beside
+`model.skops`): `App.train_classifier(ClassifierTrainRequest{name, classes
+(2-8), examples [{run_id, label, class_name}], features?})` needs ≥ 5 examples
+per class (`INVALID_ARGUMENT` field `examples`), fits a histogram gradient
+boosting classifier on 70 % of the examples per class (seed 0) and reports the
+held-out confusion matrix, accuracy and `passed` = accuracy ≥ 0.80 (frozen).
+Files are written and read only in the skops format with the recorded SHA-256;
+a pickle or other file, a hash mismatch or an untrusted type → `MODEL_INVALID`.
+`apply_classifier(ClassifierApplyRequest{classifier_id, run_ids})` stores
+`.classes/<run_id>/<classifier>.json`; `MeasurementsPage.classes` carries the
+newest class column of the page's rows; `class_fractions(run_ids)` gives the
+per-run counts and fractions for the Experiment tab.
+
+Events: `training.updated` (job created, each epoch, state change, control
+request; data = `TrainingJob` without `log`), `training.finished` (terminal
+state; same data) and `registry.changed` (every registry write; data =
+`RegistryState` without `history`).
+
 ### napari consumer, manual edits and OME-Zarr labels (task_0006)
 
 napari is an optional extra (`uv sync --extra napari`: `napari[pyqt6]`,
@@ -866,6 +950,25 @@ required argument '<name>'.`), worded as the MCP adapter words it.
 | `POST /api/evaluations` (body `EvaluateRequest`) | `201 EvalReport`; runs synchronously |
 | `GET /api/evaluations/{eval_id}` | `EvalReport` |
 | `GET /api/evaluations/{eval_id}/artifacts/{name}` | file download (`report.json`, `report.csv`, overlays); `Content-Disposition` file name `<eval_id>_<name>` |
+| `GET /api/training/set?project=` | `TrainingSet` |
+| `POST /api/training/plan` (body `TrainingRequest`) | `TrainingPlan` (dry run) |
+| `POST /api/training` (body `TrainingRequest`) | `202 TrainingJob`; `BUSY` while another training job runs |
+| `GET /api/training?limit=` | `list[TrainingJob]` (newest first, `limit` ≤ 200) |
+| `GET /api/training/{training_id}` | `TrainingJob` |
+| `POST /api/training/{training_id}/{pause|resume|stop}` | `TrainingJob` |
+| `GET /api/training/{training_id}/wait?timeout_s=` | `TrainingJob` |
+| `GET /api/active-learning?limit=&project=` | `ActiveLearningPage` |
+| `GET /api/models` | `ModelsPage` |
+| `GET /api/models/registry` | `RegistryState` (`bia.registry/1`) |
+| `POST /api/models/status` (body `ModelStatusRequest`) | `RegistryState`; stale `expected_revision` → `409 REVISION_CONFLICT` |
+| `POST /api/models/auto-train` (body `AutoTrainRequest`) | `RegistryState` |
+| `GET /api/models/{version}` | `ModelVersion` (`bia.model/1`) |
+| `POST /api/models/{version}/export` | `ModelExportInfo` (runs synchronously) |
+| `GET /api/models/{version}/package` | `application/zip` bioimage.io package |
+| `GET /api/classifiers` · `POST /api/classifiers` (body `ClassifierTrainRequest`) | `list[ClassifierVersion]` · `201 ClassifierVersion` |
+| `GET /api/classifiers/{classifier_id}` | `ClassifierVersion` (`bia.classifier/1`) |
+| `POST /api/classifiers/apply` (body `ClassifierApplyRequest`) | `ClassifierApplyResult` |
+| `GET /api/class-fractions?run_ids=&run_ids=` | `list[ClassFractions]` (`run_ids` repeated, ≤ 500) |
 | `GET /api/tracking?limit=` | `TrackingStatus` |
 | `GET /api/experiments` | `list[ExperimentSummary]` |
 | `POST /api/experiments` (body `CreateExperimentRequest`) | `201 Experiment` |
@@ -923,7 +1026,7 @@ naming both stores (use `BIA_PORT` or `--server-url` to reach the right server).
 An explicit `--server-url` is always bridged to; a different store is then only
 logged as a WARNING.
 
-Cold catalog, nine tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes; 8009 B with `experiment_stats`, after shortening the descriptions of `find_images`, `job`, `measurements`, `segment_batch`, `compare_runs` and two `segment` arguments):
+Cold catalog, ten tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes):
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -935,7 +1038,12 @@ Cold catalog, nine tools (`tools/list` ≤ 8 KiB, compact JSON UTF-8 bytes; 8009
 | `measurements` | `run_id`, `filter?`, `sort?`, `descending?`, `columns?`, `limit?` (≤ 50), `cursor?`, `include_overlay?` | `MeasurementsPage` (+ PNG image content when `include_overlay`) |
 | `segment_batch` | start: `refs?` (≤ 200) or `query?`/`folder?`, `channel?`, `z?`, `level?`, `engine?`, `diameter_px?`, `idempotency_key?`; existing batch: `batch_id`, `action?` (`status`/`wait`/`cancel`), `timeout_s?` (≤ 30), `cursor?`; both: `limit?` (items per page ≤ 50) | `{batch_id, state, idempotency_key, counts, resumes, cancel_requested, message?, current?, items:[{index, ref, state, run_id?, object_count?, error?:{code,message}}], next_cursor?}` ≤ 16 KiB (the page shrinks to fit); start arguments with `batch_id`, or `action`/`timeout_s`/`cursor` without it → `INVALID_ARGUMENT` |
 | `experiment_stats` | `experiment_id`, `metric?` (`marker_ratio`/`marker_mean`/`positive_pct`/`count`/`area`), `test_family?` (`kruskal_dunn`/`welch_games_howell`) | the same `StatsResult` as REST and CLI, read-only, ≤ 16 KiB (shortened with `truncated: true` past ~25 conditions; complete result: resource `files.uri` + `result.json`); figures and exports are resources `files.uri` + name |
+| `models` | `action?` (`list`/`describe`), `version?` (describe only) | read-only; `list`: `ModelsPage` (oldest versions dropped first to stay ≤ 16 KiB, `versions_truncated`); `describe`: `ModelVersion` (training-set images, then losses beyond the last 20 epochs dropped to fit, `training_set_images_omitted`, `losses_truncated`); `describe` without `version` or `list` with it → `INVALID_ARGUMENT` |
 | `compare_runs` | `run_a`, `run_b` | `CompareReport`, read-only, inline JSON ≤ 8 KiB (`COMPARE_BUDGET`): larger results drop the area histogram (`bin_edges`, `counts_a`, `counts_b`; summaries and `wasserstein` stay) and then trim the diff (`diff_truncated`); `run_a == run_b` is `INVALID_ARGUMENT` |
+
+`job` also accepts training job IDs (`train_…`): `status` and `wait` return the
+`TrainingJob` with its last 20 epochs and 10 log lines; `cancel` →
+`INVALID_ARGUMENT` (the owner stops training in the Studio or with Ctrl+C).
 
 Resource templates: `bia://runs/{run_id}/measurements.csv` (`text/csv`),
 `bia://runs/{run_id}/overlay.png` (`image/png`, ≤ 512 KiB),
@@ -987,6 +1095,18 @@ item boundary; exit 0 all succeeded, 5 cancelled, otherwise the exit code of the
 `bia models pull [RDF_ID]` (default every pinned model: download missing files,
 verify every SHA-256, run the self-test; `MODEL_INVALID`/`MODEL_UNAVAILABLE`
 exit 4).
+
+Training and registry (task_0015; `train.bat`/`train.sh` run `bia train` from any working directory):
+`bia train [--project FOLDER] [--epochs N] [--learning-rate F] [--weight-decay F] [--batch-size N]
+[--device auto|cpu|cuda] [--dry-run]` (dry run prints the split, base model and plan; otherwise follows
+the job, Ctrl+C stops it with a checkpoint, prints the registered version; exit 0 when a candidate is
+registered, else the job error's exit code) ·
+`bia models registry` · `bia models show VERSION` · `bia models promote VERSION [--expected-revision N]` ·
+`bia models reject VERSION [--expected-revision N]` · `bia models rollback [--expected-revision N]`
+(default: the current revision; a stale one exits 3 `REVISION_CONFLICT`) · `bia models export VERSION` ·
+`bia classify train EXAMPLES.csv [--name NAME] [--features COL,...]` (CSV `run_id,label,class`) ·
+`bia classify list` · `bia classify apply CLASSIFIER_ID RUN_ID...`. `bia show` adds a `class` column
+when a classifier was applied to the run.
 
 Settings for models: `BIA_MODELS_DIR` (`Settings.models_dir`, default
 `<cache_dir>/models`, where `cache_dir` defaults to `<BIA_HOME>/cache`). In a

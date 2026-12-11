@@ -22,12 +22,19 @@ from bioimage_agent import __version__
 from bioimage_agent.domain.errors import BiaError, ErrorCode, ErrorPayload, label_file_too_large
 from bioimage_agent.domain.types import (
     BATCH_MAX_ITEMS,
+    ActiveLearningPage,
     AnalyzeExperimentRequest,
+    AutoTrainRequest,
     BatchInfo,
     BatchRequest,
     BatchSummary,
     ChannelRender,
     CiStatus,
+    ClassFractions,
+    ClassifierApplyRequest,
+    ClassifierApplyResult,
+    ClassifierTrainRequest,
+    ClassifierVersion,
     CompareObjects,
     CompareReport,
     CreateExperimentRequest,
@@ -55,6 +62,10 @@ from bioimage_agent.domain.types import (
     McpClientInfo,
     MeasurementsPage,
     MeasurementSummary,
+    ModelExportInfo,
+    ModelsPage,
+    ModelStatusRequest,
+    ModelVersion,
     NapariLaunch,
     ObjectDetail,
     Overview,
@@ -65,6 +76,7 @@ from bioimage_agent.domain.types import (
     PruneReport,
     PruneRequest,
     QcFinding,
+    RegistryState,
     ReproduceReport,
     RunHistoryItem,
     RunManifest,
@@ -80,6 +92,10 @@ from bioimage_agent.domain.types import (
     Telemetry,
     TestFamily,
     TrackingStatus,
+    TrainingJob,
+    TrainingPlan,
+    TrainingRequest,
+    TrainingSet,
     WellTable,
 )
 from bioimage_agent.logging_setup import LOG_BUFFER_RECORDS, recent_logs
@@ -865,6 +881,147 @@ def experiment_file(bia: BiaApp, experiment_id: str, key: str, name: str, downlo
 def plate_fixture(bia: BiaApp) -> PlateFixtureInfo:
     """State of fixture F5; fetch it with ``bia fixtures fetch f5``."""
     return bia.plate_fixture()
+
+
+# ------------------------------------------------------------------ training, model registry, classifier
+
+
+@router.get("/api/training/set", response_model=TrainingSet, tags=["training"])
+def training_set(
+    bia: BiaApp, project: Annotated[str | None, Query(max_length=200, description="Data-root folder")] = None
+) -> TrainingSet:
+    """Corrections saved in the Segmentation tab, split by image with the fixed seed."""
+    return bia.training_set(project)
+
+
+@router.post("/api/training/plan", response_model=TrainingPlan, tags=["training"])
+def plan_training(bia: BiaApp, body: TrainingRequest) -> TrainingPlan:
+    """The split, base model and job plan of a training run, without starting it."""
+    return bia.plan_training(body)
+
+
+@router.post("/api/training", status_code=202, response_model=TrainingJob, tags=["training"])
+def start_training(bia: BiaApp, body: TrainingRequest, x_bia_client: ClientHeader = None) -> TrainingJob:
+    """Teach the model: fine-tune the production model on the training set in a worker process."""
+    return bia.start_training(body, client=client_label(x_bia_client))
+
+
+@router.get("/api/training", response_model=list[TrainingJob], tags=["training"])
+def list_training(bia: BiaApp, limit: Annotated[int, Query(ge=1, le=200)] = 20) -> list[TrainingJob]:
+    return bia.list_training(limit)
+
+
+@router.get("/api/training/{training_id}", response_model=TrainingJob, tags=["training"])
+def training_job(bia: BiaApp, training_id: str) -> TrainingJob:
+    return bia.training(training_id)
+
+
+@router.post("/api/training/{training_id}/{action}", response_model=TrainingJob, tags=["training"])
+def training_control(bia: BiaApp, training_id: str, action: Literal["pause", "resume", "stop"]) -> TrainingJob:
+    """Pause, resume or stop at the next batch; stop keeps the checkpoint as a stopped candidate."""
+    return bia.training_control(training_id, action)
+
+
+@router.get("/api/training/{training_id}/wait", response_model=TrainingJob, tags=["training"])
+async def wait_training(
+    request: Request,
+    bia: BiaApp,
+    training_id: str,
+    timeout_s: Annotated[float, Query(ge=0, le=30, allow_inf_nan=False)] = 30.0,
+) -> TrainingJob:
+    limiter = _wait_limiter(request)
+    if limiter.available_tokens < 1:
+        return await run_in_threadpool(bia.training, training_id)
+    return await anyio.to_thread.run_sync(functools.partial(bia.wait_training, training_id, timeout_s), limiter=limiter)
+
+
+@router.get("/api/active-learning", response_model=ActiveLearningPage, tags=["training"])
+def active_learning(
+    bia: BiaApp,
+    limit: Annotated[int, Query(ge=1, le=50)] = 12,
+    project: Annotated[str | None, Query(max_length=200, description="Data-root folder")] = None,
+) -> ActiveLearningPage:
+    """Uncorrected Cellpose runs ranked by uncertainty, with reasons."""
+    return bia.active_learning(limit=limit, project=project)
+
+
+@router.get("/api/models", response_model=ModelsPage, tags=["models"])
+def models(bia: BiaApp) -> ModelsPage:
+    """Model registry: revision, production version, versions and the newest training job."""
+    return bia.models()
+
+
+@router.get("/api/models/registry", response_model=RegistryState, tags=["models"])
+def registry_state(bia: BiaApp) -> RegistryState:
+    """``bia.registry/1``: the revisioned registry with its change history."""
+    return bia.registry_state()
+
+
+@router.post("/api/models/status", response_model=RegistryState, tags=["models"])
+def set_model_status(bia: BiaApp, body: ModelStatusRequest, x_bia_client: ClientHeader = None) -> RegistryState:
+    """Promote, reject or roll back on the revision the caller saw (409 REVISION_CONFLICT when stale)."""
+    return bia.set_model_status(body, client=client_label(x_bia_client))
+
+
+@router.post("/api/models/auto-train", response_model=RegistryState, tags=["models"])
+def set_auto_train(bia: BiaApp, body: AutoTrainRequest, x_bia_client: ClientHeader = None) -> RegistryState:
+    """Start training automatically after N new corrections (null turns it off)."""
+    return bia.set_auto_train(body, client=client_label(x_bia_client))
+
+
+@router.get("/api/models/{version}", response_model=ModelVersion, tags=["models"])
+def model_version(bia: BiaApp, version: str) -> ModelVersion:
+    """``bia.model/1``: lineage, metrics, per-image deltas and gate of one version."""
+    return bia.model_version(version)
+
+
+@router.post("/api/models/{version}/export", response_model=ModelExportInfo, tags=["models"])
+def export_model(bia: BiaApp, version: str) -> ModelExportInfo:
+    """Export a trained version as a bioimage.io package, validated and self-tested."""
+    return bia.export_model(version)
+
+
+@router.get(
+    "/api/models/{version}/package",
+    response_class=FileResponse,
+    responses={200: {"content": {"application/zip": {}}, "description": "bioimage.io package"}},
+    tags=["models"],
+)
+def model_package(bia: BiaApp, version: str) -> FileResponse:
+    path = bia.model_package_path(version)
+    return FileResponse(path, media_type="application/zip", filename=f"bioimage-agent-cellpose-{version}.zip")
+
+
+@router.get("/api/classifiers", response_model=list[ClassifierVersion], tags=["classifier"])
+def classifiers(bia: BiaApp) -> list[ClassifierVersion]:
+    return bia.classifiers()
+
+
+@router.post("/api/classifiers", status_code=201, response_model=ClassifierVersion, tags=["classifier"])
+def train_classifier(bia: BiaApp, body: ClassifierTrainRequest, x_bia_client: ClientHeader = None) -> ClassifierVersion:
+    """Train an object classifier from at least 5 example objects per class (skops file)."""
+    return bia.train_classifier(body, client=client_label(x_bia_client))
+
+
+@router.get("/api/classifiers/{classifier_id}", response_model=ClassifierVersion, tags=["classifier"])
+def classifier_version(bia: BiaApp, classifier_id: str) -> ClassifierVersion:
+    return bia.classifier_version(classifier_id)
+
+
+@router.post("/api/classifiers/apply", response_model=ClassifierApplyResult, tags=["classifier"])
+def apply_classifier(
+    bia: BiaApp, body: ClassifierApplyRequest, x_bia_client: ClientHeader = None
+) -> ClassifierApplyResult:
+    """Classify every object of the runs; adds the class column to their measurements."""
+    return bia.apply_classifier(body, client=client_label(x_bia_client))
+
+
+@router.get("/api/class-fractions", response_model=list[ClassFractions], tags=["classifier"])
+def class_fractions(
+    bia: BiaApp, run_ids: Annotated[list[str], Query(min_length=1, max_length=500)]
+) -> list[ClassFractions]:
+    """Class counts and fractions of the newest classifier applied to each run (Experiment tab)."""
+    return bia.class_fractions(run_ids)
 
 
 # ------------------------------------------------------------------ MCP traffic

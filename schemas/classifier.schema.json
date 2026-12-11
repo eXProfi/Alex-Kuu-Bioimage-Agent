@@ -1,0 +1,218 @@
+{
+  "$defs": {
+    "ClassifierExample": {
+      "additionalProperties": false,
+      "properties": {
+        "class_name": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Class Name",
+          "type": "string"
+        },
+        "label": {
+          "minimum": 1,
+          "title": "Label",
+          "type": "integer"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "label",
+        "class_name"
+      ],
+      "title": "ClassifierExample",
+      "type": "object"
+    },
+    "FeatureImportance": {
+      "additionalProperties": false,
+      "properties": {
+        "feature": {
+          "title": "Feature",
+          "type": "string"
+        },
+        "importance": {
+          "title": "Importance",
+          "type": "number"
+        }
+      },
+      "required": [
+        "feature",
+        "importance"
+      ],
+      "title": "FeatureImportance",
+      "type": "object"
+    },
+    "ModelWeights": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "bytes",
+        "sha256"
+      ],
+      "title": "ModelWeights",
+      "type": "object"
+    }
+  },
+  "$id": "urn:bioimage-agent:schema:bia.classifier/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``bia.classifier/1``: a trained object classifier (model file in the skops format, never pickle).",
+  "properties": {
+    "accuracy": {
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Accuracy",
+      "type": "number"
+    },
+    "classes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Classes",
+      "type": "array"
+    },
+    "classifier_id": {
+      "pattern": "^clf_[0-9a-f]{12}$",
+      "title": "Classifier Id",
+      "type": "string"
+    },
+    "client": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Client"
+    },
+    "confusion": {
+      "description": "Rows = true class, columns = predicted class (held-out)",
+      "items": {
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "title": "Confusion",
+      "type": "array"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "examples": {
+      "items": {
+        "$ref": "#/$defs/ClassifierExample"
+      },
+      "title": "Examples",
+      "type": "array"
+    },
+    "examples_per_class": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Examples Per Class",
+      "type": "object"
+    },
+    "feature_importance": {
+      "items": {
+        "$ref": "#/$defs/FeatureImportance"
+      },
+      "title": "Feature Importance",
+      "type": "array"
+    },
+    "features": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Features",
+      "type": "array"
+    },
+    "file": {
+      "$ref": "#/$defs/ModelWeights"
+    },
+    "held_out": {
+      "minimum": 0,
+      "title": "Held Out",
+      "type": "integer"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "schema": {
+      "const": "bia.classifier/1",
+      "default": "bia.classifier/1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "sklearn_version": {
+      "title": "Sklearn Version",
+      "type": "string"
+    },
+    "skops_version": {
+      "title": "Skops Version",
+      "type": "string"
+    },
+    "threshold": {
+      "description": "Accuracy threshold frozen at activation",
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Threshold",
+      "type": "number"
+    }
+  },
+  "required": [
+    "classifier_id",
+    "name",
+    "created_at",
+    "classes",
+    "features",
+    "examples",
+    "examples_per_class",
+    "held_out",
+    "confusion",
+    "accuracy",
+    "threshold",
+    "passed",
+    "feature_importance",
+    "seed",
+    "file",
+    "sklearn_version",
+    "skops_version"
+  ],
+  "title": "bia.classifier/1",
+  "type": "object"
+}

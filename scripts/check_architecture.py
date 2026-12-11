@@ -15,11 +15,13 @@ settings               ``settings``                                         doma
 leaf                   ``sources``, ``engines``, ``measure``, ``qc``,       domain, settings, root
                        ``labels_io``, ``render``, ``fixtures``,
                        ``evaluation``, ``groundtruth``, ``tracking``,
-                       ``telemetry``, ``deploy``, ``github_ci``, ``stats``
+                       ``telemetry``, ``deploy``, ``github_ci``, ``stats``, ``active``,
+                      ``classifier``, ``training_worker``
 service                ``store``, ``jobs``, ``batches``, ``events``,        leaf, service, domain,
                        ``pipeline``, ``paging``, ``filters``,               settings, root
                        ``environment``, ``edits``, ``launcher``,
-                       ``agent``, ``projects``, ``experiments``, ``report``
+                       ``agent``, ``projects``, ``experiments``, ``report``,
+                      ``registry``, ``training``
 app                    ``app``                                              service, leaf, domain,
                                                                             settings, root
 interface              ``api``, ``mcp_server``, ``cli``, ``__main__``,      app, interface, domain,
@@ -70,6 +72,9 @@ LAYER_PARTS: dict[str, frozenset[str]] = {
             "deploy",
             "github_ci",
             "stats",
+            "active",
+            "classifier",
+            "training_worker",
         }
     ),
     "service": frozenset(
@@ -88,6 +93,8 @@ LAYER_PARTS: dict[str, frozenset[str]] = {
             "projects",
             "experiments",
             "report",
+            "registry",
+            "training",
         }
     ),
     "app": frozenset({"app"}),

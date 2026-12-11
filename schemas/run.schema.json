@@ -112,6 +112,19 @@
           "default": null,
           "title": "Model Sha256"
         },
+        "model_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Model registry version that ran (cellpose engine: 'base' or a trained version such as 'v2'); null for engines without a registry and for runs stored before task_0015",
+          "title": "Model Version"
+        },
         "name": {
           "description": "Engine that produced the labels; 'manual-edit' for imported labels",
           "enum": [

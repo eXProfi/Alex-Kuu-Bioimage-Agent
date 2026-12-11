@@ -16,7 +16,9 @@ export type ActivityKind =
   | 'run.failed'
   | 'mcp.client'
   | 'image.opened'
-  | 'batch.finished';
+  | 'batch.finished'
+  | 'training.finished'
+  | 'registry.changed';
 
 export interface ActivityEntry {
   id: string;

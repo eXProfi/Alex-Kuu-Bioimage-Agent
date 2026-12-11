@@ -21,6 +21,7 @@ import json
 import logging
 import math
 import os
+import re
 import secrets
 import sys
 import threading
@@ -37,7 +38,7 @@ from typing import Any, Literal, Protocol
 import numpy as np
 import pandas as pd
 
-from . import __version__, edits, evaluation, fixtures, groundtruth, labels_io, qc
+from . import __version__, active, classifier, edits, evaluation, fixtures, groundtruth, labels_io, qc
 from .agent import Assistant, build_provider, build_transcript, configuration_hint, render_markdown
 from .batches import BatchHooks, BatchManager, new_idempotency_key, summary_csv
 from .deploy import detect_targets
@@ -49,12 +50,15 @@ from .domain.ports import (
     ImageSource,
     PinnedModelProvider,
     ProgressFn,
+    RegistryBoundEngine,
     SegmentationEngine,
     ToolCaller,
     Tracker,
 )
 from .domain.types import (
+    BASE_VERSION,
     BATCH_MAX_ITEMS,
+    CLASSIFIER_ACCURACY_THRESHOLD,
     DIAMETER_MAX_PX,
     DIAMETER_MIN_PX,
     IOU_THRESHOLDS,
@@ -63,15 +67,24 @@ from .domain.types import (
     SAVED_FILTER_NAME_MAX,
     SAVED_FILTERS_PER_RUN,
     TELEMETRY_WINDOWS_S,
+    TRAINING_MIN_IMAGES,
+    ActiveLearningPage,
     AnalyzeExperimentRequest,
     AreaBox,
     AssistantMessageRequest,
     AssistantStatus,
+    AutoTrainRequest,
     BatchInfo,
     BatchRequest,
     BatchSummary,
     ChannelRender,
     CiStatus,
+    ClassFractions,
+    ClassifierApplyRequest,
+    ClassifierApplyResult,
+    ClassifierExample,
+    ClassifierTrainRequest,
+    ClassifierVersion,
     ColumnSummary,
     CompareObjects,
     CompareReport,
@@ -95,6 +108,7 @@ from .domain.types import (
     FrozenGate,
     GroundTruthInfo,
     Histogram,
+    ImageDelta,
     ImageEvaluation,
     ImageListItem,
     ImageMetadata,
@@ -112,8 +126,15 @@ from .domain.types import (
     MeasurementsPage,
     MeasurementSummary,
     MergeGroup,
+    ModelExportInfo,
     ModelPullReport,
+    ModelsPage,
+    ModelStatusRequest,
+    ModelVersion,
+    ModelVersionSummary,
+    ModelWeights,
     NapariLaunch,
+    ObjectClasses,
     ObjectDetail,
     Overview,
     ParamRange,
@@ -127,6 +148,7 @@ from .domain.types import (
     PruneRequest,
     QcFinding,
     QueueStats,
+    RegistryState,
     ReproduceReport,
     RunHistoryItem,
     RunManifest,
@@ -147,6 +169,11 @@ from .domain.types import (
     TestFamily,
     ThresholdMetrics,
     TrackingStatus,
+    TrainingImage,
+    TrainingJob,
+    TrainingPlan,
+    TrainingRequest,
+    TrainingSet,
     Transcript,
     WellTable,
 )
@@ -183,6 +210,7 @@ from .pipeline import (
     resolve_plane,
 )
 from .projects import ExperimentStore, assign_fields, well_from_name
+from .registry import PRODUCTION_MODEL, ModelRegistry, model_metrics, promotion_gate, sha256_file
 from .settings import Settings
 from .store import (
     DIRECTORY_ARTIFACTS,
@@ -197,6 +225,7 @@ from .store import (
     zip_directory,
 )
 from .telemetry import TelemetrySampler, gpu_driver_version
+from .training import TrainingManager, new_training_id
 
 logger = logging.getLogger(__name__)
 
@@ -228,6 +257,15 @@ EXAMPLE_IDR_REF = "idr:6001240"
 _KEY_SUMMARY_COLUMNS = ("area_um2", "area_px", "circularity", "mean_intensity")
 QUEUE_STATS_JOBS = 50  # finished jobs the queue gauge averages over
 STORE_USAGE_TTL_S = 10.0  # the usage walk reads the whole store tree; reuse it this long
+
+# task_0015: training, model registry, active learning and the object classifier.
+CELLPOSE_PIN = "3.1.1.3"  # Cellpose version pinned for training; recorded in every ModelVersion
+TRAINING_SEED = 0
+TRAINING_VAL_FRACTION = 0.2
+CLASSIFIERS_DIR = ".classifiers"  # classifier versions (skops file + JSON sidecar) in the run store
+CLASSES_DIR = ".classes"  # per-run class columns written by apply_classifier
+ACTIVE_MAX_CANDIDATES = 60  # newest uncorrected images ranked by active learning
+ACTIVE_BASELINE_MAX_PIXELS = 2048 * 2048  # the baseline comparison runs on planes up to this size
 
 
 @dataclass(frozen=True)
@@ -477,6 +515,12 @@ class App:
         )
         self._evals = FsEvalStore(settings.resolved_runs_dir)
         self._filters = FsSavedFilterStore(settings.resolved_runs_dir)
+        self._watching = watch_store
+        self._agreement: LruCache[str, float] = LruCache(256, 256, lambda _v: 1)
+        self._registry = ModelRegistry(self._store.root, base_factory=self._base_version)
+        for engine in self._engines.values():
+            if isinstance(engine, RegistryBoundEngine):
+                engine.bind_models(self._registry.resolve)
         try:
             self._pipeline = Pipeline(
                 settings,
@@ -495,6 +539,12 @@ class App:
                 owner_id=self._store.instance_id,
                 owner_alive=self._store.owner_alive,
                 start=start_worker,
+            )
+            self._training = TrainingManager(
+                self._registry.root / "training",
+                publish=self.events.publish,
+                owner_id=self._store.instance_id,
+                owner_alive=self._store.owner_alive,
             )
             self._batches = BatchManager(
                 records_dir=self._store.root / BATCHES_DIR,
@@ -557,6 +607,7 @@ class App:
         self._store.stop_watcher()
         self._telemetry.close()
         self._batches.stop()  # no new items; the running item's job is cancelled by the job manager
+        self._training.close()  # a running worker stops at its next batch and keeps its checkpoint
         self._jobs.close()
         self._batches.close()
         self._tracker.close()  # flushes queued MLflow records of runs this process finished
@@ -1124,6 +1175,7 @@ class App:
             columns=selected,
             rows=_rows(page, selected),
             next_cursor=next_cursor(start, len(page), len(matched), digest),
+            classes=self._object_classes(run_id, [int(v) for v in page["label"]]),
         )
 
     def check_filter(self, run_id: str, filter: str | None) -> FilterCheck:
@@ -1348,11 +1400,15 @@ class App:
                 recovery=f"Reproduce its parent run {manifest.parent_run}; the edit is the file recorded in "
                 "manifest.edit (file_sha256).",
             )
-        request = SegmentRequest(
-            ref=manifest.input.ref,
-            plane=manifest.input.plane.model_copy(),
-            params=manifest.params.model_copy(deep=True),
-        )
+        params = manifest.params.model_copy(deep=True)
+        if (
+            manifest.engine is not None
+            and manifest.engine.model_version is not None
+            and params.model == PRODUCTION_MODEL
+        ):
+            # The run recorded the registry version it used; a reproduction must not follow a later promotion.
+            params = params.model_copy(update={"model": f"{PRODUCTION_MODEL}@{manifest.engine.model_version}"})
+        request = SegmentRequest(ref=manifest.input.ref, plane=manifest.input.plane.model_copy(), params=params)
         return self.start_segmentation(request, client)
 
     def reproduce_report(self, original_run: str, new_run: str) -> ReproduceReport:
@@ -2156,6 +2212,665 @@ class App:
             for info in engine.pinned_models()
         ]
 
+    # -- training, model registry, active learning (task_0015) ----------------------------------
+
+    def training_set(self, project: str | None = None) -> TrainingSet:
+        """Corrections saved in the Segmentation tab (newest ``manual-edit`` run per image and plane),
+        split by image with the fixed seed: an image's place in the order depends only on its key."""
+        prefix = _project_prefix(project)
+        newest: dict[str, RunSummary] = {}
+        for summary in self._store.list():
+            if summary.edit_source != "manual-edit" or summary.status != "succeeded":
+                continue
+            if prefix is not None and not summary.ref.casefold().startswith(prefix):
+                continue
+            key = _image_key(summary.ref, summary.plane)
+            current = newest.get(key)
+            if current is None or (summary.created_at, summary.run_id) > (current.created_at, current.run_id):
+                newest[key] = summary
+        keys = sorted(newest, key=lambda k: hashlib.sha256(f"{TRAINING_SEED}:{k}".encode()).hexdigest())
+        val_count = max(1, round(len(keys) * TRAINING_VAL_FRACTION)) if len(keys) >= TRAINING_MIN_IMAGES else 0
+        val_keys = set(keys[:val_count])
+        images: list[TrainingImage] = []
+        for key in sorted(newest):
+            manifest = self._store.get(newest[key].run_id)
+            edit = manifest.edit
+            if edit is None or manifest.parent_run is None:
+                continue
+            images.append(
+                TrainingImage(
+                    key=key,
+                    ref=manifest.input.ref,
+                    image_name=manifest.input.name,
+                    plane=manifest.input.plane,
+                    correction_run=manifest.run_id,
+                    source_run=manifest.parent_run,
+                    labels_sha256=edit.labels_sha256,
+                    objects=manifest.object_count or 0,
+                    edits=edit.added_count + edit.removed_count + edit.changed_count,
+                    diameter_px=self._source_diameter(manifest.parent_run),
+                    split="val" if key in val_keys else "train",
+                )
+            )
+        digest = hashlib.sha256(
+            json.dumps([[i.key, i.labels_sha256, i.split] for i in images], separators=(",", ":")).encode()
+        ).hexdigest()
+        ready = len(images) >= TRAINING_MIN_IMAGES
+        return TrainingSet(
+            project=project,
+            seed=TRAINING_SEED,
+            val_fraction=TRAINING_VAL_FRACTION,
+            images=images,
+            train_count=sum(1 for i in images if i.split == "train"),
+            val_count=sum(1 for i in images if i.split == "val"),
+            objects=sum(i.objects for i in images),
+            hash=digest,
+            ready=ready,
+            reason=None
+            if ready
+            else f"{len(images)} corrected image(s); Teach the model needs at least {TRAINING_MIN_IMAGES}. "
+            "Correct images in the Segmentation tab and save them as child runs.",
+        )
+
+    def plan_training(self, request: TrainingRequest) -> TrainingPlan:
+        """The split, base model and job plan of ``start_training`` without starting it (``bia train --dry-run``)."""
+        training_set = self.training_set(request.project)
+        base = self._registry.get(self._registry.state().production)
+        hp = request.hyperparameters
+        return TrainingPlan(
+            training_set=training_set,
+            base_version=base.version,
+            base_model=_describe_version(base),
+            cellpose_version=CELLPOSE_PIN,
+            hyperparameters=hp,
+            device=request.device,
+            worker_python=self._training_python(),
+            steps=[
+                f"Export {len(training_set.images)} corrected images (normalised planes and labels) to the job folder",
+                f"Fine-tune {base.version} for {hp.epochs} epochs on {training_set.train_count} train images "
+                f"(AdamW, learning rate {hp.learning_rate:g}, weight decay {hp.weight_decay:g}, batch "
+                f"{hp.batch_size}) in a worker process, device {request.device}",
+                f"Predict the {training_set.val_count} validation images with the candidate and with {base.version}",
+                "Score F1 at IoU 0.50-0.95 per image against the corrected labels and apply the frozen promotion gate",
+                "Register the result as a candidate in the model registry (a stopped run: a stopped candidate)",
+            ],
+        )
+
+    def start_training(self, request: TrainingRequest, client: str | None = None) -> TrainingJob:
+        """Teach the model (control C21): fine-tune the production model on the TrainingSet in a worker process."""
+        plan = self.plan_training(request)
+        training_set = plan.training_set
+        if not training_set.ready:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                training_set.reason or "The training set is not ready.",
+                field="project",
+                recovery="Correct more images in the Segmentation tab (Save as child run), then teach the model.",
+            )
+        engine = self._engines.get("cellpose")
+        if not isinstance(engine, RegistryBoundEngine):
+            raise BiaError(ErrorCode.MODEL_UNAVAILABLE, "The Cellpose engine is not available in this server.")
+        resolved = self._registry.resolve(f"{PRODUCTION_MODEL}@{plan.base_version}")
+        base_weights = resolved.path if resolved.path is not None else engine.base_weights()
+        job = TrainingJob(
+            training_id=new_training_id(),
+            state="starting",
+            created_at=datetime.now(UTC),
+            client=client,
+            project=request.project,
+            base_version=plan.base_version,
+            hyperparameters=plan.hyperparameters,
+            training_set_hash=training_set.hash,
+            train_images=training_set.train_count,
+            val_images=training_set.val_count,
+            worker_python=plan.worker_python,
+        )
+        directory = self._training.create(job)
+
+        def prepare() -> None:
+            try:
+                spec = self._export_training_data(training_set, directory, base_weights, plan.base_version, request)
+                self._training.launch(
+                    job.training_id,
+                    spec,
+                    plan.worker_python,
+                    lambda done, folder, finished: self._register_candidate(plan, done, folder, finished),
+                )
+            except BiaError as exc:
+                self._training.abandon(job.training_id, exc.message, exc.code)
+            except Exception as exc:
+                logger.exception("preparing training job %s failed", job.training_id)
+                self._training.abandon(job.training_id, f"{type(exc).__name__}: {exc}")
+
+        threading.Thread(target=prepare, name=f"prepare-{job.training_id}", daemon=True).start()
+        return self._training.get(job.training_id)
+
+    def training(self, training_id: str) -> TrainingJob:
+        return self._training.get(training_id)
+
+    def list_training(self, limit: int = 20) -> list[TrainingJob]:
+        _check_limit(limit, 200)
+        return self._training.list(limit)
+
+    def training_control(self, training_id: str, action: Literal["pause", "resume", "stop"]) -> TrainingJob:
+        """Pause, resume or stop a running training job (stop keeps a checkpoint: a stopped candidate)."""
+        return self._training.control(training_id, action)
+
+    def wait_training(self, training_id: str, timeout_s: float = MAX_WAIT_S) -> TrainingJob:
+        return self._training.wait(training_id, min(max(float(timeout_s), 0.0), MAX_WAIT_S))
+
+    def models(self) -> ModelsPage:
+        """Registry revision, production version, version summaries and the newest training job."""
+        state = self._registry.state()
+        runs: dict[str, int] = {}
+        for summary in self._store.list():
+            if summary.engine == "cellpose" and summary.status == "succeeded" and summary.edit_source != "manual-edit":
+                version = summary.model_version or BASE_VERSION
+                runs[version] = runs.get(version, 0) + 1
+        versions = [
+            ModelVersionSummary(
+                version=v.version,
+                status=v.status,
+                base_version=v.base_version,
+                base_model=v.base_model,
+                cellpose_version=v.cellpose_version,
+                created_at=v.created_at,
+                training_set_hash=v.training_set.hash if v.training_set else None,
+                images=len(v.training_set.images) if v.training_set else 0,
+                f1_at_50=v.candidate_metrics.f1_at_50 if v.candidate_metrics else None,
+                gate_passed=v.gate.passed if v.gate else None,
+                runs=runs.get(v.version, 0),
+                exported=v.export is not None,
+            )
+            for v in self._registry.versions()
+        ]
+        newest = self._training.active() or next(iter(self._training.list(1)), None)
+        training = (
+            newest.model_copy(update={"log": newest.log[-3:], "history": newest.history[-1:]}) if newest else None
+        )
+        return ModelsPage(
+            revision=state.revision,
+            production=state.production,
+            auto_train_after=state.auto_train_after,
+            versions=versions,
+            training=training,
+        )
+
+    def model_version(self, version: str) -> ModelVersion:
+        return self._registry.get(version)
+
+    def registry_state(self) -> RegistryState:
+        return self._registry.state()
+
+    def set_model_status(self, request: ModelStatusRequest, client: str | None = None) -> RegistryState:
+        """Promote, reject or roll back (control C22) on the registry revision the caller saw.
+
+        Promotion requires the frozen gate; promotion and rollback change the model of new runs only."""
+        state = self._registry.set_status(request.action, request.version, request.expected_revision, client)
+        logger.info(
+            "registry %s %s by %s: production %s (revision %d)",
+            request.action,
+            request.version,
+            client,
+            state.production,
+            state.revision,
+        )
+        self._publish_registry(state)
+        return state
+
+    def set_auto_train(self, request: AutoTrainRequest, client: str | None = None) -> RegistryState:
+        state = self._registry.set_auto_train(request.after, request.expected_revision, client)
+        self._publish_registry(state)
+        return state
+
+    def export_model(self, version: str) -> ModelExportInfo:
+        """Export a trained version as a bioimage.io package, validated by ``bioimageio.spec`` and self-tested
+        by the bioimageio engine on its test tensors."""
+        from .engines.bioimageio import BioimageioEngine  # leaf modules, bound at use as in build_app
+        from .engines.cellpose_export import PackageMetadata, export_package
+
+        record = self._registry.get(version)
+        if version == BASE_VERSION or record.training_set is None:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                "The base model is the published Cellpose nuclei model; only trained versions are exported.",
+                field="version",
+            )
+        engine = self._engines.get("bioimageio")
+        tester = engine if isinstance(engine, BioimageioEngine) else BioimageioEngine(self.settings)
+        meta = PackageMetadata(
+            version=record.version,
+            name=f"Cellpose nuclei fine-tuned {record.version}",
+            description=f"Cellpose {record.cellpose_version} nuclei network fine-tuned from {record.base_version} on "
+            f"{record.training_set.train_count} corrected images (Bioimage Agent Studio model registry).",
+            base_model=record.base_model,
+            cellpose_version=record.cellpose_version,
+            training_set_hash=record.training_set.hash,
+            training_data=", ".join(sorted({i.ref.rsplit("/", 1)[0] for i in record.training_set.images})),
+            diam_labels=record.diam_labels,
+        )
+        package = export_package(
+            self._registry.weights_path(version),
+            self._export_test_image(record),
+            meta,
+            self._registry.package_dir(version),
+        )
+        self_test = tester.test_package(package.path)
+        info = ModelExportInfo(
+            file=str(package.path),
+            bytes=package.bytes,
+            sha256=package.sha256,
+            format_version=package.format_version,
+            validation=package.validation,
+            self_test=self_test,
+            created_at=datetime.now(UTC),
+        )
+        self._registry.record_export(version, lambda v: v.model_copy(update={"export": info}))
+        self._publish_registry(self._registry.state())
+        return info
+
+    def model_package_path(self, version: str) -> Path:
+        record = self._registry.get(version)
+        if record.export is None or not Path(record.export.file).is_file():
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Version {version} has not been exported.",
+                field="version",
+                recovery="Export it first (Export bioimage.io package).",
+            )
+        return Path(record.export.file)
+
+    def active_learning(self, limit: int = 12, project: str | None = None) -> ActiveLearningPage:
+        """Uncorrected segmentation runs ranked by uncertainty with reasons (Active learning panel)."""
+        _check_limit(limit, 50)
+        prefix = _project_prefix(project)
+        summaries = self._store.list()
+        corrected = {_image_key(s.ref, s.plane) for s in summaries if s.edit_source == "manual-edit"}
+        newest: dict[str, RunSummary] = {}
+        for summary in summaries:
+            if summary.engine != "cellpose" or summary.status != "succeeded" or summary.edit_source == "manual-edit":
+                continue
+            if prefix is not None and not summary.ref.casefold().startswith(prefix):
+                continue
+            key = _image_key(summary.ref, summary.plane)
+            if key in corrected:
+                continue
+            current = newest.get(key)
+            if current is None or (summary.created_at, summary.run_id) > (current.created_at, current.run_id):
+                newest[key] = summary
+        chosen = sorted(newest.values(), key=lambda s: (s.created_at, s.run_id), reverse=True)[:ACTIVE_MAX_CANDIDATES]
+        candidates = [self._active_candidate(s.run_id) for s in chosen]
+        return ActiveLearningPage(items=active.rank(candidates, limit), considered=len(candidates), rule=active.RULE)
+
+    # -- object classifier (task_0015) -------------------------------------------------------------
+
+    def train_classifier(self, request: ClassifierTrainRequest, client: str | None = None) -> ClassifierVersion:
+        """Train an object classifier from clicked examples (control C23); stored in the skops format."""
+        classes = list(request.classes)
+        if len(set(classes)) != len(classes):
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "Class names must be unique.", field="classes")
+        features = list(request.features or classifier.DEFAULT_FEATURES)
+        for name in features:
+            check_column(name, field="features", units_available=False)
+        unique: dict[tuple[str, int], ClassifierExample] = {}
+        for example in request.examples:
+            if example.class_name not in classes:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT, f"Example class {example.class_name!r} is not listed.", field="examples"
+                )
+            unique[(example.run_id, example.label)] = example  # the last click on an object wins
+        run_ids = sorted({e.run_id for e in unique.values()})
+        ordered = [e for run_id in run_ids for e in unique.values() if e.run_id == run_id]
+        counts = {name: sum(1 for e in ordered if e.class_name == name) for name in classes}
+        classifier.check_examples(classes, counts)
+        rows: list[np.ndarray] = []
+        for run_id in run_ids:
+            self._succeeded(run_id, field="examples")
+            table = self._table(run_id).set_index("label", drop=False)
+            labels = [e.label for e in ordered if e.run_id == run_id]
+            missing = [label for label in labels if label not in table.index]
+            if missing:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT, f"Run {run_id} has no objects {missing[:5]}.", field="examples"
+                )
+            rows.append(classifier.feature_matrix(table.loc[labels], features))
+        x = np.concatenate(rows)
+        y = np.asarray([classes.index(e.class_name) for e in ordered], dtype=int)
+        result = classifier.fit(x, y, classes, features)
+        classifier_id = f"clf_{secrets.token_hex(6)}"
+        directory = self._store.root / CLASSIFIERS_DIR / classifier_id
+        directory.mkdir(parents=True)
+        size, digest = classifier.save(result.model, directory / "model.skops")
+        sklearn_version, skops_version = classifier.versions()
+        version = ClassifierVersion(
+            classifier_id=classifier_id,
+            name=request.name,
+            created_at=datetime.now(UTC),
+            client=client,
+            classes=classes,
+            features=features,
+            examples=ordered,
+            examples_per_class=counts,
+            held_out=result.held_out,
+            confusion=result.confusion,
+            accuracy=result.accuracy,
+            threshold=CLASSIFIER_ACCURACY_THRESHOLD,
+            passed=result.accuracy >= CLASSIFIER_ACCURACY_THRESHOLD,
+            feature_importance=result.importance,
+            seed=classifier.SEED,
+            file=ModelWeights(file="model.skops", bytes=size, sha256=digest),
+            sklearn_version=sklearn_version,
+            skops_version=skops_version,
+        )
+        # JSON sidecar of classes, features, examples and metrics beside the skops file.
+        (directory / "classifier.json").write_text(version.model_dump_json(by_alias=True, indent=2), encoding="utf-8")
+        return version
+
+    def classifiers(self) -> list[ClassifierVersion]:
+        found: list[ClassifierVersion] = []
+        for path in (self._store.root / CLASSIFIERS_DIR).glob("clf_*/classifier.json"):
+            try:
+                found.append(ClassifierVersion.model_validate_json(path.read_bytes()))
+            except (OSError, ValueError):
+                logger.warning("classifier record %s is unreadable; skipped", path)
+        return sorted(found, key=lambda c: c.created_at, reverse=True)
+
+    def classifier_version(self, classifier_id: str) -> ClassifierVersion:
+        if not re.fullmatch(r"clf_[0-9a-f]{12}", classifier_id):
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, f"Unknown classifier {classifier_id!r}.", field="classifier_id")
+        path = self._store.root / CLASSIFIERS_DIR / classifier_id / "classifier.json"
+        try:
+            return ClassifierVersion.model_validate_json(path.read_bytes())
+        except (OSError, ValueError):
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT, f"Unknown classifier {classifier_id!r}.", field="classifier_id"
+            ) from None
+
+    def apply_classifier(self, request: ClassifierApplyRequest, client: str | None = None) -> ClassifierApplyResult:
+        """Classify every object of the runs; the class column appears in their measurements."""
+        version = self.classifier_version(request.classifier_id)
+        model = classifier.load(
+            self._store.root / CLASSIFIERS_DIR / version.classifier_id / "model.skops", version.file.sha256
+        )
+        results: list[ClassFractions] = []
+        for run_id in dict.fromkeys(request.run_ids):
+            self._succeeded(run_id, field="run_ids")
+            table = self._table(run_id)
+            features = classifier.feature_matrix(table, version.features)
+            predicted = [int(v) for v in classifier.predict(model, features)] if len(table) else []
+            record = {
+                "classifier_id": version.classifier_id,
+                "name": version.name,
+                "class_names": version.classes,
+                "labels": [int(v) for v in table["label"]],
+                "classes": predicted,
+                "applied_at": datetime.now(UTC).isoformat(),
+                "client": client,
+            }
+            folder = self._store.root / CLASSES_DIR / run_id
+            folder.mkdir(parents=True, exist_ok=True)
+            partial = folder / f".{version.classifier_id}.{secrets.token_hex(4)}.partial"
+            partial.write_text(json.dumps(record), encoding="utf-8")
+            replace_with_retry(partial, folder / f"{version.classifier_id}.json")
+            results.append(_fractions(run_id, version.classifier_id, version.classes, predicted))
+        return ClassifierApplyResult(classifier_id=version.classifier_id, runs=results)
+
+    def class_fractions(self, run_ids: Sequence[str]) -> list[ClassFractions]:
+        """Per-run class counts and fractions of the newest classifier applied to each run (Experiment tab)."""
+        found: list[ClassFractions] = []
+        for run_id in dict.fromkeys(run_ids):
+            self._succeeded(run_id, field="run_ids")
+            record = self._classification(run_id)
+            if record is not None:
+                found.append(_fractions(run_id, record["classifier_id"], record["class_names"], record["classes"]))
+        return found
+
+    def _classification(self, run_id: str) -> dict[str, Any] | None:
+        """The newest classifier result stored for a run (``<runs>/.classes/<run_id>/<classifier>.json``)."""
+        newest: tuple[str, dict[str, Any]] | None = None
+        for path in (self._store.root / CLASSES_DIR / run_id).glob("clf_*.json"):
+            try:
+                data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            stamp = str(data.get("applied_at", ""))
+            if newest is None or stamp > newest[0]:
+                newest = (stamp, data)
+        return newest[1] if newest is not None else None
+
+    def _object_classes(self, run_id: str, labels: Sequence[int]) -> ObjectClasses | None:
+        record = self._classification(run_id)
+        if record is None:
+            return None
+        mapping = dict(zip(record["labels"], record["classes"], strict=True))
+        return ObjectClasses(
+            classifier_id=record["classifier_id"],
+            name=record["name"],
+            class_names=record["class_names"],
+            values=[mapping.get(int(label)) for label in labels],
+        )
+
+    # -- training internals --------------------------------------------------------------------
+
+    def _training_python(self) -> str:
+        return str(self.settings.training_python) if self.settings.training_python else sys.executable
+
+    def _base_version(self) -> ModelVersion:
+        from .engines.cellpose import NUCLEI_DIAM_MEAN, NUCLEI_WEIGHTS  # constants only; no Cellpose import
+
+        return ModelVersion(
+            version=BASE_VERSION,
+            status="production",
+            created_at=datetime(2020, 12, 1, tzinfo=UTC),
+            base_model=f"Cellpose {CELLPOSE_PIN} nuclei (pretrained)",
+            cellpose_version=CELLPOSE_PIN,
+            diam_mean=NUCLEI_DIAM_MEAN,
+            weights=ModelWeights(file=NUCLEI_WEIGHTS.name, bytes=NUCLEI_WEIGHTS.size, sha256=NUCLEI_WEIGHTS.sha256),
+        )
+
+    def _publish_registry(self, state: RegistryState) -> None:
+        self.events.publish("registry.changed", state.model_dump(mode="json", by_alias=True, exclude={"history"}))
+
+    def _source_diameter(self, run_id: str) -> float | None:
+        """Diameter a Cellpose source run used (the scale its corrected image is evaluated at)."""
+        try:
+            parent = self._store.get(run_id)
+        except BiaError:
+            return None
+        if parent.engine is None or parent.engine.name != "cellpose":
+            return None
+        value = parent.engine.effective_params.get("diameter_px")
+        return float(value) if isinstance(value, int | float) else None
+
+    def _export_training_data(
+        self,
+        training_set: TrainingSet,
+        directory: Path,
+        base_weights: Path,
+        base_version: str,
+        request: TrainingRequest,
+    ) -> dict[str, Any]:
+        data = directory / "data"
+        production = self._registry.get(base_version)
+        items: dict[str, list[dict[str, Any]]] = {"train": [], "val": []}
+        for index, image in enumerate(training_set.images):
+            manifest = self._store.get(image.correction_run)
+            plane = self._read_analysis_plane(manifest)
+            normalised, _, _, _ = normalize_plane(plane, manifest.params.norm_low, manifest.params.norm_high)
+            stem = f"{image.split}_{index}"
+            np.save(data / f"{stem}.image.npy", np.asarray(normalised, dtype=np.float32), allow_pickle=False)
+            labels = np.asarray(self._store.labels(image.correction_run), dtype=np.int32)
+            np.save(data / f"{stem}.labels.npy", labels, allow_pickle=False)
+            items[image.split].append(
+                {
+                    "key": image.key,
+                    "image": str(data / f"{stem}.image.npy"),
+                    "labels": str(data / f"{stem}.labels.npy"),
+                    "diameter": image.diameter_px,
+                }
+            )
+        defaults = SegmentationParams()
+        return {
+            "base_weights": str(base_weights),
+            "cellpose_version": CELLPOSE_PIN,
+            "device": request.device,
+            "seed": TRAINING_SEED,
+            "diam_mean": self._base_version().diam_mean,
+            # A trained production version segments at its diam_labels; the base model estimates the
+            # diameter per image (the item's diameter, from its source run).
+            "production_diameter": production.diam_labels if production.version != BASE_VERSION else None,
+            "hyperparameters": request.hyperparameters.model_dump(),
+            "eval": {
+                "flow_threshold": defaults.flow_threshold,
+                "cellprob_threshold": defaults.cellprob_threshold,
+                "min_size_px": defaults.min_size_px,
+            },
+            "train": items["train"],
+            "val": items["val"],
+        }
+
+    def _register_candidate(
+        self, plan: TrainingPlan, job: TrainingJob, directory: Path, finished: dict[str, Any]
+    ) -> ModelVersion:
+        """Score the worker's validation predictions and register the candidate (training reader thread)."""
+        spec = json.loads((directory / "spec.json").read_text(encoding="utf-8"))
+        by_key = {i.key: i for i in plan.training_set.images}
+        scores: dict[str, list[evaluation.ImageScore]] = {"production": [], "candidate": []}
+        splits = {"production": 0, "candidate": 0}
+        merges = {"production": 0, "candidate": 0}
+        per_image: list[ImageDelta] = []
+        for index, item in enumerate(spec["val"]):
+            truth = np.load(item["labels"], allow_pickle=False)
+            image = by_key[item["key"]]
+            f1: dict[str, float | None] = {}
+            for name in ("production", "candidate"):
+                predicted = np.load(directory / "pred" / f"{index}.{name}.npy", allow_pickle=False)
+                score = evaluation.score_image(truth, predicted)
+                scores[name].append(score)
+                f1[name] = evaluation.metrics(IOU_THRESHOLDS[0], score.counts[0]).f1
+                categories = evaluation.categorize(truth, predicted)
+                splits[name] += len(categories.split)
+                merges[name] += len(categories.merged)
+            candidate_f1, production_f1 = f1["candidate"], f1["production"]
+            per_image.append(
+                ImageDelta(
+                    key=image.key,
+                    image_name=image.image_name,
+                    ref=image.ref,
+                    correction_run=image.correction_run,
+                    f1_production=production_f1,
+                    f1_candidate=candidate_f1,
+                    delta=round(candidate_f1 - production_f1, 6)
+                    if candidate_f1 is not None and production_f1 is not None
+                    else None,
+                )
+            )
+        production_metrics = model_metrics(scores["production"], splits["production"], merges["production"])
+        candidate_metrics = model_metrics(scores["candidate"], splits["candidate"], merges["candidate"])
+        gate = promotion_gate(production_metrics, candidate_metrics, per_image)
+        stopped = finished.get("status") == "stopped"
+        weights = directory / "weights.pt"
+
+        def build(version: str) -> ModelVersion:
+            return ModelVersion(
+                version=version,
+                status="stopped" if stopped else "candidate",
+                created_at=datetime.now(UTC),
+                base_version=plan.base_version,
+                base_model=plan.base_model,
+                cellpose_version=CELLPOSE_PIN,
+                torch_version=finished.get("torch"),
+                device=job.device,
+                training_id=job.training_id,
+                training_set=plan.training_set,
+                hyperparameters=plan.hyperparameters,
+                epochs_done=int(finished.get("epochs_done", job.epoch)),
+                train_losses=[e.train_loss for e in job.history],
+                val_losses=[e.val_loss for e in job.history],
+                diam_mean=float(spec["diam_mean"]),
+                diam_labels=float(finished["diam_labels"]) if finished.get("diam_labels") else None,
+                weights=ModelWeights(file="weights.pt", bytes=weights.stat().st_size, sha256=sha256_file(weights)),
+                production_metrics=production_metrics,
+                candidate_metrics=candidate_metrics,
+                per_image=per_image,
+                gate=gate,
+                seconds=float(finished.get("seconds", 0.0)),
+            )
+
+        record = self._registry.register(build, weights, job.client)
+        self._publish_registry(self._registry.state())
+        return record
+
+    def _export_test_image(self, record: ModelVersion) -> np.ndarray:
+        assert record.training_set is not None
+        image = next((i for i in record.training_set.images if i.split == "val"), record.training_set.images[0])
+        manifest = self._store.get(image.correction_run)
+        normalised, _, _, _ = normalize_plane(
+            self._read_analysis_plane(manifest), manifest.params.norm_low, manifest.params.norm_high
+        )
+        return normalised
+
+    def _active_candidate(self, run_id: str) -> active.Candidate:
+        manifest = self._store.get(run_id)
+        engine = manifest.engine
+        signals = (engine.effective_params.get("uncertainty") if engine else None) or {}
+        table = self._table(run_id)
+        findings = self._qc(run_id, manifest)
+        flagged = sum(len(f.labels) for f in findings if f.flag in ("over_split_candidate", "under_merge_candidate"))
+        return active.Candidate(
+            run_id=run_id,
+            ref=manifest.input.ref,
+            image_name=manifest.input.name,
+            model_version=engine.model_version if engine else None,
+            mean_cellprob=signals.get("mean_cellprob"),
+            mean_flow_error=signals.get("mean_flow_error"),
+            baseline_f1=self._baseline_agreement(manifest),
+            areas=[float(v) for v in table["area_px"]],
+            qc_split_merge=flagged,
+        )
+
+    def _baseline_agreement(self, manifest: RunManifest) -> float | None:
+        """F1 at IoU 0.5 between the run's labels and the baseline engine on the same plane (cached per run)."""
+        engine = self._engines.get("baseline")
+        if engine is None or manifest.input.shape[0] * manifest.input.shape[1] > ACTIVE_BASELINE_MAX_PIXELS:
+            return None
+
+        def compute() -> float:
+            plane = self._cached_plane(manifest)
+            normalised, _, _, _ = normalize_plane(plane, manifest.params.norm_low, manifest.params.norm_high)
+            params = SegmentationParams(engine="baseline", min_size_px=manifest.params.min_size_px)
+            output = engine.segment(normalised, params, CancelToken(), lambda _fraction: None)
+            stats = evaluation.match_stats(self._store.labels(manifest.run_id), np.asarray(output.labels))
+            return float(stats.f1 or 0.0)
+
+        try:
+            return self._agreement.get_or_load(manifest.run_id, compute)
+        except BiaError as exc:
+            logger.info("baseline agreement of %s skipped: %s", manifest.run_id, exc.message)
+            return None
+
+    def _auto_train(self) -> None:
+        """Start training when auto-train is on and enough new corrections arrived (server process only)."""
+        try:
+            state = self._registry.state()
+            if state.auto_train_after is None or self._training.active() is not None:
+                return
+            seen: set[str] = set()
+            for job in self._training.list(200):
+                if job.version is None:
+                    continue
+                record = self._registry.get(job.version)
+                if record.training_set is not None:
+                    seen.update(i.correction_run for i in record.training_set.images)
+                    break
+            training_set = self.training_set()
+            new = [i for i in training_set.images if i.correction_run not in seen]
+            if training_set.ready and len(new) >= state.auto_train_after:
+                logger.info("auto-train: %d new corrections (threshold %d)", len(new), state.auto_train_after)
+                self.start_training(TrainingRequest(), client="auto-train")
+        except BiaError as exc:
+            logger.info("auto-train skipped: %s", exc.message)
+
     # -- MCP traffic ------------------------------------------------------------------------
 
     def record_mcp_call(self, record: McpCallRecord, exchange: McpExchange | None = None) -> None:
@@ -2292,6 +3007,8 @@ class App:
 
     def _on_run_created(self, summary: RunSummary) -> None:
         self.events.publish("run.created", summary)
+        if self._watching and summary.edit_source == "manual-edit" and summary.status == "succeeded":
+            threading.Thread(target=self._auto_train, name="auto-train", daemon=True).start()
 
     def _on_runs_removed(self, run_ids: list[str]) -> None:
         with self._usage_lock:
@@ -2300,6 +3017,8 @@ class App:
 
     def _validate_request(self, request: SegmentRequest) -> None:
         self._check_engine(request.params.engine)
+        if request.params.engine == "cellpose" and isinstance(self._engines.get("cellpose"), RegistryBoundEngine):
+            self._registry.resolve(request.params.model)  # unknown versions fail before queueing
         if request.parent_run is not None:
             self._run_or_error(request.parent_run, field="parent_run")
         with self._sources.lease(request.ref) as source:
@@ -2521,6 +3240,40 @@ def _read_small_text(path: str) -> str | None:
             return fh.read(4096)
     except OSError:
         return None
+
+
+def _project_prefix(project: str | None) -> str | None:
+    """Case-folded ``file:<project>/`` for a data-root folder (projects arrive with task_0013); ``None`` = all
+    images. Matching ignores case, as the data-root file systems of the product (Windows, macOS) do."""
+    if project is None or not project.strip():
+        return None
+    folder = project.strip().replace("\\", "/").strip("/")
+    if not folder or ".." in folder.split("/"):
+        raise BiaError(ErrorCode.INVALID_ARGUMENT, f"Invalid project folder {project!r}.", field="project")
+    return f"file:{folder}/".casefold()
+
+
+def _image_key(ref: str, plane: PlaneSelection) -> str:
+    return f"{ref}#t{plane.t}c{plane.c}z{plane.z if plane.z is not None else 'mid'}l{plane.level}"
+
+
+def _describe_version(version: ModelVersion) -> str:
+    if version.version == BASE_VERSION:
+        return version.base_model
+    return f"{version.version}: fine-tuned from {version.base_version} ({version.base_model})"
+
+
+def _fractions(run_id: str, classifier_id: str, class_names: Sequence[str], classes: Sequence[int]) -> ClassFractions:
+    counts = [sum(1 for c in classes if c == index) for index in range(len(class_names))]
+    total = len(classes)
+    return ClassFractions(
+        run_id=run_id,
+        classifier_id=classifier_id,
+        class_names=list(class_names),
+        counts=counts,
+        fractions=[round(n / total, 6) if total else 0.0 for n in counts],
+        total=total,
+    )
 
 
 def _result_params(params: SegmentationParams) -> dict[str, Any]:

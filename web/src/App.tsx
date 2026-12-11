@@ -22,6 +22,7 @@ import { MeasurementsTab } from './components/measurements/MeasurementsTab';
 import { RunsTab } from './components/runs/RunsTab';
 import { SegmentationTab } from './components/segmentation/SegmentationTab';
 import { panelElementId, tabElementId, TabRow } from './components/TabRow';
+import { TrainingTab } from './components/training/TrainingTab';
 import { TopBar } from './components/TopBar';
 import { planeForRun } from './lib/plane';
 import { useSession } from './state/session';
@@ -132,6 +133,8 @@ function ActiveTab({ tab }: { tab: TabId }) {
       return <SegmentationTab />;
     case 'measurements':
       return <MeasurementsTab />;
+    case 'training':
+      return <TrainingTab />;
     case 'runs':
       return <RunsTab />;
     case 'evaluation':

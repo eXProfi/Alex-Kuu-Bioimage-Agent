@@ -38,6 +38,8 @@ contains only the runtime web packages listed here.
 | tqdm | 4.70.1 | MPL-2.0 AND MIT | Cellpose dependency (progress output) |
 | certifi | 2026.11.20 | MPL-2.0 | CA certificate bundle |
 | Matplotlib (with contourpy, cycler, fonttools, kiwisolver, pyparsing) | 3.11.2 | Matplotlib License (PSF-based; dependencies BSD-3-Clause, BSD, MIT) | Experiment figures, SVG and PNG at 300 dpi (task_0014) |
+| scikit-learn (with joblib, threadpoolctl) | 1.10.0 (1.6.0, 3.8.0) | BSD-3-Clause | Object classifier (histogram gradient boosting, permutation importance), task_0015 |
+| skops (with prettytable, wcwidth) | 0.16.0 (3.19.0, 0.9.6) | MIT (prettytable BSD-3-Clause, wcwidth MIT) | Classifier files in the skops format with a trusted-type allow-list; pickle refused |
 
 Optional extra `tracking` (`uv sync --extra tracking`; not installed by default
 and not in the container):
@@ -149,6 +151,7 @@ unmodified; this project adds its own seeded-watershed post-processing.
 | BBBC039 v1 nuclei (evaluation fixture F3: 10 images and their annotation masks) | CC0 1.0 (https://bbbc.broadinstitute.org/BBBC039: "Copyright: CC0"). Requested citation: "We used image set BBBC039v1 Caicedo et al. 2018, available from the Broad Bioimage Benchmark Collection [Ljosa et al., Nature Methods, 2012]." Downloaded on demand by `bia fixtures fetch f3`, not redistributed |
 | BBBC013 v1 (plate fixture F5: 96 wells of U2OS FKHR-EGFP translocation, two drugs in dose series) | CC BY 3.0 (https://bbbc.broadinstitute.org/BBBC013: "licensed under a Creative Commons Attribution 3.0 Unported License by Ilya Ravkin"). Requested citation: "We used image set BBBC013v1 provided by Ilya Ravkin, available from the Broad Bioimage Benchmark Collection [Ljosa et al., Nature Methods, 2012]." Downloaded on demand by `bia fixtures fetch f5`, converted locally to OME-TIFF, not redistributed |
 | Vendor format samples of F5 (one CZI, ND2, LIF, OIR and VSI file) | CC BY 4.0, OME sample data (https://downloads.openmicroscopy.org/images/); the creator of each file is recorded in `f5/vendor/SOURCES.txt` and `groundtruth/f5_plate.json`. Downloaded on demand, not redistributed |
+| BBBC038 v1 (Data Science Bowl 2018) H&E tissue nuclei (training fixture F4: 20 images of `stage1_train.zip` and their per-object masks) | CC0 1.0 (https://bbbc.broadinstitute.org/BBBC038: "Copyright: CC0"). Requested citation: "We used image set BBBC038v1, available from the Broad Bioimage Benchmark Collection [Caicedo et al., Nature Methods, 2019]." Downloaded on demand by `bia fixtures fetch f4`, not redistributed |
 
 Fixture identities and URLs are recorded in
 [tests/fixtures/README.md](tests/fixtures/README.md).
