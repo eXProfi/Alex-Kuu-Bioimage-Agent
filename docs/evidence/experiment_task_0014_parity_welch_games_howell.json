@@ -1,0 +1,1158 @@
+[
+  {
+    "check": "No drug: wells",
+    "product": 15,
+    "reference": 15,
+    "ok": true
+  },
+  {
+    "check": "No drug: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "No drug: median",
+    "product": 0.690523,
+    "reference": 0.690523,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 0.98 nM: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 0.98 nM: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 0.98 nM: median",
+    "product": 0.765898,
+    "reference": 0.765898,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 1.95 nM: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 1.95 nM: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 1.95 nM: median",
+    "product": 0.758944,
+    "reference": 0.7589440000000001,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 3.91 nM: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 3.91 nM: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 3.91 nM: median",
+    "product": 0.9246,
+    "reference": 0.9246,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 7.81 nM: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 7.81 nM: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 7.81 nM: median",
+    "product": 1.56631,
+    "reference": 1.566315,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 15.63 nM: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 15.63 nM: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 15.63 nM: median",
+    "product": 3.43809,
+    "reference": 3.438085,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 31.25 nM: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 31.25 nM: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 31.25 nM: median",
+    "product": 4.24657,
+    "reference": 4.246565,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 62.5 nM: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 62.5 nM: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 62.5 nM: median",
+    "product": 4.36034,
+    "reference": 4.360335,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 125 nM: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 125 nM: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 125 nM: median",
+    "product": 4.29242,
+    "reference": 4.292415,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 150 nM: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 150 nM: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 150 nM: median",
+    "product": 4.35913,
+    "reference": 4.359125000000001,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 250 nM: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 250 nM: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 250 nM: median",
+    "product": 4.20223,
+    "reference": 4.20223,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.31 \u00b5M: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.31 \u00b5M: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.31 \u00b5M: median",
+    "product": 0.786302,
+    "reference": 0.7863020000000001,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.63 \u00b5M: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.63 \u00b5M: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.63 \u00b5M: median",
+    "product": 0.752644,
+    "reference": 0.7526435,
+    "ok": true
+  },
+  {
+    "check": "LY294002 1.25 \u00b5M: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "LY294002 1.25 \u00b5M: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "LY294002 1.25 \u00b5M: median",
+    "product": 0.894081,
+    "reference": 0.8940809999999999,
+    "ok": true
+  },
+  {
+    "check": "LY294002 2.5 \u00b5M: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "LY294002 2.5 \u00b5M: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "LY294002 2.5 \u00b5M: median",
+    "product": 1.29568,
+    "reference": 1.29568,
+    "ok": true
+  },
+  {
+    "check": "LY294002 5 \u00b5M: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "LY294002 5 \u00b5M: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "LY294002 5 \u00b5M: median",
+    "product": 2.85291,
+    "reference": 2.8529099999999996,
+    "ok": true
+  },
+  {
+    "check": "LY294002 10 \u00b5M: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "LY294002 10 \u00b5M: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "LY294002 10 \u00b5M: median",
+    "product": 4.16653,
+    "reference": 4.166525,
+    "ok": true
+  },
+  {
+    "check": "LY294002 20 \u00b5M: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "LY294002 20 \u00b5M: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "LY294002 20 \u00b5M: median",
+    "product": 4.42134,
+    "reference": 4.421335,
+    "ok": true
+  },
+  {
+    "check": "LY294002 40 \u00b5M: wells",
+    "product": 4,
+    "reference": 4,
+    "ok": true
+  },
+  {
+    "check": "LY294002 40 \u00b5M: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "LY294002 40 \u00b5M: median",
+    "product": 4.52821,
+    "reference": 4.52821,
+    "ok": true
+  },
+  {
+    "check": "LY294002 80 \u00b5M: wells",
+    "product": 6,
+    "reference": 6,
+    "ok": true
+  },
+  {
+    "check": "LY294002 80 \u00b5M: tested",
+    "product": true,
+    "reference": true,
+    "ok": true
+  },
+  {
+    "check": "LY294002 80 \u00b5M: median",
+    "product": 4.4575,
+    "reference": 4.4575,
+    "ok": true
+  },
+  {
+    "check": "Welch F",
+    "product": 408.614,
+    "reference": 408.61417081578924,
+    "ok": true
+  },
+  {
+    "check": "Welch df2",
+    "product": 23.153,
+    "reference": 23.15295174375939,
+    "ok": true
+  },
+  {
+    "check": "Welch p",
+    "product": 8.51142e-25,
+    "reference": 8.511420347079903e-25,
+    "ok": true
+  },
+  {
+    "check": "comparisons",
+    "product": [
+      "LY294002 0.31 \u00b5M",
+      "LY294002 0.63 \u00b5M",
+      "LY294002 1.25 \u00b5M",
+      "LY294002 10 \u00b5M",
+      "LY294002 2.5 \u00b5M",
+      "LY294002 20 \u00b5M",
+      "LY294002 40 \u00b5M",
+      "LY294002 5 \u00b5M",
+      "LY294002 80 \u00b5M",
+      "Wortmannin 0.98 nM",
+      "Wortmannin 1.95 nM",
+      "Wortmannin 125 nM",
+      "Wortmannin 15.63 nM",
+      "Wortmannin 150 nM",
+      "Wortmannin 250 nM",
+      "Wortmannin 3.91 nM",
+      "Wortmannin 31.25 nM",
+      "Wortmannin 62.5 nM",
+      "Wortmannin 7.81 nM"
+    ],
+    "reference": [
+      "LY294002 0.31 \u00b5M",
+      "LY294002 0.63 \u00b5M",
+      "LY294002 1.25 \u00b5M",
+      "LY294002 10 \u00b5M",
+      "LY294002 2.5 \u00b5M",
+      "LY294002 20 \u00b5M",
+      "LY294002 40 \u00b5M",
+      "LY294002 5 \u00b5M",
+      "LY294002 80 \u00b5M",
+      "Wortmannin 0.98 nM",
+      "Wortmannin 1.95 nM",
+      "Wortmannin 125 nM",
+      "Wortmannin 15.63 nM",
+      "Wortmannin 150 nM",
+      "Wortmannin 250 nM",
+      "Wortmannin 3.91 nM",
+      "Wortmannin 31.25 nM",
+      "Wortmannin 62.5 nM",
+      "Wortmannin 7.81 nM"
+    ],
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 0.98 nM: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 0.98 nM: median difference",
+    "product": 0.075375,
+    "reference": 0.07537499999999997,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 0.98 nM: p",
+    "product": 0.965845,
+    "reference": 0.965844503919802,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 0.98 nM: p adjusted",
+    "product": 0.965845,
+    "reference": 0.965844503919802,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 0.98 nM: Cliff's delta",
+    "product": 0.433333,
+    "reference": 0.43333333333333335,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 1.95 nM: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 1.95 nM: median difference",
+    "product": 0.068421,
+    "reference": 0.06842100000000007,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 1.95 nM: p",
+    "product": 0.407922,
+    "reference": 0.40792178171433147,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 1.95 nM: p adjusted",
+    "product": 0.407922,
+    "reference": 0.40792178171433147,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 1.95 nM: Cliff's delta",
+    "product": 0.533333,
+    "reference": 0.5333333333333334,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 3.91 nM: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 3.91 nM: median difference",
+    "product": 0.234077,
+    "reference": 0.23407699999999998,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 3.91 nM: p",
+    "product": 2.76783e-07,
+    "reference": 2.7678327552127513e-07,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 3.91 nM: p adjusted",
+    "product": 2.76783e-07,
+    "reference": 2.7678327552127513e-07,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 3.91 nM: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 7.81 nM: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 7.81 nM: median difference",
+    "product": 0.875792,
+    "reference": 0.8757919999999999,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 7.81 nM: p",
+    "product": 0.0586791,
+    "reference": 0.05867912058937952,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 7.81 nM: p adjusted",
+    "product": 0.0586791,
+    "reference": 0.05867912058937952,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 7.81 nM: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 15.63 nM: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 15.63 nM: median difference",
+    "product": 2.74756,
+    "reference": 2.7475620000000003,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 15.63 nM: p",
+    "product": 0.00554012,
+    "reference": 0.005540117931886579,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 15.63 nM: p adjusted",
+    "product": 0.00554012,
+    "reference": 0.005540117931886579,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 15.63 nM: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 31.25 nM: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 31.25 nM: median difference",
+    "product": 3.55604,
+    "reference": 3.5560420000000006,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 31.25 nM: p",
+    "product": 0.00120096,
+    "reference": 0.001200962143565465,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 31.25 nM: p adjusted",
+    "product": 0.00120096,
+    "reference": 0.001200962143565465,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 31.25 nM: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 62.5 nM: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 62.5 nM: median difference",
+    "product": 3.66981,
+    "reference": 3.6698120000000003,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 62.5 nM: p",
+    "product": 0.000447383,
+    "reference": 0.0004473829939884988,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 62.5 nM: p adjusted",
+    "product": 0.000447383,
+    "reference": 0.0004473829939884988,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 62.5 nM: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 125 nM: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 125 nM: median difference",
+    "product": 3.60189,
+    "reference": 3.6018920000000003,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 125 nM: p",
+    "product": 0.00143325,
+    "reference": 0.001433254738702594,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 125 nM: p adjusted",
+    "product": 0.00143325,
+    "reference": 0.001433254738702594,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 125 nM: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 150 nM: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 150 nM: median difference",
+    "product": 3.6686,
+    "reference": 3.668602000000001,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 150 nM: p",
+    "product": 0.000510858,
+    "reference": 0.0005108584095413482,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 150 nM: p adjusted",
+    "product": 0.000510858,
+    "reference": 0.0005108584095413482,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 150 nM: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 250 nM: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 250 nM: median difference",
+    "product": 3.51171,
+    "reference": 3.5117070000000004,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 250 nM: p",
+    "product": 0.000643465,
+    "reference": 0.000643464521842052,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 250 nM: p adjusted",
+    "product": 0.000643465,
+    "reference": 0.000643464521842052,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin 250 nM: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.31 \u00b5M: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.31 \u00b5M: median difference",
+    "product": 0.095779,
+    "reference": 0.09577900000000006,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.31 \u00b5M: p",
+    "product": 0.209316,
+    "reference": 0.20931560700695473,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.31 \u00b5M: p adjusted",
+    "product": 0.209316,
+    "reference": 0.20931560700695473,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.31 \u00b5M: Cliff's delta",
+    "product": 0.733333,
+    "reference": 0.7333333333333334,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.63 \u00b5M: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.63 \u00b5M: median difference",
+    "product": 0.0621205,
+    "reference": 0.06212050000000002,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.63 \u00b5M: p",
+    "product": 0.357182,
+    "reference": 0.3571819702625012,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.63 \u00b5M: p adjusted",
+    "product": 0.357182,
+    "reference": 0.3571819702625012,
+    "ok": true
+  },
+  {
+    "check": "LY294002 0.63 \u00b5M: Cliff's delta",
+    "product": 0.433333,
+    "reference": 0.43333333333333335,
+    "ok": true
+  },
+  {
+    "check": "LY294002 1.25 \u00b5M: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "LY294002 1.25 \u00b5M: median difference",
+    "product": 0.203558,
+    "reference": 0.2035579999999999,
+    "ok": true
+  },
+  {
+    "check": "LY294002 1.25 \u00b5M: p",
+    "product": 0.0661875,
+    "reference": 0.06618752166385822,
+    "ok": true
+  },
+  {
+    "check": "LY294002 1.25 \u00b5M: p adjusted",
+    "product": 0.0661875,
+    "reference": 0.06618752166385822,
+    "ok": true
+  },
+  {
+    "check": "LY294002 1.25 \u00b5M: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "LY294002 2.5 \u00b5M: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "LY294002 2.5 \u00b5M: median difference",
+    "product": 0.605157,
+    "reference": 0.605157,
+    "ok": true
+  },
+  {
+    "check": "LY294002 2.5 \u00b5M: p",
+    "product": 0.146387,
+    "reference": 0.1463867231042043,
+    "ok": true
+  },
+  {
+    "check": "LY294002 2.5 \u00b5M: p adjusted",
+    "product": 0.146387,
+    "reference": 0.1463867231042043,
+    "ok": true
+  },
+  {
+    "check": "LY294002 2.5 \u00b5M: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "LY294002 5 \u00b5M: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "LY294002 5 \u00b5M: median difference",
+    "product": 2.16239,
+    "reference": 2.162387,
+    "ok": true
+  },
+  {
+    "check": "LY294002 5 \u00b5M: p",
+    "product": 0.00211186,
+    "reference": 0.0021118605509979904,
+    "ok": true
+  },
+  {
+    "check": "LY294002 5 \u00b5M: p adjusted",
+    "product": 0.00211186,
+    "reference": 0.0021118605509979904,
+    "ok": true
+  },
+  {
+    "check": "LY294002 5 \u00b5M: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "LY294002 10 \u00b5M: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "LY294002 10 \u00b5M: median difference",
+    "product": 3.476,
+    "reference": 3.4760020000000003,
+    "ok": true
+  },
+  {
+    "check": "LY294002 10 \u00b5M: p",
+    "product": 0.000762462,
+    "reference": 0.0007624616573723708,
+    "ok": true
+  },
+  {
+    "check": "LY294002 10 \u00b5M: p adjusted",
+    "product": 0.000762462,
+    "reference": 0.0007624616573723708,
+    "ok": true
+  },
+  {
+    "check": "LY294002 10 \u00b5M: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "LY294002 20 \u00b5M: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "LY294002 20 \u00b5M: median difference",
+    "product": 3.73081,
+    "reference": 3.7308120000000002,
+    "ok": true
+  },
+  {
+    "check": "LY294002 20 \u00b5M: p",
+    "product": 0.000339989,
+    "reference": 0.00033998939647794657,
+    "ok": true
+  },
+  {
+    "check": "LY294002 20 \u00b5M: p adjusted",
+    "product": 0.000339989,
+    "reference": 0.00033998939647794657,
+    "ok": true
+  },
+  {
+    "check": "LY294002 20 \u00b5M: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "LY294002 40 \u00b5M: n wells",
+    "product": [
+      4,
+      15
+    ],
+    "reference": [
+      4,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "LY294002 40 \u00b5M: median difference",
+    "product": 3.83769,
+    "reference": 3.837687,
+    "ok": true
+  },
+  {
+    "check": "LY294002 40 \u00b5M: p",
+    "product": 0.00126488,
+    "reference": 0.0012648848268215218,
+    "ok": true
+  },
+  {
+    "check": "LY294002 40 \u00b5M: p adjusted",
+    "product": 0.00126488,
+    "reference": 0.0012648848268215218,
+    "ok": true
+  },
+  {
+    "check": "LY294002 40 \u00b5M: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "LY294002 80 \u00b5M: n wells",
+    "product": [
+      6,
+      15
+    ],
+    "reference": [
+      6,
+      15
+    ],
+    "ok": true
+  },
+  {
+    "check": "LY294002 80 \u00b5M: median difference",
+    "product": 3.76698,
+    "reference": 3.766977,
+    "ok": true
+  },
+  {
+    "check": "LY294002 80 \u00b5M: p",
+    "product": 6.01935e-07,
+    "reference": 6.019347033037192e-07,
+    "ok": true
+  },
+  {
+    "check": "LY294002 80 \u00b5M: p adjusted",
+    "product": 6.01935e-07,
+    "reference": 6.019347033037192e-07,
+    "ok": true
+  },
+  {
+    "check": "LY294002 80 \u00b5M: Cliff's delta",
+    "product": 1.0,
+    "reference": 1.0,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin: fit wells",
+    "product": 40,
+    "reference": 40,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin: IC50",
+    "product": 11.0681,
+    "reference": 11.068116404652534,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin: CI low",
+    "product": 10.2593,
+    "reference": 10.259348256179186,
+    "ok": true
+  },
+  {
+    "check": "Wortmannin: CI high",
+    "product": 11.9406,
+    "reference": 11.940641616601239,
+    "ok": true
+  },
+  {
+    "check": "LY294002: fit wells",
+    "product": 38,
+    "reference": 38,
+    "ok": true
+  },
+  {
+    "check": "LY294002: IC50",
+    "product": 4.69494,
+    "reference": 4.694941121649551,
+    "ok": true
+  },
+  {
+    "check": "LY294002: CI low",
+    "product": 4.41017,
+    "reference": 4.410176470923969,
+    "ok": true
+  },
+  {
+    "check": "LY294002: CI high",
+    "product": 4.99809,
+    "reference": 4.998092997203321,
+    "ok": true
+  }
+]

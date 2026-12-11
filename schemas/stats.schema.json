@@ -1,0 +1,763 @@
+{
+  "$defs": {
+    "Comparison": {
+      "additionalProperties": false,
+      "properties": {
+        "cliffs_delta": {
+          "description": "P(x > y) − P(x < y), condition x against reference y",
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Cliffs Delta",
+          "type": "number"
+        },
+        "condition": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "title": "Condition",
+          "type": "string"
+        },
+        "magnitude": {
+          "enum": [
+            "negligible",
+            "small",
+            "medium",
+            "large"
+          ],
+          "title": "Magnitude",
+          "type": "string"
+        },
+        "median_difference": {
+          "description": "Median of the condition's wells minus the reference median",
+          "title": "Median Difference",
+          "type": "number"
+        },
+        "n": {
+          "minimum": 0,
+          "title": "N",
+          "type": "integer"
+        },
+        "n_reference": {
+          "minimum": 0,
+          "title": "N Reference",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "p_adjusted": {
+          "description": "Holm-adjusted (Dunn) or Games–Howell family-wise p",
+          "title": "P Adjusted",
+          "type": "number"
+        },
+        "p_value": {
+          "description": "Unadjusted two-sided p (Dunn z test or Games–Howell)",
+          "title": "P Value",
+          "type": "number"
+        },
+        "reference": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "title": "Reference",
+          "type": "string"
+        },
+        "significance": {
+          "enum": [
+            "ns",
+            "*",
+            "**",
+            "***"
+          ],
+          "title": "Significance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "condition",
+        "name",
+        "reference",
+        "n",
+        "n_reference",
+        "median_difference",
+        "cliffs_delta",
+        "magnitude",
+        "p_value",
+        "p_adjusted",
+        "significance"
+      ],
+      "title": "Comparison",
+      "type": "object"
+    },
+    "DoseResponseFit": {
+      "additionalProperties": false,
+      "description": "Four-parameter logistic fit of per-well values against log10 concentration.",
+      "properties": {
+        "bottom": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bottom"
+        },
+        "ci_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ci High"
+        },
+        "ci_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ci Low"
+        },
+        "ci_method": {
+          "description": "How the 95 % confidence interval was computed",
+          "title": "Ci Method",
+          "type": "string"
+        },
+        "compound": {
+          "title": "Compound",
+          "type": "string"
+        },
+        "hill": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hill"
+        },
+        "ic50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Half-maximal concentration (IC50/EC50) in `unit`",
+          "title": "Ic50"
+        },
+        "log10_ic50_se": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Log10 Ic50 Se"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why no fit was reported",
+          "title": "Message"
+        },
+        "n_concentrations": {
+          "minimum": 0,
+          "title": "N Concentrations",
+          "type": "integer"
+        },
+        "n_wells": {
+          "minimum": 0,
+          "title": "N Wells",
+          "type": "integer"
+        },
+        "r_squared": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "R Squared"
+        },
+        "top": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Top"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "required": [
+        "compound",
+        "n_wells",
+        "n_concentrations",
+        "ci_method"
+      ],
+      "title": "DoseResponseFit",
+      "type": "object"
+    },
+    "ExclusionNote": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "well": {
+          "description": "Row letter and two-digit column, e.g. B03",
+          "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+          "title": "Well",
+          "type": "string"
+        }
+      },
+      "required": [
+        "well",
+        "reason"
+      ],
+      "title": "ExclusionNote",
+      "type": "object"
+    },
+    "GroupStats": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "title": "Condition",
+          "type": "string"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean"
+        },
+        "median": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Median"
+        },
+        "n_excluded": {
+          "minimum": 0,
+          "title": "N Excluded",
+          "type": "integer"
+        },
+        "n_objects": {
+          "minimum": 0,
+          "title": "N Objects",
+          "type": "integer"
+        },
+        "n_wells": {
+          "description": "Wells analysed (excluded wells do not count)",
+          "minimum": 0,
+          "title": "N Wells",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "q1": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q1"
+        },
+        "q3": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q3"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the condition is descriptive only",
+          "title": "Reason"
+        },
+        "sd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sd"
+        },
+        "tested": {
+          "description": "Part of the inferential test (at least 3 wells)",
+          "title": "Tested",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "condition",
+        "name",
+        "n_wells",
+        "n_excluded",
+        "n_objects",
+        "tested"
+      ],
+      "title": "GroupStats",
+      "type": "object"
+    },
+    "OmnibusTest": {
+      "additionalProperties": false,
+      "properties": {
+        "df1": {
+          "title": "Df1",
+          "type": "number"
+        },
+        "df2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Df2"
+        },
+        "groups": {
+          "minimum": 2,
+          "title": "Groups",
+          "type": "integer"
+        },
+        "p_value": {
+          "title": "P Value",
+          "type": "number"
+        },
+        "statistic": {
+          "title": "Statistic",
+          "type": "number"
+        },
+        "test": {
+          "enum": [
+            "kruskal_wallis",
+            "welch_anova"
+          ],
+          "title": "Test",
+          "type": "string"
+        }
+      },
+      "required": [
+        "test",
+        "statistic",
+        "df1",
+        "p_value",
+        "groups"
+      ],
+      "title": "OmnibusTest",
+      "type": "object"
+    },
+    "QcCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "id": {
+          "enum": [
+            "focus",
+            "count_outliers",
+            "edge_effect"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "warn",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "threshold": {
+          "description": "Rule the value is checked against",
+          "title": "Threshold",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "wells": {
+          "description": "Flagged wells still included (suggested exclusions); flagged wells already excluded are named in detail",
+          "items": {
+            "description": "Row letter and two-digit column, e.g. B03",
+            "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+            "type": "string"
+          },
+          "title": "Wells",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "threshold",
+        "detail"
+      ],
+      "title": "QcCheck",
+      "type": "object"
+    },
+    "StatsFiles": {
+      "additionalProperties": false,
+      "description": "Figures and exports of one result: ``uri`` + name is the MCP resource, ``url`` + name the REST path.",
+      "properties": {
+        "exports": {
+          "description": "per_well.csv, tidy.csv, objects.csv, methods.txt",
+          "items": {
+            "type": "string"
+          },
+          "title": "Exports",
+          "type": "array"
+        },
+        "figures": {
+          "description": "Figure files: SVG and PNG (300 dpi)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Figures",
+          "type": "array"
+        },
+        "key": {
+          "description": "Result key (revision, metric, test and input digest)",
+          "title": "Key",
+          "type": "string"
+        },
+        "screen": {
+          "description": "Dark-theme SVGs of the Studio's Results panel (same data as the figures; not exports)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Screen",
+          "type": "array"
+        },
+        "uri": {
+          "description": "bia:// resource prefix, e.g. bia://experiments/{id}/files/{key}/",
+          "title": "Uri",
+          "type": "string"
+        },
+        "url": {
+          "description": "REST prefix, e.g. /api/experiments/{id}/files/{key}/",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "uri",
+        "url",
+        "figures",
+        "exports"
+      ],
+      "title": "StatsFiles",
+      "type": "object"
+    }
+  },
+  "$id": "urn:bioimage-agent:schema:bia.stats/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``bia.stats/1``: per-well group comparison of one experiment revision (complete over REST and CLI; the\nMCP tool shortens it to 16 KiB when needed and sets ``truncated``).",
+  "properties": {
+    "alpha": {
+      "default": 0.05,
+      "title": "Alpha",
+      "type": "number"
+    },
+    "batch_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Batch Id"
+    },
+    "comparisons": {
+      "items": {
+        "$ref": "#/$defs/Comparison"
+      },
+      "title": "Comparisons",
+      "type": "array"
+    },
+    "correction": {
+      "enum": [
+        "holm",
+        "games_howell"
+      ],
+      "title": "Correction",
+      "type": "string"
+    },
+    "dose_response": {
+      "items": {
+        "$ref": "#/$defs/DoseResponseFit"
+      },
+      "title": "Dose Response",
+      "type": "array"
+    },
+    "exclusions": {
+      "items": {
+        "$ref": "#/$defs/ExclusionNote"
+      },
+      "title": "Exclusions",
+      "type": "array"
+    },
+    "experiment_id": {
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "files": {
+      "$ref": "#/$defs/StatsFiles"
+    },
+    "groups": {
+      "items": {
+        "$ref": "#/$defs/GroupStats"
+      },
+      "title": "Groups",
+      "type": "array"
+    },
+    "methods_text": {
+      "title": "Methods Text",
+      "type": "string"
+    },
+    "metric": {
+      "enum": [
+        "marker_ratio",
+        "marker_mean",
+        "positive_pct",
+        "count",
+        "area"
+      ],
+      "title": "Metric",
+      "type": "string"
+    },
+    "metric_label": {
+      "title": "Metric Label",
+      "type": "string"
+    },
+    "metric_unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Metric Unit"
+    },
+    "notes": {
+      "description": "Assumptions and refusals in plain language",
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "omnibus": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OmnibusTest"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "positive_threshold": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Marker threshold used for positive_pct",
+      "title": "Positive Threshold"
+    },
+    "qc": {
+      "items": {
+        "$ref": "#/$defs/QcCheck"
+      },
+      "title": "Qc",
+      "type": "array"
+    },
+    "reference": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reference"
+    },
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "schema": {
+      "const": "bia.stats/1",
+      "default": "bia.stats/1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "test_family": {
+      "enum": [
+        "kruskal_dunn",
+        "welch_games_howell"
+      ],
+      "title": "Test Family",
+      "type": "string"
+    },
+    "truncated": {
+      "default": false,
+      "description": "True only in a size-limited MCP result: some conditions or the Methods text were left out; the complete result is files.uri + result.json",
+      "title": "Truncated",
+      "type": "boolean"
+    },
+    "unit_of_analysis": {
+      "const": "well",
+      "default": "well",
+      "title": "Unit Of Analysis",
+      "type": "string"
+    },
+    "wells_analysed": {
+      "description": "Assigned, not excluded, with at least one analysed image",
+      "minimum": 0,
+      "title": "Wells Analysed",
+      "type": "integer"
+    },
+    "wells_total": {
+      "description": "Assigned wells",
+      "minimum": 0,
+      "title": "Wells Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "experiment_id",
+    "revision",
+    "metric",
+    "metric_label",
+    "test_family",
+    "correction",
+    "wells_total",
+    "wells_analysed",
+    "groups",
+    "comparisons",
+    "dose_response",
+    "qc",
+    "exclusions",
+    "notes",
+    "methods_text",
+    "files"
+  ],
+  "title": "bia.stats/1",
+  "type": "object"
+}

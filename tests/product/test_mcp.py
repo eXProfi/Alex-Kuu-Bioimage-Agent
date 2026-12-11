@@ -68,6 +68,8 @@ from bioimage_agent.domain.types import (
     RunSummary,
     SegmentationParams,
     SegmentRequest,
+    StatsMetric,
+    TestFamily,
 )
 from bioimage_agent.mcp_server import build_mcp_server
 from bioimage_agent.mcp_server.catalog import INSTRUCTIONS, TOOL_NAMES, TOOLS
@@ -424,6 +426,7 @@ def test_schemas_match_argument_models() -> None:
             "measurements",
             "segment_batch",
             "compare_runs",
+            "experiment_stats",
         )
     )
     for spec in TOOLS.values():
@@ -459,6 +462,9 @@ def test_schemas_match_argument_models() -> None:
     assert TOOLS["job"].input_schema["properties"]["timeout_s"]["maximum"] == 30
     assert TOOLS["job"].input_schema["properties"]["action"]["enum"] == ["status", "wait", "cancel"]
     assert TOOLS["segment"].input_schema["properties"]["engine"]["enum"] == list(get_args(EngineName))
+    stats = TOOLS["experiment_stats"].input_schema["properties"]
+    assert stats["metric"]["enum"] == list(get_args(StatsMetric))
+    assert stats["test_family"]["enum"] == list(get_args(TestFamily))
 
 
 @pytest.mark.anyio
@@ -691,8 +697,9 @@ async def test_resources_templates_reads_and_errors(settings: Settings) -> None:
         "bia://runs/{run_id}/measurements.csv",
         "bia://runs/{run_id}/overlay.png",
         "bia://runs/{run_id}/manifest.json",
+        "bia://experiments/{experiment_id}/files/{key}/{name}",
     ]
-    assert [t.mime_type for t in templates.resource_templates] == ["text/csv", "image/png", "application/json"]
+    assert [t.mime_type for t in templates.resource_templates] == ["text/csv", "image/png", "application/json", None]
     assert len(listed.resources) == 9 and listed.resources[0].uri.startswith("bia://runs/run_")
 
     (manifest_contents,) = manifest.contents

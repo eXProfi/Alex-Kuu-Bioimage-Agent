@@ -1,0 +1,7 @@
+
+Running 2 tests using 1 worker
+
+  ok 1 [chromium] › e2e\experiment.spec.ts:109:1 › Experiment: painting equals the layout CSV import and Ctrl+Z undoes (7.6s)
+  ok 2 [chromium] › e2e\experiment.spec.ts:159:1 › Experiment W7 on F5: import, analysis, statistics, exclusion with reason, exports and a stale revision (3.9m)
+
+  2 passed (4.1m)

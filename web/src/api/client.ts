@@ -6,6 +6,18 @@
 
 import { encodeChannels } from '../lib/tileGeometry';
 import type {
+  AnalyzeExperimentRequest,
+  CreateExperimentRequest,
+  Experiment,
+  ExperimentEdit,
+  ExperimentSummary,
+  PlateFixtureInfo,
+  PlateImportPreview,
+  PlateImportRequest,
+  StatsMetric,
+  StatsResult,
+  TestFamily,
+  WellTable,
   BatchInfo,
   BatchRequest,
   BatchSummary,
@@ -262,6 +274,18 @@ export const api = {
   batch: (batchId: string, signal?: AbortSignal) => request<BatchInfo>('GET', `/api/batches/${enc(batchId)}`, { signal }),
   startBatch: (body: BatchRequest) => request<BatchInfo>('POST', '/api/batches', { body }),
   cancelBatch: (batchId: string) => request<BatchInfo>('POST', `/api/batches/${enc(batchId)}/cancel`),
+  experiments: (signal?: AbortSignal) => request<ExperimentSummary[]>('GET', '/api/experiments', { signal }),
+  experiment: (id: string, signal?: AbortSignal) => request<Experiment>('GET', `/api/experiments/${enc(id)}`, { signal }),
+  createExperiment: (body: CreateExperimentRequest) => request<Experiment>('POST', '/api/experiments', { body }),
+  editExperiment: (id: string, body: ExperimentEdit) => request<Experiment>('POST', `/api/experiments/${enc(id)}/edit`, { body }),
+  importPreview: (id: string, body: PlateImportRequest) =>
+    request<PlateImportPreview>('POST', `/api/experiments/${enc(id)}/import-preview`, { body }),
+  analyzeExperiment: (id: string, body: AnalyzeExperimentRequest) =>
+    request<BatchInfo>('POST', `/api/experiments/${enc(id)}/analyze`, { body }),
+  experimentWells: (id: string, signal?: AbortSignal) => request<WellTable>('GET', `/api/experiments/${enc(id)}/wells`, { signal }),
+  experimentStats: (id: string, query: { metric?: StatsMetric | undefined; test_family: TestFamily }, signal?: AbortSignal) =>
+    request<StatsResult>('GET', `/api/experiments/${enc(id)}/stats`, { query, signal }),
+  plateFixture: (signal?: AbortSignal) => request<PlateFixtureInfo>('GET', '/api/fixtures/f5', { signal }),
 };
 
 export const urls = {
@@ -285,6 +309,10 @@ export const urls = {
   qcThumbnail: (runId: string, index: number): string => `/api/runs/${enc(runId)}/qc/${index}/thumbnail`,
   evalArtifact: (evalId: string, name: string): string => `/api/evaluations/${enc(evalId)}/artifacts/${enc(name)}`,
   batchSummaryCsv: (batchId: string): string => `/api/batches/${enc(batchId)}/summary.csv`,
+  experimentLayoutCsv: (id: string): string => `/api/experiments/${enc(id)}/layout.csv`,
+  /** A figure or export of a statistics result (`files.url` + name); `download` asks for an attachment. */
+  experimentFile: (filesUrl: string, name: string, download = false): string =>
+    `${filesUrl}${enc(name)}${download ? '?download=true' : ''}`,
   /** Event stream URL: live events only without `since`; buffered events after `since` first otherwise. */
   events: (since: number | null): string => {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

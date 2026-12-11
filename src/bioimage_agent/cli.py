@@ -44,15 +44,20 @@ from bioimage_agent.domain.errors import (
     label_file_too_large,
 )
 from bioimage_agent.domain.types import (
+    AnalyzeExperimentRequest,
     BatchInfo,
     BatchRequest,
     BatchSummary,
     CompareReport,
+    CreateExperimentRequest,
     DiameterEstimate,
     DiameterRequest,
     EvalReport,
     EvalSummary,
     EvaluateRequest,
+    Experiment,
+    ExperimentEdit,
+    ExperimentSummary,
     GroundTruthInfo,
     ImageMetadata,
     ImagePage,
@@ -61,10 +66,15 @@ from bioimage_agent.domain.types import (
     ModelPullReport,
     Overview,
     PinnedModelInfo,
+    PlateFixtureInfo,
+    PlateImportPreview,
     ReproduceReport,
     RunManifest,
     RunPage,
     SegmentRequest,
+    StatsResult,
+    WellImage,
+    WellTable,
 )
 from bioimage_agent.logging_setup import configure_logging
 from bioimage_agent.settings import Settings
@@ -926,13 +936,371 @@ def fixtures_list(json_out: JsonFlag = False) -> None:
 
 @fixtures_cli.command("fetch")
 def fixtures_fetch(
-    set_id: Annotated[str, typer.Argument(help="Ground-truth set ID, e.g. f3.")],
+    set_id: Annotated[str, typer.Argument(help="Ground-truth set ID (e.g. f3) or f5 (multiwell plate).")],
     json_out: JsonFlag = False,
 ) -> None:
-    """Download the pinned images and masks of a set into the data root; every file is SHA-256 checked."""
+    """Download the pinned files of a fixture into the data root; every file is SHA-256 checked.
+
+    f5 is the experiment-statistics fixture (task_0014): a public 96-well dose-response
+    plate with its layout CSV, plus one licensed sample per vendor format (CZI, ND2,
+    LIF, OIR, VSI).
+    """
     with _embedded_app(json_out) as bia:
+        if set_id.strip().lower() == "f5":
+            plate = bia.fetch_plate_fixture(progress=None if json_out else _err)
+            _output(plate, json_out, _print_plate_fixture)
+            return
         info = bia.fetch_ground_truth(set_id, progress=None if json_out else _err)
         _output([info], json_out, _print_ground_truth)
+
+
+def _print_plate_fixture(info: PlateFixtureInfo) -> None:
+    typer.echo(f"{info.id}: {info.name} ({info.licence}); {'ready' if info.ready else 'incomplete'}")
+    typer.echo(f"  plate: {info.plate_folder} ({info.plate_images}/{info.plate_expected} images)")
+    typer.echo(f"  layout: {info.layout_csv}")
+    rows = [(f.format, f.ref, "yes" if f.present else "no", f.licence) for f in info.samples]
+    typer.echo(_table(("format", "sample", "present", "licence"), rows))
+    typer.echo(f"  citation: {info.citation}")
+
+
+# ====================================================================== experiments (task_0014)
+
+experiment_cli = typer.Typer(
+    help="Plate experiments: layout, conditions, exclusions, analysis and per-well statistics.",
+    no_args_is_help=True,
+)
+cli.add_typer(experiment_cli, name="experiment")
+
+ExperimentArg = Annotated[str, typer.Argument(help="Experiment ID (exp_...).")]
+RevisionOpt = Annotated[
+    int | None,
+    typer.Option("--expected-revision", min=1, help="Revision the edit applies to (default: the current one)."),
+]
+
+
+def _print_experiments(items: list[ExperimentSummary]) -> None:
+    rows = [
+        (e.experiment_id, e.name, e.revision, e.plate_format, e.conditions, e.wells, e.images, e.exclusions)
+        for e in items
+    ]
+    typer.echo(_table(("experiment", "name", "rev", "plate", "conditions", "wells", "images", "excluded"), rows))
+
+
+def _print_experiment(doc: Experiment) -> None:
+    typer.echo(f"{doc.experiment_id}: {doc.name} (revision {doc.revision}, {doc.plate_format}-well plate)")
+    counts: dict[str, int] = {}
+    for well in doc.wells:
+        counts[well.condition] = counts.get(well.condition, 0) + 1
+    rows = [
+        (
+            c.id,
+            c.name,
+            c.compound,
+            c.concentration,
+            c.unit,
+            counts.get(c.id, 0),
+            "yes" if c.id == doc.reference_condition else "",
+        )
+        for c in doc.conditions
+    ]
+    typer.echo(_table(("condition", "name", "compound", "conc", "unit", "wells", "reference"), rows))
+    typer.echo(f"images: {len(doc.images)}; batch: {doc.analysis.batch_id or '-'}")
+    for exclusion in doc.exclusions:
+        typer.echo(f"excluded {exclusion.well}: {exclusion.reason}")
+
+
+def _print_import_preview(preview: PlateImportPreview) -> None:
+    rows = [(i.well, i.field, i.source, i.name, i.reason) for i in preview.items]
+    typer.echo(_table(("well", "field", "source", "file", "reason"), rows))
+    typer.echo(
+        f"{preview.mapped} mapped, {preview.unmapped} unmapped; formats "
+        + ", ".join(f"{k} {v}" for k, v in sorted(preview.formats.items()))
+        + (f"; wells from {preview.metadata_source} metadata" if preview.metadata_source else "")
+    )
+
+
+def _print_wells(table: WellTable) -> None:
+    rows = [
+        (
+            r.well,
+            r.condition,
+            r.replicate,
+            r.analysed_images,
+            r.count,
+            r.area,
+            r.marker_ratio,
+            r.positive_pct,
+            r.focus,
+            r.exclusion_reason or "",
+        )
+        for r in table.rows
+    ]
+    headers = ("well", "condition", "rep", "images", "count", "area", "ratio", "pos %", "focus", "excluded")
+    typer.echo(_table(headers, rows))
+
+
+def _print_stats(result: StatsResult) -> None:
+    typer.echo(
+        f"{result.experiment_id} revision {result.revision}: {result.metric_label}"
+        f"{f' ({result.metric_unit})' if result.metric_unit else ''} per well; "
+        f"{result.wells_analysed} of {result.wells_total} wells analysed"
+    )
+    rows = [(g.name, g.n_wells, g.n_excluded, g.median, g.q1, g.q3, "yes" if g.tested else "no") for g in result.groups]
+    typer.echo(_table(("condition", "wells", "excluded", "median", "q1", "q3", "tested"), rows))
+    if result.omnibus is not None:
+        o = result.omnibus
+        typer.echo(f"{o.test}: statistic {o.statistic:.4g}, df {o.df1:g}, p {o.p_value:.3g} ({o.groups} groups)")
+    rows = [
+        (c.name, c.n, c.median_difference, c.cliffs_delta, c.magnitude, c.p_value, c.p_adjusted, c.significance)
+        for c in result.comparisons
+    ]
+    if rows:
+        typer.echo(f"against {result.reference} ({result.correction}):")
+        typer.echo(_table(("condition", "n", "Δ median", "Cliff's δ", "effect", "p", "p adj", ""), rows))
+    for fit in result.dose_response:
+        if fit.ic50 is None:
+            typer.echo(f"{fit.compound}: no IC50 ({fit.message})")
+        else:
+            typer.echo(
+                f"{fit.compound}: IC50 {fit.ic50:.4g} {fit.unit or ''} "
+                f"(95 % CI {fit.ci_low:.4g}–{fit.ci_high:.4g}), hill {fit.hill:.3g}, R² {fit.r_squared:.3f}"
+            )
+    for check in result.qc:
+        flagged = f" [{', '.join(check.wells)}]" if check.wells else ""
+        typer.echo(f"QC {check.id}: {check.status}; {check.detail}{flagged}")
+    for note in result.notes:
+        typer.echo(f"note: {note}")
+    typer.echo("")
+    typer.echo(result.methods_text)
+
+
+def _edit(bia: App, experiment_id: str, expected: int | None, ops: list[dict[str, Any]]) -> Experiment:
+    revision = expected if expected is not None else bia.get_experiment(experiment_id).revision
+    edit = ExperimentEdit.model_validate({"expected_revision": revision, "ops": ops})
+    return bia.edit_experiment(experiment_id, edit, client="cli")
+
+
+@experiment_cli.command("list")
+def experiment_list(json_out: JsonFlag = False) -> None:
+    """Experiments, newest first."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.list_experiments(), json_out, _print_experiments)
+
+
+@experiment_cli.command("create")
+def experiment_create(
+    name: Annotated[str, typer.Argument(help="Experiment name.")],
+    plate: Annotated[int, typer.Option(help="Plate format: 6, 12, 24, 48, 96 or 384 wells.")] = 96,
+    json_out: JsonFlag = False,
+) -> None:
+    """Create an empty experiment (revision 1)."""
+    with _embedded_app(json_out) as bia:
+        doc = bia.create_experiment(
+            CreateExperimentRequest.model_validate({"name": name, "plate_format": plate}), "cli"
+        )
+        _output(doc, json_out, _print_experiment)
+
+
+@experiment_cli.command("show")
+def experiment_show(
+    experiment_id: ExperimentArg,
+    revision: Annotated[int | None, typer.Option(min=1, help="An earlier revision.")] = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """The bia.experiment/1 document: conditions, wells, images, exclusions."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.get_experiment(experiment_id, revision), json_out, _print_experiment)
+
+
+@experiment_cli.command("layout")
+def experiment_layout(
+    experiment_id: ExperimentArg,
+    import_csv: Annotated[
+        Path | None, typer.Option("--import", help="Layout CSV (well,condition,compound,concentration,unit,replicate).")
+    ] = None,
+    export_csv: Annotated[Path | None, typer.Option("--export", help="Write the layout CSV here.")] = None,
+    expected_revision: RevisionOpt = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Replace the layout from a CSV file, or export the current layout as CSV."""
+    if (import_csv is None) == (export_csv is None):
+        _fail(BiaError(ErrorCode.INVALID_ARGUMENT, "Give --import or --export.", field="import").payload(), json_out)
+    with _embedded_app(json_out) as bia:
+        if import_csv is not None:
+            try:
+                text = import_csv.read_text(encoding="utf-8-sig")
+            except (OSError, UnicodeDecodeError) as exc:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT, f"Cannot read {import_csv} as UTF-8 text: {exc}", field="import"
+                ) from exc
+            doc = _edit(bia, experiment_id, expected_revision, [{"op": "import_layout", "csv": text}])
+            _output(doc, json_out, _print_experiment)
+            return
+        assert export_csv is not None
+        export_csv.write_text(bia.experiment_layout_csv(experiment_id), encoding="utf-8", newline="")
+        _output({"path": str(export_csv)}, json_out, lambda v: typer.echo(f"wrote {v['path']}"))
+
+
+@experiment_cli.command("images")
+def experiment_images(
+    experiment_id: ExperimentArg,
+    folder: Annotated[str, typer.Option(help="Folder of the plate images under the data root, e.g. file:f5/plate.")],
+    pattern: Annotated[
+        str | None, typer.Option(help="File-name regex with named groups row, col (and optionally field).")
+    ] = None,
+    confirm: Annotated[bool, typer.Option("--confirm", help="Store the proposed mapping (otherwise preview).")] = False,
+    expected_revision: RevisionOpt = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Map the images of a folder to wells (vendor metadata first, then the file name)."""
+    with _embedded_app(json_out) as bia:
+        preview = bia.preview_plate_import(experiment_id, folder, pattern)
+        if not confirm:
+            _output(preview, json_out, _print_import_preview)
+            return
+        images = [
+            WellImage(well=i.well, ref=i.ref, field=i.field or 1, source=i.source or "manual").model_dump(mode="json")
+            for i in preview.items
+            if i.well is not None
+        ]
+        doc = _edit(bia, experiment_id, expected_revision, [{"op": "set_images", "images": images}])
+        _output(doc, json_out, _print_experiment)
+
+
+@experiment_cli.command("exclude")
+def experiment_exclude(
+    experiment_id: ExperimentArg,
+    wells: Annotated[list[str], typer.Argument(help="Wells to exclude, e.g. A01 B12.")],
+    reason: Annotated[str, typer.Option(help="Why the wells are excluded (mandatory, reported in Methods).")],
+    expected_revision: RevisionOpt = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Exclude wells from the statistics; the reason appears in the exports and the Methods text."""
+    with _embedded_app(json_out) as bia:
+        doc = _edit(bia, experiment_id, expected_revision, [{"op": "exclude", "wells": wells, "reason": reason}])
+        _output(doc, json_out, _print_experiment)
+
+
+@experiment_cli.command("include")
+def experiment_include(
+    experiment_id: ExperimentArg,
+    wells: Annotated[list[str], typer.Argument(help="Excluded wells to include again.")],
+    expected_revision: RevisionOpt = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Include previously excluded wells again."""
+    with _embedded_app(json_out) as bia:
+        doc = _edit(bia, experiment_id, expected_revision, [{"op": "include", "wells": wells}])
+        _output(doc, json_out, _print_experiment)
+
+
+@experiment_cli.command("reference")
+def experiment_reference(
+    experiment_id: ExperimentArg,
+    condition: Annotated[str, typer.Argument(help="Condition ID every other condition is compared with.")],
+    expected_revision: RevisionOpt = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Set the reference (vehicle) condition."""
+    with _embedded_app(json_out) as bia:
+        doc = _edit(bia, experiment_id, expected_revision, [{"op": "set_reference", "condition": condition}])
+        _output(doc, json_out, _print_experiment)
+
+
+@experiment_cli.command("undo")
+def experiment_undo(
+    experiment_id: ExperimentArg,
+    expected_revision: RevisionOpt = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Restore the previous revision's content as a new revision."""
+    with _embedded_app(json_out) as bia:
+        current = bia.get_experiment(experiment_id).revision
+        if current <= 1:
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "Revision 1 has nothing to undo.", field="experiment_id")
+        doc = _edit(bia, experiment_id, expected_revision, [{"op": "restore", "revision": current - 1}])
+        _output(doc, json_out, _print_experiment)
+
+
+@experiment_cli.command("analyze")
+def experiment_analyze(
+    experiment_id: ExperimentArg,
+    nuclear: Annotated[int | None, typer.Option(min=0, help="Nuclear channel to segment.")] = None,
+    marker: Annotated[int | None, typer.Option(min=0, help="Marker channel measured in nucleus and ring.")] = None,
+    z: Annotated[str, typer.Option(help="Z index, 'mid' (middle plane) or 'max' (projection).")] = "mid",
+    engine: Annotated[EngineChoice | None, typer.Option(help="Segmentation engine (default cellpose).")] = None,
+    diameter: Annotated[float | None, typer.Option(help="Expected nucleus diameter in pixels.")] = None,
+    expected_revision: RevisionOpt = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """Segment every mapped image as one batch and record it in the experiment (resumable)."""
+    plane_z = parse_z(z)
+    with _embedded_app(json_out, start_worker=True) as bia:
+        revision = expected_revision if expected_revision is not None else bia.get_experiment(experiment_id).revision
+        params: dict[str, Any] = {"engine": engine.value if engine is not None else None, "diameter_px": diameter}
+        request = AnalyzeExperimentRequest.model_validate(
+            {
+                "expected_revision": revision,
+                "nuclear_channel": nuclear,
+                "marker_channel": marker,
+                "z": plane_z,
+                "params": {k: v for k, v in params.items() if v is not None},
+            }
+        )
+        info = bia.analyze_experiment(experiment_id, request, client="cli")
+        if not json_out:
+            _err(f"{info.batch_id}: {len(info.items)} images")
+        info = _follow_batch(bia, info, progress=not json_out)
+        _output(info, json_out, _print_batch)
+    raise typer.Exit(_batch_exit_code(info))
+
+
+@experiment_cli.command("wells")
+def experiment_wells(experiment_id: ExperimentArg, json_out: JsonFlag = False) -> None:
+    """Per-well table: every readout of every assigned well (the unit of analysis)."""
+    with _embedded_app(json_out) as bia:
+        _output(bia.experiment_wells(experiment_id), json_out, _print_wells)
+
+
+class TestChoice(StrEnum):
+    kruskal_dunn = "kruskal_dunn"
+    welch_games_howell = "welch_games_howell"
+
+
+class MetricChoice(StrEnum):
+    marker_ratio = "marker_ratio"
+    marker_mean = "marker_mean"
+    positive_pct = "positive_pct"
+    count = "count"
+    area = "area"
+
+
+@experiment_cli.command("stats")
+def experiment_stats(
+    experiment_id: ExperimentArg,
+    metric: Annotated[
+        MetricChoice | None, typer.Option(help="Per-well readout (default marker_ratio or count).")
+    ] = None,
+    test: Annotated[TestChoice, typer.Option(help="Kruskal–Wallis + Dunn/Holm or Welch ANOVA + Games–Howell.")] = (
+        TestChoice.kruskal_dunn
+    ),
+    out: Annotated[
+        Path | None, typer.Option(help="Copy the figures and exports (CSV, Methods) to this folder.")
+    ] = None,
+    json_out: JsonFlag = False,
+) -> None:
+    """bia.stats/1: conditions against the reference, IC50 with 95 % CI, QC, figures and Methods text."""
+    with _embedded_app(json_out) as bia:
+        result = bia.experiment_stats(experiment_id, metric.value if metric else None, test.value)
+        if out is not None:
+            out.mkdir(parents=True, exist_ok=True)
+            names = [*result.files.figures, *result.files.exports]
+            for name in names:
+                (out / name).write_bytes(bia.experiment_file(experiment_id, result.files.key, name).read_bytes())
+            (out / "result.json").write_text(result.model_dump_json(by_alias=True, indent=2) + "\n", encoding="utf-8")
+            if not json_out:
+                _err(f"wrote {len(names) + 1} files to {out}")
+        _output(result, json_out, _print_stats)
 
 
 def _print_eval(report: EvalReport) -> None:

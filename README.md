@@ -122,6 +122,24 @@ Studio header's **Open in napari** starts the same viewer on the server
 machine (loopback-bound servers only) and `POST
 /api/runs/RUN_ID/import-labels?filename=NAME` accepts the file over REST.
 
+Plate experiments (Experiment tab, task_0014): describe a plate (conditions,
+replicates, exclusions with reasons), map a plate folder to wells, analyse it
+as one batch and compare conditions per well (Kruskal–Wallis + Dunn with Holm
+by default, Welch ANOVA + Games–Howell as option, Cliff's delta, 4PL IC50 with
+95 % CI, QC), with SVG and PNG (300 dpi) figures, a tidy table for pandas, R
+and Prism and a Methods text. Vendor formats (CZI, ND2, LIF; OIR and VSI with a
+Java runtime) need the optional extra `uv sync --frozen --extra microscope`:
+
+```sh
+bia fixtures fetch f5                                 # BBBC013 plate (CC BY 3.0) and one sample per vendor format
+bia experiment create "BBBC013 plate 1"
+bia experiment layout EXP --import layout.csv         # well,condition,compound,concentration,unit,replicate
+bia experiment images EXP --folder f5/plate --confirm
+bia experiment analyze EXP --nuclear 1 --marker 0
+bia experiment exclude EXP H12 --reason "out of focus"
+bia experiment stats EXP --test welch_games_howell --out results/   # figures, per_well.csv, tidy.csv, methods.txt, result.json
+```
+
 A remote OME-Zarr image works the same way. The reachable public image used
 for the first-slice proof is recorded in the
 [fixture register](tests/fixtures/README.md) with its licence, levels and
@@ -344,7 +362,8 @@ with `python scripts/project_entrypoints.py generate --replace`; edit the
 manifest, not the BAT files. `scripts/mcp_smoke.py` records the cold MCP
 transcript (initialize, tools/list, calls, byte sizes) against a real
 entrypoint; `--offline` writes the F2 demo image with `bia demo-data` and needs
-no network:
+no network; `--experiment EXP` also calls `experiment_stats` for both test
+families and reads a CSV and a PNG figure of the result as resources:
 
 ```sh
 python scripts/mcp_smoke.py --offline --stdio-cmd "bia mcp --transport stdio" --out smoke.json

@@ -15,8 +15,15 @@ import {
 import { ApiError, api, type MeasurementsQuery } from './client';
 import { parseNpy } from '../lib/npy';
 import type {
+  AnalyzeExperimentRequest,
   BatchInfo,
   BatchRequest,
+  CreateExperimentRequest,
+  Experiment,
+  ExperimentOp,
+  PlateImportRequest,
+  StatsMetric,
+  TestFamily,
   DiameterRequest,
   EditSummary,
   EvaluateRequest,
@@ -57,6 +64,15 @@ export const qk = {
   compareObjects: (a: string, b: string) => ['runs', 'compare-objects', a, b] as const,
   labels: (runId: string) => ['labels', runId] as const,
   runLog: (runId: string) => ['run-log', runId] as const,
+  experiments: ['experiments'] as const,
+  experimentList: ['experiments', 'list'] as const,
+  experiment: (id: string) => ['experiments', 'doc', id] as const,
+  /** Newest revision announced by `experiment.updated` events (set by the event bridge). */
+  experimentRemote: (id: string) => ['experiments', 'remote', id] as const,
+  experimentWells: (id: string, revision: number, done: number) => ['experiments', 'wells', id, revision, done] as const,
+  experimentStats: (id: string, revision: number, done: number, metric: string, family: string) =>
+    ['experiments', 'stats', id, revision, done, metric, family] as const,
+  plateFixture: ['fixtures', 'f5'] as const,
 };
 
 export const MCP_CALL_LIMIT = 500;
@@ -421,4 +437,96 @@ export function useSaveLabels() {
       void client.invalidateQueries({ queryKey: qk.runs });
     },
   });
+}
+
+// ----------------------------------------------------------------------------- experiments (task_0014)
+
+export function useExperiments() {
+  return useQuery({ queryKey: qk.experimentList, queryFn: ({ signal }) => api.experiments(signal) });
+}
+
+/**
+ * The experiment document being edited. It is not refetched behind the user's
+ * back: a revision saved elsewhere is announced (`useRemoteRevision`) and the
+ * user reloads explicitly, so every edit states the revision it was made on.
+ */
+export function useExperiment(id: string | null) {
+  return useQuery({
+    queryKey: qk.experiment(id ?? ''),
+    queryFn: ({ signal }) => api.experiment(id as string, signal),
+    enabled: id !== null,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useRemoteRevision(id: string | null) {
+  return useQuery<number | null>({
+    queryKey: qk.experimentRemote(id ?? ''),
+    queryFn: () => null,
+    enabled: false,
+    initialData: null,
+  });
+}
+
+function storeExperiment(client: QueryClient, doc: Experiment): void {
+  client.setQueryData(qk.experiment(doc.experiment_id), doc);
+  void client.invalidateQueries({ queryKey: qk.experimentList });
+}
+
+export function useCreateExperiment() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateExperimentRequest) => api.createExperiment(body),
+    onSuccess: (doc) => storeExperiment(client, doc),
+  });
+}
+
+/** Applies ops to the shown revision; `REVISION_CONFLICT` is left to the caller (reload offer). */
+export function useEditExperiment() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ doc, ops }: { doc: Experiment; ops: ExperimentOp[] }) =>
+      api.editExperiment(doc.experiment_id, { expected_revision: doc.revision, ops }),
+    onSuccess: (doc) => storeExperiment(client, doc),
+  });
+}
+
+export function useImportPreview() {
+  return useMutation({ mutationFn: ({ id, body }: { id: string; body: PlateImportRequest }) => api.importPreview(id, body) });
+}
+
+export function useAnalyzeExperiment() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: AnalyzeExperimentRequest }) => api.analyzeExperiment(id, body),
+    onSuccess: (info, { id }) => {
+      storeBatch(client, info);
+      void client.invalidateQueries({ queryKey: qk.experiment(id) });
+    },
+  });
+}
+
+export function useExperimentWells(doc: Experiment | undefined, done: number) {
+  return useQuery({
+    queryKey: qk.experimentWells(doc?.experiment_id ?? '', doc?.revision ?? 0, done),
+    queryFn: ({ signal }) => api.experimentWells(doc?.experiment_id as string, signal),
+    enabled: doc !== undefined && doc.analysis.batch_id != null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useExperimentStats(doc: Experiment | undefined, done: number, metric: StatsMetric | null, family: TestFamily) {
+  return useQuery({
+    queryKey: qk.experimentStats(doc?.experiment_id ?? '', doc?.revision ?? 0, done, metric ?? '', family),
+    queryFn: ({ signal }) =>
+      api.experimentStats(doc?.experiment_id as string, { metric: metric ?? undefined, test_family: family }, signal),
+    enabled: doc !== undefined && doc.analysis.batch_id != null && done > 0,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  });
+}
+
+export function usePlateFixture() {
+  return useQuery({ queryKey: qk.plateFixture, queryFn: ({ signal }) => api.plateFixture(signal), staleTime: 60_000 });
 }

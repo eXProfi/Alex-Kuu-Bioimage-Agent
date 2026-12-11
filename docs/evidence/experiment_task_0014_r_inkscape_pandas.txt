@@ -1,0 +1,32 @@
+# docker run r-base:4.5.2 (Debian forky/sid) + apt inkscape; files copied in with docker cp (named volume bia_t0014_check)
+$ sh check.sh   # Rscript check.R; inkscape FILE.svg --export-type=png; inkscape --query-all FILE.svg
+Inkscape 1.4.3 (0d15f75042, 2025-12-25)
+R: R version 4.5.2 (2025-10-31) 
+tidy.csv: 480 rows; 15 columns: experiment_id,revision,well,row,column,condition,compound,concentration,unit,replicate,excluded,exclusion_reason,metric,value,n_objects 
+per_well.csv: 96 rows; 18 columns: well,row,column,condition,compound,concentration,unit,replicate,excluded,exclusion_reason,images,analysed_images,count,area,marker_mean,marker_ratio,positive_pct,focus 
+metrics: area,count,marker_mean,marker_ratio,positive_pct 
+excluded rows: 15 ; reasons: QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate 
+median marker_ratio per condition (first 5):
+         condition     value
+1 LY294002 0.31 µM 0.7863020
+2 LY294002 0.63 µM 0.7526435
+3 LY294002 1.25 µM 0.8940810
+4   LY294002 10 µM 4.1665250
+5  LY294002 2.5 µM 1.2956800
+conditions (UTF-8): No drug | Wortmannin 0.98 nM | Wortmannin 1.95 nM | Wortmannin 3.91 nM | Wortmannin 7.81 nM | Wortmannin 15.63 nM | Wortmannin 31.25 nM | Wortmannin 62.5 nM | Wortmannin 125 nM | Wortmannin 250 nM | Wortmannin 150 nM | LY294002 80 µM | LY294002 0.31 µM | LY294002 0.63 µM | LY294002 1.25 µM | LY294002 2.5 µM | LY294002 5 µM | LY294002 10 µM | LY294002 20 µM | LY294002 40 µM 
+R_CHECK_OK
+INKSCAPE_OK conditions.svg objects=590 text_elements=47 png=83079
+INKSCAPE_OK dose_response.svg objects=480 text_elements=40 png=47756
+INKSCAPE_OK heatmap.svg objects=158 text_elements=30 png=26968
+INKSCAPE_OK objects.svg objects=337 text_elements=29 png=110245
+
+# pandas
+pandas 3.1.2 tidy (480, 15) ['experiment_id', 'revision', 'well', 'row', 'column', 'condition', 'compound', 'concentration', 'unit', 'replicate', 'excluded', 'exclusion_reason', 'metric', 'value', 'n_objects']
+per_well (96, 18)
+excluded wells ['A01', 'G01', 'H01'] reasons ['QC nuclei-count outlier: above the Tukey 3xIQR fence of the plate']
+condition
+No drug               0.690523
+Wortmannin 0.98 nM    0.765898
+Wortmannin 1.95 nM    0.758944
+Wortmannin 3.91 nM    0.924600
+Wortmannin 7.81 nM    1.566315

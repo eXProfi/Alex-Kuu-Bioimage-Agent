@@ -26,6 +26,8 @@ export const ERROR_CODES = [
   'CURSOR_EXPIRED',
   'CANCELLED',
   'UNAUTHORIZED',
+  'REVISION_CONFLICT',
+  'READER_UNAVAILABLE',
   'INTERNAL',
 ] as const;
 
@@ -46,7 +48,7 @@ export const MEASUREMENTS_SCHEMA = 'bia.measurements/1';
 export const EVENTS_SCHEMA = 'bia.events/1';
 
 export type SourceKind = 'idr' | 'zarr' | 'file';
-export type ImageFormat = 'ome-zarr' | 'ome-tiff' | 'tiff' | 'png';
+export type ImageFormat = 'ome-zarr' | 'ome-tiff' | 'tiff' | 'png' | 'czi' | 'nd2' | 'lif' | 'oir' | 'vsi';
 export type EngineName = 'cellpose' | 'bioimageio' | 'baseline';
 export const ENGINE_NAMES: readonly EngineName[] = ['cellpose', 'bioimageio', 'baseline'];
 /** Producer of a stored run's labels: a segmentation engine, or imported labels (`manual-edit`). */
@@ -143,6 +145,10 @@ export interface ImageMetadata {
   licence?: string | null;
   study?: string | null;
   organism?: string | null;
+  /** Plate well from vendor metadata, e.g. `E01` (task_0014). */
+  well?: string | null;
+  /** Reader that decoded a vendor file, e.g. `bioio-czi 5.0.1`. */
+  reader?: string | null;
 }
 
 export type ImageListKind = 'image' | 'project' | 'dataset';
@@ -682,7 +688,8 @@ export type EventType =
   | 'status.changed'
   | 'batch.created'
   | 'batch.updated'
-  | 'batch.finished';
+  | 'batch.finished'
+  | 'experiment.updated';
 
 /** Envelope of the `bia.events/1` WebSocket stream; `seq` is strictly increasing. */
 export interface BiaEvent {
@@ -705,6 +712,7 @@ export interface EventPayloads {
   'batch.created': BatchEventData;
   'batch.updated': BatchEventData;
   'batch.finished': BatchEventData;
+  'experiment.updated': ExperimentEventData;
 }
 
 /** `GET /api/runs/{run_id}/label-at` result. */
@@ -959,4 +967,313 @@ export interface TrackingStatus {
   ui_url?: string | null;
   reason?: string | null;
   runs: TrackingRun[];
+}
+
+// ----------------------------------------------------------------------------- experiments and statistics (task_0014)
+
+export const EXPERIMENT_SCHEMA = 'bia.experiment/1';
+export const STATS_SCHEMA = 'bia.stats/1';
+export type PlateFormat = 6 | 12 | 24 | 48 | 96 | 384;
+export const PLATE_FORMATS: readonly PlateFormat[] = [6, 12, 24, 48, 96, 384];
+export type TestFamily = 'kruskal_dunn' | 'welch_games_howell';
+export const TEST_FAMILIES: readonly TestFamily[] = ['kruskal_dunn', 'welch_games_howell'];
+export type StatsMetric = 'marker_ratio' | 'marker_mean' | 'positive_pct' | 'count' | 'area';
+export const STATS_METRICS: readonly StatsMetric[] = ['marker_ratio', 'marker_mean', 'positive_pct', 'count', 'area'];
+export type EffectMagnitude = 'negligible' | 'small' | 'medium' | 'large';
+export type Significance = 'ns' | '*' | '**' | '***';
+export type QcCheckId = 'focus' | 'count_outliers' | 'edge_effect';
+export type QcStatus = 'pass' | 'warn' | 'unavailable';
+
+export interface Condition {
+  id: string;
+  name: string;
+  compound?: string | null;
+  concentration?: number | null;
+  unit?: string | null;
+  color: string;
+}
+
+export interface WellAssignment {
+  well: string;
+  condition: string;
+  replicate: number;
+}
+
+export interface WellImage {
+  well: string;
+  ref: string;
+  field: number;
+  source: 'metadata' | 'filename' | 'manual';
+}
+
+export interface Exclusion {
+  well: string;
+  reason: string;
+  created_at: string;
+  client?: string | null;
+}
+
+export interface ExperimentAnalysis {
+  nuclear_channel: number;
+  marker_channel?: number | null;
+  z?: number | 'max' | null;
+  params: SegmentationParams;
+  ring_px: number;
+  positive_threshold?: number | null;
+  batch_id?: string | null;
+}
+
+export interface Experiment {
+  schema: typeof EXPERIMENT_SCHEMA;
+  experiment_id: string;
+  name: string;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+  client?: string | null;
+  plate_format: PlateFormat;
+  reference_condition?: string | null;
+  conditions: Condition[];
+  wells: WellAssignment[];
+  images: WellImage[];
+  exclusions: Exclusion[];
+  analysis: ExperimentAnalysis;
+}
+
+export interface ExperimentSummary {
+  experiment_id: string;
+  name: string;
+  revision: number;
+  updated_at: string;
+  plate_format: PlateFormat;
+  conditions: number;
+  wells: number;
+  images: number;
+  exclusions: number;
+  batch_id?: string | null;
+}
+
+export interface CreateExperimentRequest {
+  name: string;
+  plate_format?: PlateFormat;
+}
+
+export type ExperimentOp =
+  | { op: 'upsert_condition'; name: string; id?: string | null; compound?: string | null; concentration?: number | null; unit?: string | null; color?: string | null }
+  | { op: 'remove_condition'; id: string }
+  | { op: 'assign'; wells: string[]; condition: string | null; replicate?: number | null }
+  | { op: 'exclude'; wells: string[]; reason: string }
+  | { op: 'include'; wells: string[] }
+  | { op: 'set_reference'; condition: string }
+  | { op: 'set_images'; images: WellImage[] }
+  | {
+      op: 'set_analysis';
+      nuclear_channel?: number | null;
+      marker_channel?: number | null;
+      clear_marker?: boolean;
+      ring_px?: number | null;
+      positive_threshold?: number | null;
+      clear_threshold?: boolean;
+    }
+  | { op: 'import_layout'; csv: string }
+  | { op: 'restore'; revision: number }
+  | { op: 'rename'; name: string };
+
+export interface ExperimentEdit {
+  expected_revision: number;
+  ops: ExperimentOp[];
+}
+
+export interface PlateImportItem {
+  ref: string;
+  name: string;
+  format?: ImageFormat | null;
+  well?: string | null;
+  field?: number | null;
+  source?: 'metadata' | 'filename' | null;
+  reason?: string | null;
+}
+
+export interface PlateImportPreview {
+  folder: string;
+  pattern?: string | null;
+  items: PlateImportItem[];
+  mapped: number;
+  unmapped: number;
+  formats: Record<string, number>;
+  metadata_source?: string | null;
+}
+
+export interface PlateImportRequest {
+  folder: string;
+  pattern?: string | null;
+}
+
+export interface AnalyzeExperimentRequest {
+  expected_revision: number;
+  nuclear_channel?: number | null;
+  marker_channel?: number | null;
+  z?: number | 'max' | null;
+  params?: Partial<SegmentationParams>;
+}
+
+export interface GroupStats {
+  condition: string;
+  name: string;
+  n_wells: number;
+  n_excluded: number;
+  n_objects: number;
+  median?: number | null;
+  q1?: number | null;
+  q3?: number | null;
+  mean?: number | null;
+  sd?: number | null;
+  tested: boolean;
+  reason?: string | null;
+}
+
+export interface OmnibusTest {
+  test: 'kruskal_wallis' | 'welch_anova';
+  statistic: number;
+  df1: number;
+  df2?: number | null;
+  p_value: number;
+  groups: number;
+}
+
+export interface Comparison {
+  condition: string;
+  name: string;
+  reference: string;
+  n: number;
+  n_reference: number;
+  median_difference: number;
+  cliffs_delta: number;
+  magnitude: EffectMagnitude;
+  p_value: number;
+  p_adjusted: number;
+  significance: Significance;
+}
+
+export interface DoseResponseFit {
+  compound: string;
+  unit?: string | null;
+  ic50?: number | null;
+  ci_low?: number | null;
+  ci_high?: number | null;
+  log10_ic50_se?: number | null;
+  hill?: number | null;
+  top?: number | null;
+  bottom?: number | null;
+  r_squared?: number | null;
+  n_wells: number;
+  n_concentrations: number;
+  ci_method: string;
+  message?: string | null;
+}
+
+export interface QcCheck {
+  id: QcCheckId;
+  status: QcStatus;
+  value?: number | null;
+  threshold: string;
+  detail: string;
+  wells: string[];
+}
+
+export interface StatsFiles {
+  key: string;
+  uri: string;
+  url: string;
+  figures: string[];
+  exports: string[];
+  /** Dark-theme SVGs of the Results panel (not exports). */
+  screen?: string[];
+}
+
+export interface StatsResult {
+  schema: typeof STATS_SCHEMA;
+  experiment_id: string;
+  revision: number;
+  batch_id?: string | null;
+  metric: StatsMetric;
+  metric_label: string;
+  metric_unit?: string | null;
+  unit_of_analysis: 'well';
+  test_family: TestFamily;
+  correction: 'holm' | 'games_howell';
+  alpha: number;
+  reference?: string | null;
+  wells_total: number;
+  wells_analysed: number;
+  positive_threshold?: number | null;
+  groups: GroupStats[];
+  omnibus?: OmnibusTest | null;
+  comparisons: Comparison[];
+  dose_response: DoseResponseFit[];
+  qc: QcCheck[];
+  exclusions: { well: string; reason: string }[];
+  notes: string[];
+  methods_text: string;
+  files: StatsFiles;
+  /** Only in a size-limited MCP result; REST always returns the complete result. */
+  truncated?: boolean;
+}
+
+export interface WellRow {
+  well: string;
+  condition?: string | null;
+  replicate?: number | null;
+  excluded: boolean;
+  exclusion_reason?: string | null;
+  images: number;
+  analysed_images: number;
+  count?: number | null;
+  area?: number | null;
+  marker_mean?: number | null;
+  marker_ratio?: number | null;
+  positive_pct?: number | null;
+  focus?: number | null;
+  run_ids: string[];
+}
+
+export interface WellTable {
+  experiment_id: string;
+  revision: number;
+  batch_id?: string | null;
+  area_unit?: 'µm²' | 'px' | null;
+  positive_threshold?: number | null;
+  rows: WellRow[];
+}
+
+export interface FixtureFile {
+  format: string;
+  ref: string;
+  licence: string;
+  credit: string;
+  source: string;
+  present: boolean;
+}
+
+export interface PlateFixtureInfo {
+  id: 'f5';
+  name: string;
+  licence: string;
+  citation: string;
+  source: string;
+  directory: string;
+  plate_folder: string;
+  plate_images: number;
+  plate_expected: number;
+  layout_csv: string;
+  samples: FixtureFile[];
+  ready: boolean;
+  fetch_command: string;
+}
+
+/** Payload of `experiment.updated` events. */
+export interface ExperimentEventData {
+  experiment_id: string;
+  revision: number;
+  client?: string | null;
 }

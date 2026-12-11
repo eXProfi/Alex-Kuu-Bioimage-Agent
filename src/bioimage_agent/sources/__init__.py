@@ -1,4 +1,4 @@
-"""Public registry for IDR, OME-Zarr, TIFF, and PNG images.
+"""Public registry for IDR, OME-Zarr, TIFF, PNG and vendor microscope images.
 
 Format readers (zarr, fsspec/aiohttp, tifffile) load when a source is first
 resolved, so listing runs or images does not pay their import cost.
@@ -57,6 +57,10 @@ def resolve_source(ref: str, settings: Settings) -> ImageSource:
         from .png_source import open_png
 
         return open_png(path, canonical.canonical, settings)
+    if image_format in {"czi", "nd2", "lif", "oir", "vsi"}:
+        from .microscope import open_microscope
+
+        return open_microscope(path, canonical.canonical, settings, image_format)
     raise BiaError(ErrorCode.SOURCE_INVALID, "Unsupported local image format.", field="ref")
 
 
@@ -72,7 +76,19 @@ def _file_format(path: Path) -> ImageFormat | None:
         return "ome-tiff"
     if name.endswith((".tif", ".tiff")):
         return "tiff"
-    return None
+    return MICROSCOPE_FORMATS.get(path.suffix.lower())
+
+
+# Kept here (not imported from .microscope) so listing folders never imports the vendor readers.
+MICROSCOPE_FORMATS: dict[str, ImageFormat] = {".czi": "czi", ".nd2": "nd2", ".lif": "lif", ".oir": "oir", ".vsi": "vsi"}
+
+
+def _vsi_companion(path: Path) -> bool:
+    """cellSens keeps the pixels of ``name.vsi`` in the folder ``_name_`` beside it."""
+    name = path.name
+    return (
+        len(name) > 2 and name.startswith("_") and name.endswith("_") and path.with_name(f"{name[1:-1]}.vsi").is_file()
+    )
 
 
 def _entries(folder: Path, root: Path, *, descend: bool) -> Iterator[tuple[Path, ImageFormat]]:
@@ -93,7 +109,7 @@ def _entries(folder: Path, root: Path, *, descend: bool) -> Iterator[tuple[Path,
             continue
         if image_format is not None:
             yield path, image_format
-        elif descend and path.is_dir():
+        elif descend and path.is_dir() and not _vsi_companion(path):
             yield from _entries(path, root, descend=False)
 
 

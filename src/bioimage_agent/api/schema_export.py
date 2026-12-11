@@ -5,6 +5,8 @@
 * ``eval.schema.json`` — JSON Schema of an evaluation report (``bia.eval/1``).
 * ``compare.schema.json`` — JSON Schema of a run comparison (``bia.compare/1``).
 * ``batch.schema.json`` — JSON Schema of a batch summary (``bia.batch/1``).
+* ``experiment.schema.json`` — JSON Schema of an experiment document (``bia.experiment/1``).
+* ``stats.schema.json`` — JSON Schema of a statistics result (``bia.stats/1``).
 * ``openapi.json`` — the REST API document.
 
 Output is deterministic (sorted keys, two-space indent, LF, trailing newline) so
@@ -28,13 +30,17 @@ from bioimage_agent.domain.types import (
     COMPARE_SCHEMA,
     EVAL_SCHEMA,
     EVENTS_SCHEMA,
+    EXPERIMENT_SCHEMA,
     MEASUREMENT_COLUMNS,
     RUN_SCHEMA,
+    STATS_SCHEMA,
     BatchInfo,
     CompareReport,
     EvalReport,
     Event,
+    Experiment,
     RunManifest,
+    StatsResult,
 )
 
 __all__ = [
@@ -46,11 +52,13 @@ __all__ = [
     "compare_schema",
     "eval_schema",
     "events_schema",
+    "experiment_schema",
     "export_schemas",
     "generate",
     "missing_measurement_columns",
     "render",
     "run_schema",
+    "stats_schema",
 ]
 
 JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
@@ -87,6 +95,14 @@ def batch_schema() -> dict[str, Any]:
     return _model_schema(BatchInfo, f"urn:bioimage-agent:schema:{BATCH_SCHEMA}", BATCH_SCHEMA)
 
 
+def experiment_schema() -> dict[str, Any]:
+    return _model_schema(Experiment, f"urn:bioimage-agent:schema:{EXPERIMENT_SCHEMA}", EXPERIMENT_SCHEMA)
+
+
+def stats_schema() -> dict[str, Any]:
+    return _model_schema(StatsResult, f"urn:bioimage-agent:schema:{STATS_SCHEMA}", STATS_SCHEMA)
+
+
 def render(document: dict[str, Any]) -> str:
     return json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
@@ -101,6 +117,8 @@ def generate() -> dict[str, str]:
         "eval.schema.json": render(eval_schema()),
         "compare.schema.json": render(compare_schema()),
         "batch.schema.json": render(batch_schema()),
+        "experiment.schema.json": render(experiment_schema()),
+        "stats.schema.json": render(stats_schema()),
         "openapi.json": render(openapi_document()),
     }
 

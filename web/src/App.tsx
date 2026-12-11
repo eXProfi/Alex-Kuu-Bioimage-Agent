@@ -13,6 +13,7 @@ import { BatchTab } from './components/batch/BatchTab';
 import { CommandPalette } from './components/CommandPalette';
 import { ImageHeader } from './components/ImageHeader';
 import { EvaluationTab } from './components/evaluation/EvaluationTab';
+import { ExperimentTab } from './components/experiment/ExperimentTab';
 import { ImagesTab } from './components/images/ImagesTab';
 import { McpConsoleTab } from './components/mcp/McpConsoleTab';
 import { RunsTab } from './components/runs/RunsTab';
@@ -120,6 +121,8 @@ function NotDelivered() {
 
 function ActiveTab({ tab }: { tab: TabId }) {
   switch (tab) {
+    case 'experiment':
+      return <ExperimentTab />;
     case 'images':
       return <ImagesTab />;
     case 'segmentation':

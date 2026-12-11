@@ -37,7 +37,8 @@
         "status.changed",
         "batch.created",
         "batch.updated",
-        "batch.finished"
+        "batch.finished",
+        "experiment.updated"
       ],
       "title": "Type",
       "type": "string"

@@ -14,10 +14,12 @@ domain                 ``domain``                                           noth
 settings               ``settings``                                         domain
 leaf                   ``sources``, ``engines``, ``measure``, ``qc``,       domain, settings, root
                        ``labels_io``, ``render``, ``fixtures``,
-                       ``evaluation``, ``groundtruth``, ``tracking``
+                       ``evaluation``, ``groundtruth``, ``tracking``,
+                       ``stats``
 service                ``store``, ``jobs``, ``batches``, ``events``,        leaf, service, domain,
                        ``pipeline``, ``paging``, ``filters``,               settings, root
-                       ``environment``, ``edits``, ``launcher``
+                       ``environment``, ``edits``, ``launcher``,
+                       ``projects``, ``experiments``, ``report``
 app                    ``app``                                              service, leaf, domain,
                                                                             settings, root
 interface              ``api``, ``mcp_server``, ``cli``, ``__main__``,      app, interface, domain,
@@ -64,6 +66,7 @@ LAYER_PARTS: dict[str, frozenset[str]] = {
             "evaluation",
             "groundtruth",
             "tracking",
+            "stats",
         }
     ),
     "service": frozenset(
@@ -78,6 +81,9 @@ LAYER_PARTS: dict[str, frozenset[str]] = {
             "environment",
             "edits",
             "launcher",
+            "projects",
+            "experiments",
+            "report",
         }
     ),
     "app": frozenset({"app"}),
