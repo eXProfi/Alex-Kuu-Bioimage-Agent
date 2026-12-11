@@ -1,0 +1,135 @@
+{
+  "$defs": {
+    "RegistryEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "register",
+            "promote",
+            "reject",
+            "rollback",
+            "auto_train"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "client": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client"
+        },
+        "production_after": {
+          "title": "Production After",
+          "type": "string"
+        },
+        "production_before": {
+          "title": "Production Before",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "revision",
+        "at",
+        "action",
+        "production_before",
+        "production_after"
+      ],
+      "title": "RegistryEvent",
+      "type": "object"
+    }
+  },
+  "$id": "urn:bioimage-agent:schema:bia.registry/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``registry.json`` (``bia.registry/1``): statuses and production pointer; every write needs its revision.",
+  "properties": {
+    "auto_train_after": {
+      "anyOf": [
+        {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Null = auto-train off",
+      "title": "Auto Train After"
+    },
+    "history": {
+      "items": {
+        "$ref": "#/$defs/RegistryEvent"
+      },
+      "title": "History",
+      "type": "array"
+    },
+    "production": {
+      "title": "Production",
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "schema": {
+      "const": "bia.registry/1",
+      "default": "bia.registry/1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "statuses": {
+      "additionalProperties": {
+        "enum": [
+          "candidate",
+          "stopped",
+          "production",
+          "archived",
+          "rejected"
+        ],
+        "type": "string"
+      },
+      "title": "Statuses",
+      "type": "object"
+    }
+  },
+  "required": [
+    "revision",
+    "production",
+    "statuses"
+  ],
+  "title": "bia.registry/1",
+  "type": "object"
+}

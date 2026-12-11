@@ -1,7 +1,7 @@
 {
   "version": 1,
   "kind": "product",
-  "training": false,
+  "training": true,
   "mcp": {
     "mode": "separate",
     "reason": "The product MCP server is mounted at /mcp inside the bia serve process (streamable HTTP). run-mcp starts the stdio companion: it proxies to the running server when /health/ready answers and otherwise serves an embedded App over stdio."
@@ -31,6 +31,11 @@
     },
     "run-mcp": {
       "argv": ["{python}", "-m", "bioimage_agent", "mcp", "--transport", "stdio"],
+      "batch": false,
+      "forward_args": true
+    },
+    "train": {
+      "argv": ["{python}", "-m", "bioimage_agent", "train"],
       "batch": false,
       "forward_args": true
     }

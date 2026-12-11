@@ -1,4 +1,4 @@
-"""The cold MCP catalog: eight typed tools, their argument models, resource templates and instructions.
+"""The cold MCP catalog: nine typed tools, their argument models, resource templates and instructions.
 
 The JSON Schemas are written by hand so the complete ``tools/list`` stays well
 inside its 8 KiB budget (generated pydantic schemas carry titles and ``$defs``
@@ -29,6 +29,7 @@ __all__ = [
     "InspectImageArgs",
     "JobArgs",
     "MeasurementsArgs",
+    "ModelsArgs",
     "OverviewArgs",
     "SegmentArgs",
     "SegmentBatchArgs",
@@ -140,6 +141,11 @@ class SegmentBatchArgs(_Args):
 class CompareRunsArgs(_Args):
     run_a: str = Field(min_length=1)
     run_b: str = Field(min_length=1)
+
+
+class ModelsArgs(_Args):
+    action: Literal["list", "describe"] = "list"
+    version: str | None = Field(default=None, min_length=1)
 
 
 # --------------------------------------------------------------------------- hand-written schemas
@@ -301,6 +307,13 @@ _COMPARE_RUNS_SCHEMA = _object(
     ("run_a", "run_b"),
 )
 
+_MODELS_SCHEMA = _object(
+    {
+        "action": {"type": "string", "enum": ["list", "describe"]},
+        "version": {"type": "string", "minLength": 1},
+    }
+)
+
 
 # --------------------------------------------------------------------------- tools
 
@@ -400,6 +413,13 @@ TOOLS: Final[dict[str, ToolSpec]] = {
             "changed manifest keys (params, engine, model, environment).",
             _COMPARE_RUNS_SCHEMA,
             CompareRunsArgs,
+            _READ_ONLY,
+        ),
+        ToolSpec(
+            "models",
+            "Model registry: list versions and training, or describe a version (metrics, gate). job takes train_ IDs.",
+            _MODELS_SCHEMA,
+            ModelsArgs,
             _READ_ONLY,
         ),
     )

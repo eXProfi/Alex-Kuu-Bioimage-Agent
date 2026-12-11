@@ -195,6 +195,16 @@ PINNED_MODELS: dict[str, PinnedModel] = {AFFABLE_SHARK.rdf_id: AFFABLE_SHARK}
 DEFAULT_MODEL = AFFABLE_SHARK
 
 
+@dataclass(frozen=True)
+class PackageModel:
+    """A local bioimage.io package under test (an exported registry version), not a pinned zoo model."""
+
+    rdf_id: str
+    version: str
+    output_id: str
+    weights_format: Literal["torchscript"] = "torchscript"
+
+
 @dataclass
 class _Loaded:
     pipeline: Any
@@ -318,6 +328,50 @@ class BioimageioEngine:
             loaded = self._load(model, "cpu")
             progress(1.0)
         return ModelPullReport(model=self._info(model), downloaded=downloaded, self_test=loaded.self_test)
+
+    def test_package(self, package: Path, device: DeviceName = "cpu") -> ModelSelfTest:
+        """Validate a local package with ``bioimageio.spec`` (file checks on) and run its own test tensors
+        through ``bioimageio.core`` exactly as pinned models are self-tested (task_0015 export proof).
+
+        A package that does not validate, has no TorchScript weights or fails the test raises ``MODEL_INVALID``.
+        """
+        with self._lock:
+            self._import_torch()
+            try:
+                from bioimageio.core import create_prediction_pipeline
+                from bioimageio.spec import load_model_description
+            except ImportError as exc:
+                raise BiaError(ErrorCode.MODEL_UNAVAILABLE, f"bioimageio.core cannot be imported: {exc}") from exc
+            try:
+                description = load_model_description(package, perform_io_checks=True)
+            except Exception as exc:
+                raise BiaError(
+                    ErrorCode.MODEL_INVALID,
+                    f"The package {package.name} does not validate: {type(exc).__name__}: {exc}"[:1000],
+                ) from exc
+            if getattr(description.weights, "torchscript", None) is None:
+                raise BiaError(ErrorCode.MODEL_INVALID, f"The package {package.name} has no TorchScript weights.")
+            target = PackageModel(
+                rdf_id=str(description.name),
+                version=str(description.version),
+                output_id=str(description.outputs[0].id),
+            )
+            pipeline: Any = None
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore", message=r"`torch\.jit\.load` is deprecated", category=FutureWarning)
+                try:
+                    pipeline = create_prediction_pipeline(description, devices=[device], weight_format="torchscript")
+                    pipeline.load()
+                    result = run_self_test(pipeline, description, target, device)
+                finally:
+                    _unload(pipeline)
+        if result.status != "passed":
+            raise BiaError(
+                ErrorCode.MODEL_INVALID,
+                f"The package {package.name} failed its own test: {result.mismatched_elements} of "
+                f"{result.elements} elements differ beyond the tolerance.",
+            )
+        return result
 
     # ------------------------------------------------------------------ segmentation
 
@@ -585,7 +639,9 @@ class BioimageioEngine:
 # --------------------------------------------------------------------------- helpers
 
 
-def run_self_test(pipeline: Any, description: Any, model: PinnedModel, device: DeviceName) -> ModelSelfTest:
+def run_self_test(
+    pipeline: Any, description: Any, model: PinnedModel | PackageModel, device: DeviceName
+) -> ModelSelfTest:
     """Reproduce the packaged test output from the packaged test input, as ``bioimageio.core.test_model`` does."""
     import dask
     from bioimageio.core.common import MemberId
@@ -643,7 +699,7 @@ def run_self_test(pipeline: Any, description: Any, model: PinnedModel, device: D
     )
 
 
-def _tolerance(description: Any, model: PinnedModel) -> tuple[float, float, float, str]:
+def _tolerance(description: Any, model: PinnedModel | PackageModel) -> tuple[float, float, float, str]:
     """``(rtol, atol, mismatched ppm, source)`` for the model's float output and weights format.
 
     Mirrors ``bioimageio.core``'s selection: the first ``config.bioimageio.reproducibility_tolerance``

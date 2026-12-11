@@ -60,11 +60,14 @@ from bioimage_agent.domain.types import (
     JobInfo,
     McpCallRecord,
     MeasurementsPage,
+    ModelsPage,
+    ModelVersion,
     Overview,
     PlaneSelection,
     RunManifest,
     SegmentationParams,
     SegmentRequest,
+    TrainingJob,
 )
 from bioimage_agent.settings import Settings
 
@@ -80,6 +83,7 @@ from .catalog import (
     InspectImageArgs,
     JobArgs,
     MeasurementsArgs,
+    ModelsArgs,
     SegmentArgs,
     SegmentBatchArgs,
 )
@@ -209,6 +213,14 @@ class McpApp(Protocol):
     def mcp_client_seen(self, session_id: str, client: str | None, transport: TransportName) -> None: ...
 
     def mcp_client_gone(self, session_id: str) -> None: ...
+
+    def models(self) -> ModelsPage: ...
+
+    def model_version(self, version: str) -> ModelVersion: ...
+
+    def training(self, training_id: str) -> TrainingJob: ...
+
+    def wait_training(self, training_id: str, timeout_s: float = 30.0) -> TrainingJob: ...
 
 
 # --------------------------------------------------------------------------- per-request bookkeeping
@@ -557,6 +569,11 @@ class _McpEndpoint:
         await self._handle._serve_http(scope, receive, send)
 
 
+TRAINING_PREFIX: Final = "train_"
+TRAINING_EPOCHS_SHOWN: Final = 20  # newest epochs of a training job or version in a tool result
+TRAINING_LOG_LINES_SHOWN: Final = 10
+
+
 ToolRunner = Callable[[ServerRequestContext[Any, Any], Any, _CallOutcome], Awaitable[types.CallToolResult]]
 
 
@@ -580,6 +597,7 @@ class McpServerHandle:
             "measurements": self._measurements,
             "compare_runs": self._compare_runs,
             "segment_batch": self._segment_batch,
+            "models": self._models,
         }
         self._http_server = self._build_server(None)
         self._manager: StreamableHTTPSessionManager | None = None
@@ -800,6 +818,8 @@ class McpServerHandle:
         self, ctx: ServerRequestContext[Any, Any], args: JobArgs, outcome: _CallOutcome
     ) -> types.CallToolResult:
         outcome.job_id = args.job_id
+        if args.job_id.startswith(TRAINING_PREFIX):
+            return await self._training_job(args)
         job = await self._call(
             partial(self._app.job, args.job_id, args.action, args.timeout_s), abandon=args.action != "cancel"
         )
@@ -829,6 +849,58 @@ class McpServerHandle:
             png = await self._call(partial(self._app.overlay_png, args.run_id))
             png, _ = await anyio.to_thread.run_sync(fit_png, png, OVERLAY_PNG_BUDGET)
             result.content.append(types.ImageContent(data=base64.b64encode(png).decode("ascii"), mime_type="image/png"))
+        return result
+
+    async def _training_job(self, args: JobArgs) -> types.CallToolResult:
+        """Training jobs (``train_*``) through ``job``: status and wait only; the owner stops them in the Studio."""
+        if args.action == "cancel":
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                "Training jobs are stopped by their owner, not through MCP.",
+                field="action",
+                recovery="Use action=status or wait; stop it in the Training tab or with Ctrl+C on bia train.",
+            )
+        if args.action == "wait":
+            job = await self._call(partial(self._app.wait_training, args.job_id, args.timeout_s))
+        else:
+            job = await self._call(partial(self._app.training, args.job_id))
+        data = model_dict(job)
+        data["history"] = data["history"][-TRAINING_EPOCHS_SHOWN:]
+        data["log"] = data["log"][-TRAINING_LOG_LINES_SHOWN:]
+        return _text_result(dumps(data))
+
+    async def _models(
+        self, ctx: ServerRequestContext[Any, Any], args: ModelsArgs, outcome: _CallOutcome
+    ) -> types.CallToolResult:
+        if args.action == "list":
+            if args.version is not None:
+                raise BiaError(ErrorCode.INVALID_ARGUMENT, "version belongs to action=describe.", field="version")
+            data = model_dict(await self._call(self._app.models))
+            result = _text_result(dumps(data))
+            # Registry page budget: drop the oldest versions first (newest are listed last).
+            while _budget_size(result) > RESULT_BUDGET and len(data["versions"]) > 1:
+                data["versions"] = data["versions"][1:]
+                data["versions_truncated"] = True
+                result = _text_result(dumps(data))
+            return result
+        if args.version is None:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT,
+                "action=describe needs version.",
+                field="version",
+                recovery="Call models with action=list for the versions.",
+            )
+        data = model_dict(await self._call(partial(self._app.model_version, args.version)))
+        result = _text_result(dumps(data))
+        if _budget_size(result) > RESULT_BUDGET and data.get("training_set"):
+            data["training_set"]["images"] = []  # counts, hash and split sizes stay
+            data["training_set_images_omitted"] = True
+            result = _text_result(dumps(data))
+        for key in ("train_losses", "val_losses"):
+            if _budget_size(result) > RESULT_BUDGET:
+                data[key] = data[key][-TRAINING_EPOCHS_SHOWN:]
+                data["losses_truncated"] = True
+                result = _text_result(dumps(data))
         return result
 
     async def _compare_runs(

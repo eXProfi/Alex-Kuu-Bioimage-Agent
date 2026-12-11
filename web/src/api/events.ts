@@ -24,8 +24,8 @@ import { jobLogLines } from '../lib/jobLog';
 import { useSession } from '../state/session';
 import { useStudio } from '../state/studio';
 import { urls } from './client';
-import { qk, upsertJob } from './queries';
-import type { BatchEventData, BiaEvent, EventType, JobInfo, McpCallRecord, RunSummary, StatusInfo } from './types';
+import { qk, upsertJob, upsertTraining } from './queries';
+import type { BatchEventData, BiaEvent, EventType, JobInfo, McpCallRecord, RegistryState, RunSummary, StatusInfo, TrainingJob } from './types';
 
 const EVENT_TYPES: readonly EventType[] = [
   'job.created',
@@ -38,6 +38,9 @@ const EVENT_TYPES: readonly EventType[] = [
   'batch.created',
   'batch.updated',
   'batch.finished',
+  'training.updated',
+  'training.finished',
+  'registry.changed',
 ];
 
 const MCP_CACHE_LIMIT = 2000;
@@ -173,6 +176,27 @@ function applyEvent(event: BiaEvent, client: QueryClient): void {
           true,
         );
       }
+      break;
+    }
+    case 'training.updated':
+    case 'training.finished': {
+      const job = event.data as unknown as TrainingJob;
+      upsertTraining(client, job);
+      if (event.type === 'training.finished') {
+        void client.invalidateQueries({ queryKey: qk.trainingJob(job.training_id) });
+        void client.invalidateQueries({ queryKey: qk.models });
+        session.addActivity(
+          { id, ts: event.ts, kind: 'training.finished', params: { training: job.training_id, state: job.state, version: job.version ?? '—' } },
+          true,
+        );
+      }
+      break;
+    }
+    case 'registry.changed': {
+      const state = event.data as unknown as RegistryState;
+      void client.invalidateQueries({ queryKey: qk.models });
+      void client.invalidateQueries({ queryKey: ['models', 'version'] });
+      session.addActivity({ id, ts: event.ts, kind: 'registry.changed', params: { production: state.production, revision: state.revision } }, false);
       break;
     }
   }

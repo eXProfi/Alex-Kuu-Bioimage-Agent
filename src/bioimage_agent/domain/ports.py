@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol, runtime_checkable
 
@@ -149,3 +150,32 @@ class DiameterEstimator(Protocol):
     """
 
     def estimate_diameter(self, image: np.ndarray, cancel: CancelToken) -> tuple[float, tuple[int, int, int, int]]: ...
+
+
+@dataclass(frozen=True)
+class TrainedWeights:
+    """A model registry version resolved for the cellpose engine (task_0015).
+
+    ``path`` is ``None`` for ``base``, the pinned pretrained weights the engine owns. A trained
+    version's file must have ``sha256`` before it is loaded.
+    """
+
+    version: str
+    path: Path | None
+    sha256: str | None
+    diam_labels: float | None
+
+
+ModelResolver = Callable[[str], TrainedWeights]
+"""Resolves ``SegmentationParams.model`` (``nuclei`` or ``nuclei@<version>``) to registry weights."""
+
+
+@runtime_checkable
+class RegistryBoundEngine(Protocol):
+    """An engine whose model comes from the App's model registry (the cellpose engine)."""
+
+    def bind_models(self, resolve: ModelResolver) -> None: ...
+
+    def base_weights(self) -> Path:
+        """Path of the engine's pinned pretrained weights (the ``base`` registry version)."""
+        ...

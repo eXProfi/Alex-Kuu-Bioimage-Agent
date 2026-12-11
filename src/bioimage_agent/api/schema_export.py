@@ -5,6 +5,9 @@
 * ``eval.schema.json`` — JSON Schema of an evaluation report (``bia.eval/1``).
 * ``compare.schema.json`` — JSON Schema of a run comparison (``bia.compare/1``).
 * ``batch.schema.json`` — JSON Schema of a batch summary (``bia.batch/1``).
+* ``model.schema.json`` — JSON Schema of a model registry version record (``bia.model/1``).
+* ``registry.schema.json`` — JSON Schema of the model registry state (``bia.registry/1``).
+* ``classifier.schema.json`` — JSON Schema of an object classifier record (``bia.classifier/1``).
 * ``openapi.json`` — the REST API document.
 
 Output is deterministic (sorted keys, two-space indent, LF, trailing newline) so
@@ -25,15 +28,21 @@ from pydantic import BaseModel
 
 from bioimage_agent.domain.types import (
     BATCH_SCHEMA,
+    CLASSIFIER_SCHEMA,
     COMPARE_SCHEMA,
     EVAL_SCHEMA,
     EVENTS_SCHEMA,
     MEASUREMENT_COLUMNS,
+    MODEL_SCHEMA,
+    REGISTRY_SCHEMA,
     RUN_SCHEMA,
     BatchInfo,
+    ClassifierVersion,
     CompareReport,
     EvalReport,
     Event,
+    ModelVersion,
+    RegistryState,
     RunManifest,
 )
 
@@ -43,12 +52,15 @@ __all__ = [
     "RUN_SCHEMA_ID",
     "ExportResult",
     "batch_schema",
+    "classifier_schema",
     "compare_schema",
     "eval_schema",
     "events_schema",
     "export_schemas",
     "generate",
     "missing_measurement_columns",
+    "model_schema",
+    "registry_schema",
     "render",
     "run_schema",
 ]
@@ -87,6 +99,18 @@ def batch_schema() -> dict[str, Any]:
     return _model_schema(BatchInfo, f"urn:bioimage-agent:schema:{BATCH_SCHEMA}", BATCH_SCHEMA)
 
 
+def model_schema() -> dict[str, Any]:
+    return _model_schema(ModelVersion, f"urn:bioimage-agent:schema:{MODEL_SCHEMA}", MODEL_SCHEMA)
+
+
+def registry_schema() -> dict[str, Any]:
+    return _model_schema(RegistryState, f"urn:bioimage-agent:schema:{REGISTRY_SCHEMA}", REGISTRY_SCHEMA)
+
+
+def classifier_schema() -> dict[str, Any]:
+    return _model_schema(ClassifierVersion, f"urn:bioimage-agent:schema:{CLASSIFIER_SCHEMA}", CLASSIFIER_SCHEMA)
+
+
 def render(document: dict[str, Any]) -> str:
     return json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
@@ -101,6 +125,9 @@ def generate() -> dict[str, str]:
         "eval.schema.json": render(eval_schema()),
         "compare.schema.json": render(compare_schema()),
         "batch.schema.json": render(batch_schema()),
+        "model.schema.json": render(model_schema()),
+        "registry.schema.json": render(registry_schema()),
+        "classifier.schema.json": render(classifier_schema()),
         "openapi.json": render(openapi_document()),
     }
 

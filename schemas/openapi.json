@@ -1,6 +1,108 @@
 {
   "components": {
     "schemas": {
+      "ActiveLearningPage": {
+        "additionalProperties": false,
+        "properties": {
+          "considered": {
+            "description": "Uncorrected segmentation runs ranked",
+            "minimum": 0.0,
+            "title": "Considered",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActiveSuggestion"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "considered",
+          "rule"
+        ],
+        "title": "ActiveLearningPage",
+        "type": "object"
+      },
+      "ActiveSuggestion": {
+        "additionalProperties": false,
+        "properties": {
+          "image_name": {
+            "title": "Image Name",
+            "type": "string"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "rank": {
+            "minimum": 1.0,
+            "title": "Rank",
+            "type": "integer"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "low_cell_probability",
+                "flow_error",
+                "models_disagree",
+                "unusual_size",
+                "qc_flags"
+              ],
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "signals": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Raw signal per reason, each scaled to 0..1",
+            "title": "Signals",
+            "type": "object"
+          },
+          "uncertainty": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Uncertainty",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rank",
+          "run_id",
+          "ref",
+          "image_name",
+          "model_version",
+          "uncertainty",
+          "reasons",
+          "signals"
+        ],
+        "title": "ActiveSuggestion",
+        "type": "object"
+      },
       "AreaBox": {
         "additionalProperties": false,
         "description": "Five-number summary of object areas of one batch item (box plot).",
@@ -194,6 +296,35 @@
           "sha256"
         ],
         "title": "ArtifactInfo",
+        "type": "object"
+      },
+      "AutoTrainRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null switches auto-train off",
+            "title": "After"
+          },
+          "expected_revision": {
+            "minimum": 0.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "title": "AutoTrainRequest",
         "type": "object"
       },
       "BatchCounts": {
@@ -800,6 +931,322 @@
           "color"
         ],
         "title": "ChannelInfo",
+        "type": "object"
+      },
+      "ClassFractions": {
+        "additionalProperties": false,
+        "properties": {
+          "class_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Class Names",
+            "type": "array"
+          },
+          "classifier_id": {
+            "title": "Classifier Id",
+            "type": "string"
+          },
+          "counts": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "array"
+          },
+          "fractions": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Fractions",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "classifier_id",
+          "class_names",
+          "counts",
+          "fractions",
+          "total"
+        ],
+        "title": "ClassFractions",
+        "type": "object"
+      },
+      "ClassifierApplyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "classifier_id": {
+            "title": "Classifier Id",
+            "type": "string"
+          },
+          "run_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Run Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "classifier_id",
+          "run_ids"
+        ],
+        "title": "ClassifierApplyRequest",
+        "type": "object"
+      },
+      "ClassifierApplyResult": {
+        "additionalProperties": false,
+        "properties": {
+          "classifier_id": {
+            "title": "Classifier Id",
+            "type": "string"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/ClassFractions"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "classifier_id",
+          "runs"
+        ],
+        "title": "ClassifierApplyResult",
+        "type": "object"
+      },
+      "ClassifierExample": {
+        "additionalProperties": false,
+        "properties": {
+          "class_name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Class Name",
+            "type": "string"
+          },
+          "label": {
+            "minimum": 1.0,
+            "title": "Label",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "label",
+          "class_name"
+        ],
+        "title": "ClassifierExample",
+        "type": "object"
+      },
+      "ClassifierTrainRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "classes": {
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 2,
+            "title": "Classes",
+            "type": "array"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/ClassifierExample"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Examples",
+            "type": "array"
+          },
+          "features": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Measurement columns; default morphology+intensity",
+            "title": "Features"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "classes",
+          "examples"
+        ],
+        "title": "ClassifierTrainRequest",
+        "type": "object"
+      },
+      "ClassifierVersion": {
+        "additionalProperties": false,
+        "description": "``bia.classifier/1``: a trained object classifier (model file in the skops format, never pickle).",
+        "properties": {
+          "accuracy": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Accuracy",
+            "type": "number"
+          },
+          "classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "classifier_id": {
+            "pattern": "^clf_[0-9a-f]{12}$",
+            "title": "Classifier Id",
+            "type": "string"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "confusion": {
+            "description": "Rows = true class, columns = predicted class (held-out)",
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Confusion",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/ClassifierExample"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "examples_per_class": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Examples Per Class",
+            "type": "object"
+          },
+          "feature_importance": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureImportance"
+            },
+            "title": "Feature Importance",
+            "type": "array"
+          },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "file": {
+            "$ref": "#/components/schemas/ModelWeights"
+          },
+          "held_out": {
+            "minimum": 0.0,
+            "title": "Held Out",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "schema": {
+            "const": "bia.classifier/1",
+            "default": "bia.classifier/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "sklearn_version": {
+            "title": "Sklearn Version",
+            "type": "string"
+          },
+          "skops_version": {
+            "title": "Skops Version",
+            "type": "string"
+          },
+          "threshold": {
+            "description": "Accuracy threshold frozen at activation",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "classifier_id",
+          "name",
+          "created_at",
+          "classes",
+          "features",
+          "examples",
+          "examples_per_class",
+          "held_out",
+          "confusion",
+          "accuracy",
+          "threshold",
+          "passed",
+          "feature_importance",
+          "seed",
+          "file",
+          "sklearn_version",
+          "skops_version"
+        ],
+        "title": "ClassifierVersion",
         "type": "object"
       },
       "ColumnSummary": {
@@ -1536,6 +1983,18 @@
             ],
             "title": "Model Sha256"
           },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Model registry version that ran (cellpose engine: 'base' or a trained version such as 'v2'); null for engines without a registry and for runs stored before task_0015",
+            "title": "Model Version"
+          },
           "name": {
             "description": "Engine that produced the labels; 'manual-edit' for imported labels",
             "enum": [
@@ -1604,6 +2063,7 @@
           "CURSOR_EXPIRED",
           "CANCELLED",
           "UNAUTHORIZED",
+          "REVISION_CONFLICT",
           "INTERNAL"
         ],
         "title": "ErrorCode",
@@ -1905,6 +2365,25 @@
           }
         },
         "title": "EvaluateRequest",
+        "type": "object"
+      },
+      "FeatureImportance": {
+        "additionalProperties": false,
+        "properties": {
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "importance": {
+            "title": "Importance",
+            "type": "number"
+          }
+        },
+        "required": [
+          "feature",
+          "importance"
+        ],
+        "title": "FeatureImportance",
         "type": "object"
       },
       "FilterCheck": {
@@ -2329,6 +2808,72 @@
           "matched"
         ],
         "title": "HistogramBins",
+        "type": "object"
+      },
+      "ImageDelta": {
+        "additionalProperties": false,
+        "properties": {
+          "correction_run": {
+            "title": "Correction Run",
+            "type": "string"
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "f1_candidate - f1_production at IoU 0.5",
+            "title": "Delta"
+          },
+          "f1_candidate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F1 Candidate"
+          },
+          "f1_production": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F1 Production"
+          },
+          "image_name": {
+            "title": "Image Name",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "image_name",
+          "ref",
+          "correction_run",
+          "f1_production",
+          "f1_candidate",
+          "delta"
+        ],
+        "title": "ImageDelta",
         "type": "object"
       },
       "ImageEvaluation": {
@@ -3661,6 +4206,17 @@
       "MeasurementsPage": {
         "additionalProperties": false,
         "properties": {
+          "classes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectClasses"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Class column of the page's rows when an object classifier was applied to the run"
+          },
           "columns": {
             "items": {
               "type": "string"
@@ -3799,6 +4355,54 @@
         "title": "MergeGroup",
         "type": "object"
       },
+      "ModelExportInfo": {
+        "additionalProperties": false,
+        "description": "bioimage.io package of a version, validated by bioimageio.spec and self-tested by the engine.",
+        "properties": {
+          "bytes": {
+            "minimum": 0.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "format_version": {
+            "title": "Format Version",
+            "type": "string"
+          },
+          "self_test": {
+            "$ref": "#/components/schemas/ModelSelfTest"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "validation": {
+            "description": "bioimageio.spec validation summary status",
+            "title": "Validation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "bytes",
+          "sha256",
+          "format_version",
+          "validation",
+          "self_test",
+          "created_at"
+        ],
+        "title": "ModelExportInfo",
+        "type": "object"
+      },
       "ModelIdentity": {
         "additionalProperties": false,
         "description": "Identity of a pinned published model: ``engine.model`` of a run manifest.",
@@ -3836,6 +4440,631 @@
           "sha256"
         ],
         "title": "ModelIdentity",
+        "type": "object"
+      },
+      "ModelMetrics": {
+        "additionalProperties": false,
+        "description": "Scores of one model on the validation images (corrected labels as reference).",
+        "properties": {
+          "ap_at_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ap At 50"
+          },
+          "f1_at_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F1 At 50"
+          },
+          "f1_curve": {
+            "description": "F1 at each IoU threshold of IOU_THRESHOLDS",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "F1 Curve",
+            "type": "array"
+          },
+          "false_merges": {
+            "description": "Predicted objects that merge two or more reference objects",
+            "minimum": 0.0,
+            "title": "False Merges",
+            "type": "integer"
+          },
+          "false_splits": {
+            "description": "Reference objects split into two or more predicted objects",
+            "minimum": 0.0,
+            "title": "False Splits",
+            "type": "integer"
+          },
+          "fn": {
+            "minimum": 0.0,
+            "title": "Fn",
+            "type": "integer"
+          },
+          "fp": {
+            "minimum": 0.0,
+            "title": "Fp",
+            "type": "integer"
+          },
+          "tp": {
+            "minimum": 0.0,
+            "title": "Tp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "f1_at_50",
+          "ap_at_50",
+          "f1_curve",
+          "tp",
+          "fp",
+          "fn",
+          "false_splits",
+          "false_merges"
+        ],
+        "title": "ModelMetrics",
+        "type": "object"
+      },
+      "ModelSelfTest": {
+        "additionalProperties": false,
+        "description": "The model's own packaged test: test input through the model, compared with the test output.",
+        "properties": {
+          "absolute_tolerance": {
+            "minimum": 0.0,
+            "title": "Absolute Tolerance",
+            "type": "number"
+          },
+          "allowed_mismatched_ppm": {
+            "minimum": 0.0,
+            "title": "Allowed Mismatched Ppm",
+            "type": "number"
+          },
+          "device": {
+            "enum": [
+              "cpu",
+              "cuda"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
+          "elements": {
+            "minimum": 0.0,
+            "title": "Elements",
+            "type": "integer"
+          },
+          "max_abs_diff": {
+            "minimum": 0.0,
+            "title": "Max Abs Diff",
+            "type": "number"
+          },
+          "mismatched_elements": {
+            "minimum": 0.0,
+            "title": "Mismatched Elements",
+            "type": "integer"
+          },
+          "mismatched_ppm": {
+            "minimum": 0.0,
+            "title": "Mismatched Ppm",
+            "type": "number"
+          },
+          "output": {
+            "description": "Output tensor compared",
+            "title": "Output",
+            "type": "string"
+          },
+          "relative_tolerance": {
+            "minimum": 0.0,
+            "title": "Relative Tolerance",
+            "type": "number"
+          },
+          "seconds": {
+            "minimum": 0.0,
+            "title": "Seconds",
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tolerance_source": {
+            "description": "RDF config or the bioimageio.spec default",
+            "title": "Tolerance Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "output",
+          "elements",
+          "mismatched_elements",
+          "mismatched_ppm",
+          "max_abs_diff",
+          "relative_tolerance",
+          "absolute_tolerance",
+          "allowed_mismatched_ppm",
+          "tolerance_source",
+          "device",
+          "seconds"
+        ],
+        "title": "ModelSelfTest",
+        "type": "object"
+      },
+      "ModelStatusRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "promote",
+              "reject",
+              "rollback"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 0.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Version to promote or reject; rollback ignores it",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "action",
+          "expected_revision"
+        ],
+        "title": "ModelStatusRequest",
+        "type": "object"
+      },
+      "ModelVersion": {
+        "additionalProperties": false,
+        "description": "Registry entry ``bia.model/1``; append-only except ``status`` (kept in ``registry.json``).",
+        "properties": {
+          "base_model": {
+            "title": "Base Model",
+            "type": "string"
+          },
+          "base_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version"
+          },
+          "candidate_metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cellpose_version": {
+            "title": "Cellpose Version",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cpu",
+                  "cuda"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "diam_labels": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean object diameter of the training labels (px)",
+            "title": "Diam Labels"
+          },
+          "diam_mean": {
+            "title": "Diam Mean",
+            "type": "number"
+          },
+          "engine": {
+            "const": "cellpose",
+            "default": "cellpose",
+            "title": "Engine",
+            "type": "string"
+          },
+          "epochs_done": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Epochs Done",
+            "type": "integer"
+          },
+          "export": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelExportInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromotionGate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hyperparameters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingHyperparameters"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "per_image": {
+            "items": {
+              "$ref": "#/components/schemas/ImageDelta"
+            },
+            "title": "Per Image",
+            "type": "array"
+          },
+          "production_metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schema": {
+            "const": "bia.model/1",
+            "default": "bia.model/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Training wall time",
+            "title": "Seconds"
+          },
+          "status": {
+            "enum": [
+              "candidate",
+              "stopped",
+              "production",
+              "archived",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "torch_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Torch Version"
+          },
+          "train_losses": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Train Losses",
+            "type": "array"
+          },
+          "training_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Id"
+          },
+          "training_set": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingSet"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "val_losses": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Val Losses",
+            "type": "array"
+          },
+          "version": {
+            "pattern": "^(base|v[1-9][0-9]*)$",
+            "title": "Version",
+            "type": "string"
+          },
+          "weights": {
+            "$ref": "#/components/schemas/ModelWeights"
+          }
+        },
+        "required": [
+          "version",
+          "status",
+          "created_at",
+          "base_model",
+          "cellpose_version",
+          "diam_mean",
+          "weights"
+        ],
+        "title": "ModelVersion",
+        "type": "object"
+      },
+      "ModelVersionSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "base_model": {
+            "title": "Base Model",
+            "type": "string"
+          },
+          "base_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version"
+          },
+          "cellpose_version": {
+            "title": "Cellpose Version",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "exported": {
+            "title": "Exported",
+            "type": "boolean"
+          },
+          "f1_at_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Validation F1@0.5 of this version (candidate metrics)",
+            "title": "F1 At 50"
+          },
+          "gate_passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate Passed"
+          },
+          "images": {
+            "minimum": 0.0,
+            "title": "Images",
+            "type": "integer"
+          },
+          "runs": {
+            "description": "Stored runs that recorded this version",
+            "minimum": 0.0,
+            "title": "Runs",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "candidate",
+              "stopped",
+              "production",
+              "archived",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "training_set_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Set Hash"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "status",
+          "base_version",
+          "base_model",
+          "cellpose_version",
+          "created_at",
+          "training_set_hash",
+          "images",
+          "f1_at_50",
+          "gate_passed",
+          "runs",
+          "exported"
+        ],
+        "title": "ModelVersionSummary",
+        "type": "object"
+      },
+      "ModelWeights": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "minimum": 0.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "bytes",
+          "sha256"
+        ],
+        "title": "ModelWeights",
+        "type": "object"
+      },
+      "ModelsPage": {
+        "additionalProperties": false,
+        "description": "``App.models`` (MCP tool ``models``): registry revision, production and version summaries.",
+        "properties": {
+          "auto_train_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Train After"
+          },
+          "production": {
+            "title": "Production",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "training": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingJob"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Running or newest training job (log omitted)"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/ModelVersionSummary"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "production",
+          "auto_train_after",
+          "versions"
+        ],
+        "title": "ModelsPage",
         "type": "object"
       },
       "NapariLaunch": {
@@ -3904,6 +5133,49 @@
           "available"
         ],
         "title": "NapariStatus",
+        "type": "object"
+      },
+      "ObjectClasses": {
+        "additionalProperties": false,
+        "description": "Class column of a measurements page: ``values[i]`` is the class index of ``rows[i]`` (null = unclassified).",
+        "properties": {
+          "class_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Class Names",
+            "type": "array"
+          },
+          "classifier_id": {
+            "title": "Classifier Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "classifier_id",
+          "name",
+          "class_names",
+          "values"
+        ],
+        "title": "ObjectClasses",
         "type": "object"
       },
       "ObjectDetail": {
@@ -4178,6 +5450,90 @@
         "title": "Point",
         "type": "object"
       },
+      "PromotionGate": {
+        "additionalProperties": false,
+        "description": "Frozen before the first full training run (docs/evidence/training_task_0015.md).",
+        "properties": {
+          "images_better": {
+            "minimum": 0.0,
+            "title": "Images Better",
+            "type": "integer"
+          },
+          "images_total": {
+            "minimum": 0.0,
+            "title": "Images Total",
+            "type": "integer"
+          },
+          "improvement": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Improvement"
+          },
+          "max_image_drop": {
+            "title": "Max Image Drop",
+            "type": "number"
+          },
+          "min_improvement": {
+            "title": "Min Improvement",
+            "type": "number"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          },
+          "worst_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Delta"
+          },
+          "worst_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Key of the image with the largest drop",
+            "title": "Worst Image"
+          }
+        },
+        "required": [
+          "rule",
+          "min_improvement",
+          "max_image_drop",
+          "passed",
+          "improvement",
+          "images_better",
+          "images_total"
+        ],
+        "title": "PromotionGate",
+        "type": "object"
+      },
       "QcFinding": {
         "additionalProperties": false,
         "properties": {
@@ -4293,6 +5649,134 @@
           "capacity"
         ],
         "title": "QueueStatus",
+        "type": "object"
+      },
+      "RegistryEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "register",
+              "promote",
+              "reject",
+              "rollback",
+              "auto_train"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "production_after": {
+            "title": "Production After",
+            "type": "string"
+          },
+          "production_before": {
+            "title": "Production Before",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "revision",
+          "at",
+          "action",
+          "production_before",
+          "production_after"
+        ],
+        "title": "RegistryEvent",
+        "type": "object"
+      },
+      "RegistryState": {
+        "additionalProperties": false,
+        "description": "``registry.json`` (``bia.registry/1``): statuses and production pointer; every write needs its revision.",
+        "properties": {
+          "auto_train_after": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null = auto-train off",
+            "title": "Auto Train After"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/RegistryEvent"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "production": {
+            "title": "Production",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schema": {
+            "const": "bia.registry/1",
+            "default": "bia.registry/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "statuses": {
+            "additionalProperties": {
+              "enum": [
+                "candidate",
+                "stopped",
+                "production",
+                "archived",
+                "rejected"
+              ],
+              "type": "string"
+            },
+            "title": "Statuses",
+            "type": "object"
+          }
+        },
+        "required": [
+          "revision",
+          "production",
+          "statuses"
+        ],
+        "title": "RegistryState",
         "type": "object"
       },
       "ReproduceReport": {
@@ -4758,6 +6242,18 @@
               }
             ],
             "title": "Model Id"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Model registry version (cellpose runs)",
+            "title": "Model Version"
           },
           "object_count": {
             "anyOf": [
@@ -5623,6 +7119,576 @@
         ],
         "title": "TrackingStatus",
         "type": "object"
+      },
+      "TrainingEpoch": {
+        "additionalProperties": false,
+        "properties": {
+          "epoch": {
+            "minimum": 1.0,
+            "title": "Epoch",
+            "type": "integer"
+          },
+          "learning_rate": {
+            "title": "Learning Rate",
+            "type": "number"
+          },
+          "seconds": {
+            "description": "Wall time of this epoch",
+            "minimum": 0.0,
+            "title": "Seconds",
+            "type": "number"
+          },
+          "train_loss": {
+            "title": "Train Loss",
+            "type": "number"
+          },
+          "val_loss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Val Loss"
+          }
+        },
+        "required": [
+          "epoch",
+          "train_loss",
+          "learning_rate",
+          "seconds"
+        ],
+        "title": "TrainingEpoch",
+        "type": "object"
+      },
+      "TrainingHyperparameters": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_size": {
+            "default": 8,
+            "maximum": 64.0,
+            "minimum": 1.0,
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "epochs": {
+            "default": 100,
+            "maximum": 2000.0,
+            "minimum": 1.0,
+            "title": "Epochs",
+            "type": "integer"
+          },
+          "learning_rate": {
+            "default": 0.005,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Learning Rate",
+            "type": "number"
+          },
+          "min_train_masks": {
+            "default": 1,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Min Train Masks",
+            "type": "integer"
+          },
+          "weight_decay": {
+            "default": 1e-05,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Weight Decay",
+            "type": "number"
+          }
+        },
+        "title": "TrainingHyperparameters",
+        "type": "object"
+      },
+      "TrainingImage": {
+        "additionalProperties": false,
+        "description": "One corrected image of the TrainingSet: its newest ``manual-edit`` run and its split.",
+        "properties": {
+          "correction_run": {
+            "description": "Newest succeeded manual-edit run of the image (its labels train)",
+            "title": "Correction Run",
+            "type": "string"
+          },
+          "diameter_px": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Diameter the source run used (evaluation scale)",
+            "title": "Diameter Px"
+          },
+          "edits": {
+            "description": "Objects added, removed or changed by the correction",
+            "minimum": 0.0,
+            "title": "Edits",
+            "type": "integer"
+          },
+          "image_name": {
+            "title": "Image Name",
+            "type": "string"
+          },
+          "key": {
+            "description": "Image key: reference and plane, e.g. file:f4/images/a.png#t0c0z0l0",
+            "title": "Key",
+            "type": "string"
+          },
+          "labels_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Labels Sha256",
+            "type": "string"
+          },
+          "objects": {
+            "minimum": 0.0,
+            "title": "Objects",
+            "type": "integer"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/PlaneSelection"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "source_run": {
+            "description": "Parent of the correction run (the segmentation that was corrected)",
+            "title": "Source Run",
+            "type": "string"
+          },
+          "split": {
+            "enum": [
+              "train",
+              "val"
+            ],
+            "title": "Split",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "ref",
+          "image_name",
+          "plane",
+          "correction_run",
+          "source_run",
+          "labels_sha256",
+          "objects",
+          "edits",
+          "split"
+        ],
+        "title": "TrainingImage",
+        "type": "object"
+      },
+      "TrainingJob": {
+        "additionalProperties": false,
+        "description": "State of one training job (worker process); live through ``training.updated`` events.",
+        "properties": {
+          "base_version": {
+            "title": "Base Version",
+            "type": "string"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cpu",
+                  "cuda"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "epoch": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Epoch",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eta_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta S"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "gpu_memory_mb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu Memory Mb"
+          },
+          "gpu_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu Name"
+          },
+          "gpu_utilization": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Percent, sampled per epoch",
+            "title": "Gpu Utilization"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/TrainingEpoch"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "hyperparameters": {
+            "$ref": "#/components/schemas/TrainingHyperparameters"
+          },
+          "log": {
+            "description": "Newest training log lines (at most 200)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Log",
+            "type": "array"
+          },
+          "pause_requested": {
+            "default": false,
+            "title": "Pause Requested",
+            "type": "boolean"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "enum": [
+              "starting",
+              "running",
+              "paused",
+              "evaluating",
+              "succeeded",
+              "stopped",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "stop_requested": {
+            "default": false,
+            "title": "Stop Requested",
+            "type": "boolean"
+          },
+          "train_images": {
+            "minimum": 0.0,
+            "title": "Train Images",
+            "type": "integer"
+          },
+          "training_id": {
+            "pattern": "^train_[0-9a-f]{12}$",
+            "title": "Training Id",
+            "type": "string"
+          },
+          "training_set_hash": {
+            "title": "Training Set Hash",
+            "type": "string"
+          },
+          "val_images": {
+            "minimum": 0.0,
+            "title": "Val Images",
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Registry version created for the result",
+            "title": "Version"
+          },
+          "worker_python": {
+            "title": "Worker Python",
+            "type": "string"
+          }
+        },
+        "required": [
+          "training_id",
+          "state",
+          "created_at",
+          "base_version",
+          "hyperparameters",
+          "training_set_hash",
+          "train_images",
+          "val_images",
+          "worker_python"
+        ],
+        "title": "TrainingJob",
+        "type": "object"
+      },
+      "TrainingPlan": {
+        "additionalProperties": false,
+        "description": "What ``start_training`` would do (``bia train --dry-run``).",
+        "properties": {
+          "base_model": {
+            "title": "Base Model",
+            "type": "string"
+          },
+          "base_version": {
+            "title": "Base Version",
+            "type": "string"
+          },
+          "cellpose_version": {
+            "description": "Pinned Cellpose version the worker must run",
+            "title": "Cellpose Version",
+            "type": "string"
+          },
+          "device": {
+            "enum": [
+              "cpu",
+              "cuda",
+              "auto"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
+          "hyperparameters": {
+            "$ref": "#/components/schemas/TrainingHyperparameters"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "training_set": {
+            "$ref": "#/components/schemas/TrainingSet"
+          },
+          "worker_python": {
+            "description": "Interpreter of the training worker process (BIA_TRAINING_PYTHON)",
+            "title": "Worker Python",
+            "type": "string"
+          }
+        },
+        "required": [
+          "training_set",
+          "base_version",
+          "base_model",
+          "cellpose_version",
+          "hyperparameters",
+          "device",
+          "worker_python",
+          "steps"
+        ],
+        "title": "TrainingPlan",
+        "type": "object"
+      },
+      "TrainingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "default": "auto",
+            "enum": [
+              "cpu",
+              "cuda",
+              "auto"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
+          "hyperparameters": {
+            "$ref": "#/components/schemas/TrainingHyperparameters"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Data-root folder; null = all corrections",
+            "title": "Project"
+          }
+        },
+        "title": "TrainingRequest",
+        "type": "object"
+      },
+      "TrainingSet": {
+        "additionalProperties": false,
+        "description": "Corrections saved in the Segmentation tab, split by image with a fixed seed.",
+        "properties": {
+          "hash": {
+            "description": "SHA-256 of the image keys, label hashes and splits",
+            "title": "Hash",
+            "type": "string"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/TrainingImage"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "min_images": {
+            "default": 3,
+            "title": "Min Images",
+            "type": "integer"
+          },
+          "objects": {
+            "minimum": 0.0,
+            "title": "Objects",
+            "type": "integer"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Data-root folder the images belong to; null = all",
+            "title": "Project"
+          },
+          "ready": {
+            "description": "At least min_images corrected images (Teach the model enabled)",
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "train_count": {
+            "minimum": 0.0,
+            "title": "Train Count",
+            "type": "integer"
+          },
+          "val_count": {
+            "minimum": 0.0,
+            "title": "Val Count",
+            "type": "integer"
+          },
+          "val_fraction": {
+            "title": "Val Fraction",
+            "type": "number"
+          }
+        },
+        "required": [
+          "seed",
+          "val_fraction",
+          "images",
+          "train_count",
+          "val_count",
+          "objects",
+          "hash",
+          "ready"
+        ],
+        "title": "TrainingSet",
+        "type": "object"
       }
     }
   },
@@ -5633,6 +7699,71 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/active-learning": {
+      "get": {
+        "description": "Uncorrected Cellpose runs ranked by uncertainty, with reasons.",
+        "operationId": "active_learning_api_active_learning_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Data-root folder",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Data-root folder",
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveLearningPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Active Learning",
+        "tags": [
+          "training"
+        ]
+      }
+    },
     "/api/batches": {
       "get": {
         "operationId": "list_batches_api_batches_get",
@@ -5945,6 +8076,257 @@
         "summary": "Wait Batch",
         "tags": [
           "batches"
+        ]
+      }
+    },
+    "/api/class-fractions": {
+      "get": {
+        "description": "Class counts and fractions of the newest classifier applied to each run (Experiment tab).",
+        "operationId": "class_fractions_api_class_fractions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "run_ids",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 500,
+              "minItems": 1,
+              "title": "Run Ids",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClassFractions"
+                  },
+                  "title": "Response Class Fractions Api Class Fractions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Class Fractions",
+        "tags": [
+          "classifier"
+        ]
+      }
+    },
+    "/api/classifiers": {
+      "get": {
+        "operationId": "classifiers_api_classifiers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClassifierVersion"
+                  },
+                  "title": "Response Classifiers Api Classifiers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Classifiers",
+        "tags": [
+          "classifier"
+        ]
+      },
+      "post": {
+        "description": "Train an object classifier from at least 5 example objects per class (skops file).",
+        "operationId": "train_classifier_api_classifiers_post",
+        "parameters": [
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassifierTrainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassifierVersion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Train Classifier",
+        "tags": [
+          "classifier"
+        ]
+      }
+    },
+    "/api/classifiers/apply": {
+      "post": {
+        "description": "Classify every object of the runs; adds the class column to their measurements.",
+        "operationId": "apply_classifier_api_classifiers_apply_post",
+        "parameters": [
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassifierApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassifierApplyResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Apply Classifier",
+        "tags": [
+          "classifier"
+        ]
+      }
+    },
+    "/api/classifiers/{classifier_id}": {
+      "get": {
+        "operationId": "classifier_version_api_classifiers__classifier_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "classifier_id",
+            "required": true,
+            "schema": {
+              "title": "Classifier Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassifierVersion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Classifier Version",
+        "tags": [
+          "classifier"
         ]
       }
     },
@@ -6778,6 +9160,318 @@
         "summary": "Mcp Clients",
         "tags": [
           "mcp"
+        ]
+      }
+    },
+    "/api/models": {
+      "get": {
+        "description": "Model registry: revision, production version, versions and the newest training job.",
+        "operationId": "models_api_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Models",
+        "tags": [
+          "models"
+        ]
+      }
+    },
+    "/api/models/auto-train": {
+      "post": {
+        "description": "Start training automatically after N new corrections (null turns it off).",
+        "operationId": "set_auto_train_api_models_auto_train_post",
+        "parameters": [
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoTrainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Set Auto Train",
+        "tags": [
+          "models"
+        ]
+      }
+    },
+    "/api/models/registry": {
+      "get": {
+        "description": "``bia.registry/1``: the revisioned registry with its change history.",
+        "operationId": "registry_state_api_models_registry_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Registry State",
+        "tags": [
+          "models"
+        ]
+      }
+    },
+    "/api/models/status": {
+      "post": {
+        "description": "Promote, reject or roll back on the revision the caller saw (409 REVISION_CONFLICT when stale).",
+        "operationId": "set_model_status_api_models_status_post",
+        "parameters": [
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Set Model Status",
+        "tags": [
+          "models"
+        ]
+      }
+    },
+    "/api/models/{version}": {
+      "get": {
+        "description": "``bia.model/1``: lineage, metrics, per-image deltas and gate of one version.",
+        "operationId": "model_version_api_models__version__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelVersion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Model Version",
+        "tags": [
+          "models"
+        ]
+      }
+    },
+    "/api/models/{version}/export": {
+      "post": {
+        "description": "Export a trained version as a bioimage.io package, validated and self-tested.",
+        "operationId": "export_model_api_models__version__export_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelExportInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Export Model",
+        "tags": [
+          "models"
+        ]
+      }
+    },
+    "/api/models/{version}/package": {
+      "get": {
+        "operationId": "model_package_api_models__version__package_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "bioimage.io package"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Model Package",
+        "tags": [
+          "models"
         ]
       }
     },
@@ -8665,6 +11359,363 @@
         "summary": "Tracking",
         "tags": [
           "evaluation"
+        ]
+      }
+    },
+    "/api/training": {
+      "get": {
+        "operationId": "list_training_api_training_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TrainingJob"
+                  },
+                  "title": "Response List Training Api Training Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "List Training",
+        "tags": [
+          "training"
+        ]
+      },
+      "post": {
+        "description": "Teach the model: fine-tune the production model on the training set in a worker process.",
+        "operationId": "start_training_api_training_post",
+        "parameters": [
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Start Training",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/plan": {
+      "post": {
+        "description": "The split, base model and job plan of a training run, without starting it.",
+        "operationId": "plan_training_api_training_plan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingPlan"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Plan Training",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/set": {
+      "get": {
+        "description": "Corrections saved in the Segmentation tab, split by image with the fixed seed.",
+        "operationId": "training_set_api_training_set_get",
+        "parameters": [
+          {
+            "description": "Data-root folder",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Data-root folder",
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingSet"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Training Set",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/{training_id}": {
+      "get": {
+        "operationId": "training_job_api_training__training_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "training_id",
+            "required": true,
+            "schema": {
+              "title": "Training Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Training Job",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/{training_id}/wait": {
+      "get": {
+        "operationId": "wait_training_api_training__training_id__wait_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "training_id",
+            "required": true,
+            "schema": {
+              "title": "Training Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeout_s",
+            "required": false,
+            "schema": {
+              "default": 30.0,
+              "maximum": 30,
+              "minimum": 0,
+              "title": "Timeout S",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Wait Training",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/{training_id}/{action}": {
+      "post": {
+        "description": "Pause, resume or stop at the next batch; stop keeps the checkpoint as a stopped candidate.",
+        "operationId": "training_control_api_training__training_id___action__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "training_id",
+            "required": true,
+            "schema": {
+              "title": "Training Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pause",
+                "resume",
+                "stop"
+              ],
+              "title": "Action",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Training Control",
+        "tags": [
+          "training"
         ]
       }
     },

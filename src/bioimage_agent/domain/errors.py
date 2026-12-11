@@ -29,6 +29,7 @@ class ErrorCode(StrEnum):
     CURSOR_EXPIRED = "CURSOR_EXPIRED"
     CANCELLED = "CANCELLED"
     UNAUTHORIZED = "UNAUTHORIZED"
+    REVISION_CONFLICT = "REVISION_CONFLICT"
     INTERNAL = "INTERNAL"
 
 
@@ -47,6 +48,7 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.CURSOR_EXPIRED: 409,
     ErrorCode.CANCELLED: 409,
     ErrorCode.UNAUTHORIZED: 401,
+    ErrorCode.REVISION_CONFLICT: 409,
     ErrorCode.INTERNAL: 500,
 }
 
@@ -62,6 +64,7 @@ EXIT_CODE: dict[ErrorCode, int] = {
     ErrorCode.JOB_NOT_FOUND: 3,
     ErrorCode.RUN_NOT_FOUND: 3,
     ErrorCode.UNAUTHORIZED: 3,
+    ErrorCode.REVISION_CONFLICT: 3,
     ErrorCode.MODEL_UNAVAILABLE: 4,
     ErrorCode.MODEL_INVALID: 4,
     ErrorCode.INTERNAL: 4,
@@ -86,6 +89,7 @@ DEFAULT_RECOVERY: dict[ErrorCode, str] = {
     ErrorCode.CURSOR_EXPIRED: "Repeat the call without cursor.",
     ErrorCode.CANCELLED: "Start a new job if the result is still needed.",
     ErrorCode.UNAUTHORIZED: "Open the Studio through run.bat or send the bearer token from BIA_TOKEN.",
+    ErrorCode.REVISION_CONFLICT: "Reload the document and repeat the edit on its current revision.",
     ErrorCode.INTERNAL: "Inspect the server log; report the error if it repeats.",
 }
 

@@ -17,12 +17,19 @@ import { parseNpy } from '../lib/npy';
 import type {
   BatchInfo,
   BatchRequest,
+  ClassifierApplyRequest,
+  ClassifierTrainRequest,
   DiameterRequest,
   EditSummary,
   EvaluateRequest,
   JobInfo,
   McpCallRecord,
+  ModelStatusRequest,
+  ModelsPage,
+  RegistryState,
   SegmentRequest,
+  TrainingJob,
+  TrainingRequest,
 } from './types';
 
 export const qk = {
@@ -61,6 +68,14 @@ export const qk = {
   compareObjects: (a: string, b: string) => ['runs', 'compare-objects', a, b] as const,
   labels: (runId: string) => ['labels', runId] as const,
   runLog: (runId: string) => ['run-log', runId] as const,
+  trainingSet: (project: string) => ['training', 'set', project] as const,
+  trainingJobs: ['training', 'jobs'] as const,
+  trainingJob: (trainingId: string) => ['training', 'job', trainingId] as const,
+  activeLearning: (project: string) => ['training', 'active', project] as const,
+  models: ['models', 'page'] as const,
+  modelVersion: (version: string) => ['models', 'version', version] as const,
+  classifiers: ['classifiers'] as const,
+  classFractions: (runIds: readonly string[]) => ['classifiers', 'fractions', runIds.join(',')] as const,
 };
 
 export const MCP_CALL_LIMIT = 500;
@@ -468,6 +483,141 @@ export function useSaveLabels() {
     onSuccess: (manifest) => {
       client.setQueryData(qk.run(manifest.run_id), manifest);
       void client.invalidateQueries({ queryKey: qk.runs });
+    },
+  });
+}
+
+// ----------------------------------------------------------------------------- training, registry, classifier (task_0015)
+
+/** The registry is shared with `bia train` and `train.bat` processes, which publish no events here: poll it. */
+const REGISTRY_POLL_MS = 10_000;
+export const TRAINING_JOB_LIMIT = 20;
+
+export function useTrainingSet(project: string | null) {
+  return useQuery({ queryKey: qk.trainingSet(project ?? ''), queryFn: ({ signal }) => api.trainingSet(project, signal) });
+}
+
+export function useModels() {
+  return useQuery({ queryKey: qk.models, queryFn: ({ signal }) => api.models(signal), refetchInterval: REGISTRY_POLL_MS });
+}
+
+export function useModelVersion(version: string | null) {
+  return useQuery({
+    queryKey: qk.modelVersion(version ?? ''),
+    queryFn: ({ signal }) => api.modelVersion(version as string, signal),
+    enabled: version !== null,
+  });
+}
+
+export function useTrainingJob(trainingId: string | null) {
+  return useQuery({
+    queryKey: qk.trainingJob(trainingId ?? ''),
+    queryFn: ({ signal }) => api.trainingJob(trainingId as string, signal),
+    enabled: trainingId !== null,
+    // A job run by another process (bia train) reports through its job file only.
+    refetchInterval: (query) => (query.state.data && ['succeeded', 'stopped', 'failed'].includes(query.state.data.state) ? false : 3000),
+  });
+}
+
+export function useActiveLearning(project: string | null, limit = 12) {
+  return useQuery({ queryKey: qk.activeLearning(project ?? ''), queryFn: ({ signal }) => api.activeLearning(project, limit, signal) });
+}
+
+export function useClassifiers() {
+  return useQuery({ queryKey: qk.classifiers, queryFn: ({ signal }) => api.classifiers(signal) });
+}
+
+export function useClassFractions(runIds: readonly string[]) {
+  return useQuery({
+    queryKey: qk.classFractions(runIds),
+    queryFn: ({ signal }) => api.classFractions(runIds, signal),
+    enabled: runIds.length > 0,
+  });
+}
+
+/** Merges a live training job (event or response) into the job and registry caches. */
+export function upsertTraining(client: QueryClient, job: TrainingJob, full = false): void {
+  client.setQueryData<TrainingJob>(qk.trainingJob(job.training_id), (old) => {
+    if (full || !old) return job;
+    // Events carry the newest epoch and log line only: append them to the full record.
+    const history = [...(old.history ?? [])];
+    for (const epoch of job.history ?? []) {
+      if (!history.some((e) => e.epoch === epoch.epoch)) history.push(epoch);
+    }
+    const log = [...(old.log ?? [])];
+    for (const line of job.log ?? []) if (log[log.length - 1] !== line) log.push(line);
+    return { ...job, history, log: log.slice(-200) };
+  });
+  client.setQueryData<ModelsPage>(qk.models, (old) => (old ? { ...old, training: job } : old));
+}
+
+export function useStartTraining() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: TrainingRequest) => api.startTraining(request),
+    onSuccess: (job) => {
+      upsertTraining(client, job, true);
+      void client.invalidateQueries({ queryKey: qk.models });
+    },
+  });
+}
+
+export function useTrainingControl() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ trainingId, action }: { trainingId: string; action: 'pause' | 'resume' | 'stop' }) => api.trainingControl(trainingId, action),
+    onSuccess: (job) => upsertTraining(client, job, true),
+  });
+}
+
+function registryChanged(client: QueryClient, state?: RegistryState): void {
+  if (state) client.setQueryData<ModelsPage>(qk.models, (old) => (old ? { ...old, revision: state.revision, production: state.production, auto_train_after: state.auto_train_after ?? null } : old));
+  void client.invalidateQueries({ queryKey: qk.models });
+  void client.invalidateQueries({ queryKey: ['models', 'version'] });
+}
+
+export function useSetModelStatus() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: ModelStatusRequest) => api.setModelStatus(request),
+    onSuccess: (state) => registryChanged(client, state),
+    // A REVISION_CONFLICT means the registry changed elsewhere: show the current state.
+    onError: () => registryChanged(client),
+  });
+}
+
+export function useSetAutoTrain() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ after, revision }: { after: number | null; revision: number }) => api.setAutoTrain({ after, expected_revision: revision }),
+    onSuccess: (state) => registryChanged(client, state),
+    onError: () => registryChanged(client),
+  });
+}
+
+export function useExportModel() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (version: string) => api.exportModel(version),
+    onSuccess: () => registryChanged(client),
+  });
+}
+
+export function useTrainClassifier() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: ClassifierTrainRequest) => api.trainClassifier(request),
+    onSuccess: () => void client.invalidateQueries({ queryKey: qk.classifiers }),
+  });
+}
+
+export function useApplyClassifier() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: ClassifierApplyRequest) => api.applyClassifier(request),
+    onSuccess: (result) => {
+      void client.invalidateQueries({ queryKey: ['classifiers', 'fractions'] });
+      for (const run of result.runs) void client.invalidateQueries({ queryKey: ['measurements', run.run_id] });
     },
   });
 }

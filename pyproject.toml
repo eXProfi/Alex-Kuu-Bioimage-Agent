@@ -38,6 +38,9 @@ dependencies = [
     "cellpose>=3.1,<4",
     "torch>=2.4",
     "bioimageio-core>=0.12,<0.13",
+    # Object classifier (task_0015): histogram gradient boosting, stored in the skops format (never pickle)
+    "scikit-learn>=1.5",
+    "skops>=0.10",
 ]
 
 [project.scripts]

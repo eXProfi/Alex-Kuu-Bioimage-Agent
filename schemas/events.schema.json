@@ -37,7 +37,10 @@
         "status.changed",
         "batch.created",
         "batch.updated",
-        "batch.finished"
+        "batch.finished",
+        "training.updated",
+        "training.finished",
+        "registry.changed"
       ],
       "title": "Type",
       "type": "string"

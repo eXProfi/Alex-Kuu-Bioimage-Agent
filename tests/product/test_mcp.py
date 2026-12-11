@@ -424,6 +424,7 @@ def test_schemas_match_argument_models() -> None:
             "measurements",
             "segment_batch",
             "compare_runs",
+            "models",
         )
     )
     for spec in TOOLS.values():

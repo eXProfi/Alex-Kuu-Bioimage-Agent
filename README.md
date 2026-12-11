@@ -54,6 +54,7 @@ docker run --rm --network none -v bia-data:/data -v bia-runs:/runs bioimage-agen
 build.bat
 run.bat
 run-mcp.bat
+train.bat --project F4 --dry-run
 ```
 
 `build.bat` checks the English and Russian UI catalogs, then runs
@@ -63,7 +64,8 @@ run-mcp.bat
 exit code. `run.bat` starts `bia serve` on `http://127.0.0.1:8765` and opens the
 browser once `/health/ready` answers (`run.bat --no-browser`, `--port 8770` and
 the other `bia serve` options are forwarded). `run-mcp.bat` is the stdio MCP
-server for an MCP host. The launchers work from any working directory and from
+server for an MCP host. `train.bat` runs `bia train` (the Training tab's
+Teach the model; arguments are forwarded). The launchers work from any working directory and from
 paths with spaces or non-ASCII characters, and return the exact exit code.
 
 Prerequisites: [uv](https://docs.astral.sh/uv/), Node.js 22.12 or newer with
@@ -77,6 +79,7 @@ A missing tool stops the build with the exact install command.
 ./build.sh
 ./run.sh
 ./run-mcp.sh
+./train.sh --project F4 --dry-run
 ```
 
 The POSIX scripts mirror the BAT launchers (`.venv/bin/python`, same steps,
@@ -114,6 +117,25 @@ the original run is never changed:
 ```sh
 bia view RUN_ID                                       # napari window; --screenshot out.png captures it
 bia import-labels RUN_ID edited_labels.tif           # OME-TIFF, TIFF, PNG or NPY of the same shape
+```
+
+Corrections (manual-edit child runs) are training data. With at least three
+corrected images of a data-root folder, the Training tab's **Teach the model**
+or `bia train` fine-tunes the production Cellpose model in a worker process,
+scores the candidate against the production model on the held-out images and
+registers it; promotion needs the frozen gate (F1@0.5 at least 0.03 better, no
+image more than 0.02 worse), and later runs record the model version:
+
+```sh
+bia fixtures fetch f4                                 # F4: 20 BBBC038 H&E images with masks (CC0)
+bia train --project F4 --epochs 5 --dry-run           # split, base model and job plan
+bia train --project F4 --device cuda                  # Ctrl+C stops with a checkpoint (stopped candidate)
+bia models registry                                   # versions, status, gate, runs that used them
+bia models promote v2                                 # --expected-revision N guards against concurrent edits
+bia models rollback                                   # previous production model, for new runs only
+bia models export v2                                  # bioimage.io package, validated and self-tested
+bia classify train examples.csv --name shape          # run_id,label,class rows; >= 5 examples per class
+bia classify apply CLASSIFIER_ID RUN_ID               # class column in measurements, class fractions
 ```
 
 The child run's engine is `manual-edit`; its manifest records the parent run,
@@ -313,6 +335,7 @@ All settings are `BIA_*` environment variables (see
 | `BIA_LOG_LEVEL` | `INFO` | Log level |
 | `BIA_WEB_DIR` | packaged or repository `web/dist` | Built web client |
 | `BIA_MODELS_DIR` | `<cache_dir>/models` | Pinned bioimage.io model files (`/opt/bia-models` in the image); in a checkout the test suite uses the git-ignored `.cache/models` unless `BIA_MODELS_DIR` or `BIA_CACHE_DIR` is set; set `BIA_MODELS_DIR=.cache/models` to share it with the CLI and server |
+| `BIA_TRAINING_PYTHON` | the server's interpreter | Interpreter of the training worker process (needs the pinned Cellpose and a CPU or CUDA PyTorch) |
 | `CELLPOSE_LOCAL_MODELS_PATH` | `~/.cellpose/models` | Cellpose weight directory (`/opt/cellpose-models` in the image) |
 
 ## Development

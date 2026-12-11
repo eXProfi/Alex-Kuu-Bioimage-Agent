@@ -283,6 +283,42 @@ class StoreLock:
         self._thread_lock.release()
 
 
+class ProcessLock:
+    """Exclusive OS lock on ``path`` held across threads: any thread of the holder may release it.
+
+    For a slot held for the length of a background task (a training run starts on a request
+    thread and ends on a reader thread); callers order their own threads. The operating
+    system drops the lock when the process dies.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._fd: int | None = None
+        self._guard = threading.Lock()
+
+    def try_acquire(self) -> bool:
+        with self._guard:
+            if self._fd is not None:
+                return False
+            fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+            if not _try_lock(fd):
+                os.close(fd)
+                return False
+            self._fd = fd
+            return True
+
+    def release(self) -> None:
+        with self._guard:
+            fd, self._fd = self._fd, None
+        if fd is None:
+            return
+        try:
+            _unlock(fd)
+        except OSError:
+            logger.debug("process lock %s already released", self.path, exc_info=True)
+        os.close(fd)
+
+
 # --------------------------------------------------------------------------- caches
 
 

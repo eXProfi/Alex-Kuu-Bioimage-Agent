@@ -325,6 +325,7 @@
         "CURSOR_EXPIRED",
         "CANCELLED",
         "UNAUTHORIZED",
+        "REVISION_CONFLICT",
         "INTERNAL"
       ],
       "title": "ErrorCode",

@@ -26,6 +26,7 @@ export const ERROR_CODES = [
   'CURSOR_EXPIRED',
   'CANCELLED',
   'UNAUTHORIZED',
+  'REVISION_CONFLICT',
   'INTERNAL',
 ] as const;
 
@@ -355,6 +356,8 @@ export interface EngineRecord {
   model_id: string;
   model_sha256?: string | null;
   model?: ModelIdentity | null;
+  /** Model registry version that ran (cellpose engine: 'base' or a trained version such as 'v2'). */
+  model_version?: string | null;
   device: 'cpu' | 'cuda';
   effective_params: Record<string, unknown>;
 }
@@ -426,6 +429,8 @@ export interface RunSummary {
   z_resolved: number | 'max';
   engine: RunEngineName;
   model_id?: string | null;
+  /** Model registry version (cellpose runs). */
+  model_version?: string | null;
   object_count?: number | null;
   parent_run?: string | null;
   edit_source?: EditSource | null;
@@ -475,6 +480,8 @@ export interface MeasurementsPage {
   columns: string[];
   rows: MeasurementValue[][];
   next_cursor?: string | null;
+  /** Class column of the page's rows when an object classifier was applied to the run. */
+  classes?: ObjectClasses | null;
 }
 
 /** Filter grammar of every interface (schemas/measurements.md). */
@@ -743,7 +750,10 @@ export type EventType =
   | 'status.changed'
   | 'batch.created'
   | 'batch.updated'
-  | 'batch.finished';
+  | 'batch.finished'
+  | 'training.updated'
+  | 'training.finished'
+  | 'registry.changed';
 
 /** Envelope of the `bia.events/1` WebSocket stream; `seq` is strictly increasing. */
 export interface BiaEvent {
@@ -766,6 +776,11 @@ export interface EventPayloads {
   'batch.created': BatchEventData;
   'batch.updated': BatchEventData;
   'batch.finished': BatchEventData;
+  /** Compact job: newest epoch and log line only. */
+  'training.updated': TrainingJob;
+  'training.finished': TrainingJob;
+  /** Registry state without its history. */
+  'registry.changed': RegistryState;
 }
 
 /** `GET /api/runs/{run_id}/label-at` result. */
@@ -1020,4 +1035,381 @@ export interface TrackingStatus {
   ui_url?: string | null;
   reason?: string | null;
   runs: TrackingRun[];
+}
+
+// ----------------------------------------------------------------------------- training, model registry, classifier (task_0015)
+
+export type ModelStatus = 'candidate' | 'stopped' | 'production' | 'archived' | 'rejected';
+export type TrainingState = 'starting' | 'running' | 'paused' | 'evaluating' | 'succeeded' | 'stopped' | 'failed';
+export type ActiveReason = 'low_cell_probability' | 'flow_error' | 'models_disagree' | 'unusual_size' | 'qc_flags';
+/** Minimum corrected images before Teach the model is enabled (`TRAINING_MIN_IMAGES`). */
+export const TRAINING_MIN_IMAGES = 3;
+/** Minimum examples per class of the object classifier (`CLASSIFIER_MIN_EXAMPLES`). */
+export const CLASSIFIER_MIN_EXAMPLES = 5;
+
+/** One corrected image of the TrainingSet: its newest ``manual-edit`` run and its split. */
+export interface TrainingImage {
+  /** Image key: reference and plane, e.g. file:f4/images/a.png#t0c0z0l0 */
+  key: string;
+  ref: string;
+  image_name: string;
+  plane: PlaneSelection;
+  /** Newest succeeded manual-edit run of the image (its labels train) */
+  correction_run: string;
+  /** Parent of the correction run (the segmentation that was corrected) */
+  source_run: string;
+  labels_sha256: string;
+  objects: number;
+  /** Objects added, removed or changed by the correction */
+  edits: number;
+  /** Diameter the source run used (evaluation scale) */
+  diameter_px?: number | null;
+  split: 'train' | 'val';
+}
+
+/** Corrections saved in the Segmentation tab, split by image with a fixed seed. */
+export interface TrainingSet {
+  /** Data-root folder the images belong to; null = all */
+  project?: string | null;
+  seed: number;
+  val_fraction: number;
+  images: TrainingImage[];
+  train_count: number;
+  val_count: number;
+  objects: number;
+  /** SHA-256 of the image keys, label hashes and splits */
+  hash: string;
+  min_images?: number;
+  /** At least min_images corrected images (Teach the model enabled) */
+  ready: boolean;
+  reason?: string | null;
+}
+
+export interface TrainingHyperparameters {
+  epochs?: number;
+  learning_rate?: number;
+  weight_decay?: number;
+  batch_size?: number;
+  min_train_masks?: number;
+}
+
+export interface TrainingRequest {
+  /** Data-root folder; null = all corrections */
+  project?: string | null;
+  hyperparameters?: TrainingHyperparameters;
+  device?: 'cpu' | 'cuda' | 'auto';
+}
+
+/** What ``start_training`` would do (``bia train --dry-run``). */
+export interface TrainingPlan {
+  training_set: TrainingSet;
+  base_version: string;
+  base_model: string;
+  /** Pinned Cellpose version the worker must run */
+  cellpose_version: string;
+  hyperparameters: TrainingHyperparameters;
+  device: 'cpu' | 'cuda' | 'auto';
+  /** Interpreter of the training worker process (BIA_TRAINING_PYTHON) */
+  worker_python: string;
+  steps: string[];
+}
+
+export interface TrainingEpoch {
+  epoch: number;
+  train_loss: number;
+  val_loss?: number | null;
+  learning_rate: number;
+  /** Wall time of this epoch */
+  seconds: number;
+}
+
+/** State of one training job (worker process); live through ``training.updated`` events. */
+export interface TrainingJob {
+  training_id: string;
+  state: TrainingState;
+  created_at: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  client?: string | null;
+  project?: string | null;
+  base_version: string;
+  /** Registry version created for the result */
+  version?: string | null;
+  hyperparameters: TrainingHyperparameters;
+  training_set_hash: string;
+  train_images: number;
+  val_images: number;
+  epoch?: number;
+  history?: TrainingEpoch[];
+  eta_s?: number | null;
+  device?: 'cpu' | 'cuda' | null;
+  gpu_name?: string | null;
+  /** Percent, sampled per epoch */
+  gpu_utilization?: number | null;
+  gpu_memory_mb?: number | null;
+  worker_python: string;
+  pause_requested?: boolean;
+  stop_requested?: boolean;
+  /** Newest training log lines (at most 200) */
+  log?: string[];
+  error?: ErrorPayload | null;
+}
+
+/** Scores of one model on the validation images (corrected labels as reference). */
+export interface ModelMetrics {
+  f1_at_50: number | null;
+  ap_at_50: number | null;
+  /** F1 at each IoU threshold of IOU_THRESHOLDS */
+  f1_curve: (number | null)[];
+  tp: number;
+  fp: number;
+  fn: number;
+  /** Reference objects split into two or more predicted objects */
+  false_splits: number;
+  /** Predicted objects that merge two or more reference objects */
+  false_merges: number;
+}
+
+export interface ImageDelta {
+  key: string;
+  image_name: string;
+  ref: string;
+  correction_run: string;
+  f1_production: number | null;
+  f1_candidate: number | null;
+  /** f1_candidate - f1_production at IoU 0.5 */
+  delta: number | null;
+}
+
+/** Frozen before the first full training run (docs/evidence/training_task_0015.md). */
+export interface PromotionGate {
+  rule: string;
+  min_improvement: number;
+  max_image_drop: number;
+  passed: boolean;
+  improvement: number | null;
+  images_better: number;
+  images_total: number;
+  /** Key of the image with the largest drop */
+  worst_image?: string | null;
+  worst_delta?: number | null;
+  reasons?: string[];
+}
+
+export interface ModelWeights {
+  file: string;
+  bytes: number;
+  sha256: string;
+}
+
+/** The model's own packaged test: test input through the model, compared with the test output. */
+export interface ModelSelfTest {
+  status: 'passed' | 'failed';
+  /** Output tensor compared */
+  output: string;
+  elements: number;
+  mismatched_elements: number;
+  mismatched_ppm: number;
+  max_abs_diff: number;
+  relative_tolerance: number;
+  absolute_tolerance: number;
+  allowed_mismatched_ppm: number;
+  /** RDF config or the bioimageio.spec default */
+  tolerance_source: string;
+  device: 'cpu' | 'cuda';
+  seconds: number;
+}
+
+/** bioimage.io package of a version, validated by bioimageio.spec and self-tested by the engine. */
+export interface ModelExportInfo {
+  file: string;
+  bytes: number;
+  sha256: string;
+  format_version: string;
+  /** bioimageio.spec validation summary status */
+  validation: string;
+  self_test: ModelSelfTest;
+  created_at: string;
+}
+
+/** Registry entry ``bia.model/1``; append-only except ``status`` (kept in ``registry.json``). */
+export interface ModelVersion {
+  schema?: 'bia.model/1';
+  version: string;
+  status: ModelStatus;
+  created_at: string;
+  engine?: 'cellpose';
+  base_version?: string | null;
+  base_model: string;
+  cellpose_version: string;
+  torch_version?: string | null;
+  device?: 'cpu' | 'cuda' | null;
+  training_id?: string | null;
+  training_set?: TrainingSet | null;
+  hyperparameters?: TrainingHyperparameters | null;
+  epochs_done?: number;
+  train_losses?: number[];
+  val_losses?: (number | null)[];
+  diam_mean: number;
+  /** Mean object diameter of the training labels (px) */
+  diam_labels?: number | null;
+  weights: ModelWeights;
+  production_metrics?: ModelMetrics | null;
+  candidate_metrics?: ModelMetrics | null;
+  per_image?: ImageDelta[];
+  gate?: PromotionGate | null;
+  /** Training wall time */
+  seconds?: number | null;
+  export?: ModelExportInfo | null;
+}
+
+export interface RegistryEvent {
+  revision: number;
+  at: string;
+  action: 'register' | 'promote' | 'reject' | 'rollback' | 'auto_train';
+  version?: string | null;
+  production_before: string;
+  production_after: string;
+  client?: string | null;
+}
+
+/** ``registry.json`` (``bia.registry/1``): statuses and production pointer; every write needs its revision. */
+export interface RegistryState {
+  schema?: 'bia.registry/1';
+  revision: number;
+  production: string;
+  statuses: Record<string, ModelStatus>;
+  /** Null = auto-train off */
+  auto_train_after?: number | null;
+  history?: RegistryEvent[];
+}
+
+export interface ModelVersionSummary {
+  version: string;
+  status: ModelStatus;
+  base_version: string | null;
+  base_model: string;
+  cellpose_version: string;
+  created_at: string;
+  training_set_hash: string | null;
+  images: number;
+  /** Validation F1@0.5 of this version (candidate metrics) */
+  f1_at_50: number | null;
+  gate_passed: boolean | null;
+  /** Stored runs that recorded this version */
+  runs: number;
+  exported: boolean;
+}
+
+/** ``App.models`` (MCP tool ``models``): registry revision, production and version summaries. */
+export interface ModelsPage {
+  revision: number;
+  production: string;
+  auto_train_after: number | null;
+  versions: ModelVersionSummary[];
+  /** Running or newest training job (log omitted) */
+  training?: TrainingJob | null;
+}
+
+export interface ModelStatusRequest {
+  action: 'promote' | 'reject' | 'rollback';
+  /** Version to promote or reject; rollback ignores it */
+  version?: string | null;
+  expected_revision: number;
+}
+
+export interface AutoTrainRequest {
+  /** Null switches auto-train off */
+  after?: number | null;
+  expected_revision: number;
+}
+
+export interface ActiveSuggestion {
+  rank: number;
+  run_id: string;
+  ref: string;
+  image_name: string;
+  model_version: string | null;
+  uncertainty: number;
+  reasons: ActiveReason[];
+  /** Raw signal per reason, each scaled to 0..1 */
+  signals: Record<string, number>;
+}
+
+export interface ActiveLearningPage {
+  items: ActiveSuggestion[];
+  /** Uncorrected segmentation runs ranked */
+  considered: number;
+  rule: string;
+}
+
+export interface ClassifierExample {
+  run_id: string;
+  label: number;
+  class_name: string;
+}
+
+export interface ClassifierTrainRequest {
+  name: string;
+  classes: string[];
+  examples: ClassifierExample[];
+  /** Measurement columns; default morphology+intensity */
+  features?: string[] | null;
+}
+
+export interface FeatureImportance {
+  feature: string;
+  importance: number;
+}
+
+/** ``bia.classifier/1``: a trained object classifier (model file in the skops format, never pickle). */
+export interface ClassifierVersion {
+  schema?: 'bia.classifier/1';
+  classifier_id: string;
+  name: string;
+  created_at: string;
+  client?: string | null;
+  classes: string[];
+  features: string[];
+  examples: ClassifierExample[];
+  examples_per_class: Record<string, number>;
+  held_out: number;
+  /** Rows = true class, columns = predicted class (held-out) */
+  confusion: number[][];
+  accuracy: number;
+  /** Accuracy threshold frozen at activation */
+  threshold: number;
+  passed: boolean;
+  feature_importance: FeatureImportance[];
+  seed: number;
+  file: ModelWeights;
+  sklearn_version: string;
+  skops_version: string;
+}
+
+export interface ClassifierApplyRequest {
+  classifier_id: string;
+  run_ids: string[];
+}
+
+export interface ClassFractions {
+  run_id: string;
+  classifier_id: string;
+  class_names: string[];
+  counts: number[];
+  fractions: number[];
+  total: number;
+}
+
+export interface ClassifierApplyResult {
+  classifier_id: string;
+  runs: ClassFractions[];
+}
+
+/** Class column of a measurements page: ``values[i]`` is the class index of ``rows[i]`` (null = unclassified). */
+export interface ObjectClasses {
+  classifier_id: string;
+  name: string;
+  class_names: string[];
+  values: (number | null)[];
 }
