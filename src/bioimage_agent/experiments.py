@@ -71,7 +71,7 @@ __all__ = ["EXPORT_NAMES", "METRICS", "RESULT_NAME", "ExperimentAnalyzer", "Expe
 logger = logging.getLogger(__name__)
 
 # Part of the cache key: results computed by an older rule set are recomputed, never served.
-RESULT_VERSION = 2
+RESULT_VERSION = 4
 EDGE_RATIO_LIMIT = 1.10
 POSITIVE_PERCENTILE = 95.0
 EXPORT_NAMES: dict[str, str] = {
@@ -94,6 +94,7 @@ class Metric:
 METRICS: dict[str, Metric] = {
     "marker_ratio": Metric("Nuclear/cytoplasmic marker ratio", "marker_ratio", True),
     "marker_mean": Metric("Nuclear marker intensity", "marker_mean", True),
+    "colocalization": Metric("Intranuclear Pearson correlation", "colocalization", True),
     "positive_pct": Metric("% marker-positive nuclei", "marker_mean", True),
     "count": Metric("Nuclei per well", None, False),
     "area": Metric("Nuclear area", "area", False),
@@ -121,6 +122,7 @@ class _Objects:
     batch: BatchInfo | None
     area_unit: Literal["µm²", "px"] | None
     notes: list[str]
+    readers: list[str]
 
 
 def _round(value: float | None, digits: int = 6) -> float | None:
@@ -148,14 +150,20 @@ class ExperimentAnalyzer:
         cache = self._store.cache_dir(doc.experiment_id) / "readouts"
         cache.mkdir(exist_ok=True)
         marker = doc.analysis.marker_channel
+        second = doc.analysis.second_marker_channel
         ring = doc.analysis.ring_px
         key = f"{run.run_id}-m{'none' if marker is None else marker}-r{ring}"
+        if second is not None:
+            key += f"-m2{second}"
         table_path, focus_path = cache / f"{key}.csv", cache / f"{run.run_id}-focus.json"
         focus = None
         if focus_path.is_file():
             focus = json.loads(focus_path.read_text(encoding="utf-8")).get("focus")
         if table_path.is_file() and focus_path.is_file():
-            return pd.read_csv(table_path), focus
+            cached = pd.read_csv(table_path)
+            if "colocalization" not in cached:
+                cached["colocalization"] = np.nan
+            return cached, focus
 
         record = run.input
         labels = self._hooks.labels(run.run_id)
@@ -166,8 +174,9 @@ class ExperimentAnalyzer:
             nuclear = self._hooks.read_plane(
                 record.ref, record.plane.t, record.plane.c, record.z_resolved, record.plane.level
             )
-            focus = _focus_score(nuclear)
+            focus = focus_score(nuclear)
             _write_atomic(focus_path, json.dumps({"focus": focus}))
+        frame["colocalization"] = np.nan
         if marker is not None and len(frame):
             plane = self._hooks.read_plane(record.ref, record.plane.t, marker, record.z_resolved, record.plane.level)
             if plane.shape != labels.shape:
@@ -177,6 +186,13 @@ class ExperimentAnalyzer:
                     field="marker_channel",
                 )
             nuclear_mean, ring_mean = _marker_means(labels, plane.astype(np.float64), frame["label"].to_numpy(), ring)
+            if second is not None:
+                other = self._hooks.read_plane(
+                    record.ref, record.plane.t, second, record.z_resolved, record.plane.level
+                )
+                if other.shape != labels.shape:
+                    raise BiaError(ErrorCode.SOURCE_INVALID, "Second marker shape differs from nuclear labels.")
+                frame["colocalization"] = _pearson_by_label(labels, plane, other, frame["label"].to_numpy())
             frame["marker_mean"] = nuclear_mean
             frame["ring_mean"] = ring_mean
             with np.errstate(divide="ignore", invalid="ignore"):
@@ -197,13 +213,14 @@ class ExperimentAnalyzer:
             images[image.well] = images.get(image.well, 0) + 1
         batch_id = doc.analysis.batch_id
         if batch_id is None:
-            return _Objects(_empty_objects(), {}, {}, images, None, None, notes)
+            return _Objects(_empty_objects(), {}, {}, images, None, None, notes, [])
         batch = self._hooks.batch(batch_id)
         mapped = {image.ref: image for image in doc.images}
         frames: list[pd.DataFrame] = []
         focus: dict[str, float] = {}
         runs: dict[str, list[str]] = {}
         units: set[str] = set()
+        readers: set[str] = set()
         failed = 0
         for item in batch.items:
             image = mapped.get(item.ref)
@@ -216,6 +233,7 @@ class ExperimentAnalyzer:
             if run is None or run.status != "succeeded":
                 failed += 1
                 continue
+            readers.add(run.input.reader or f"{run.input.format} (reader not recorded)")
             frame, score = self._readout(doc, run)
             units.add("µm²" if run.input.pixel_size is not None else "px")
             frame = frame.assign(well=image.well, field=image.field, run_id=run.run_id)
@@ -236,7 +254,7 @@ class ExperimentAnalyzer:
             notes.append("Some images have no pixel size: nuclear areas mix µm² and px; compare areas with care.")
         area_unit: Literal["µm²", "px"] | None = "µm²" if units == {"µm²"} else ("px" if units else None)
         frame = pd.concat(frames, ignore_index=True) if frames else _empty_objects()
-        return _Objects(frame, focus, runs, images, batch, area_unit, notes)
+        return _Objects(frame, focus, runs, images, batch, area_unit, notes, sorted(readers))
 
     # -- per-well table ---------------------------------------------------------------
 
@@ -281,6 +299,7 @@ class ExperimentAnalyzer:
                     row.area = _round(_median(frame["area"]))
                     row.marker_mean = _round(_median(frame["marker_mean"]))
                     row.marker_ratio = _round(_median(frame["marker_ratio"]))
+                    row.colocalization = _round(_median(frame["colocalization"]))
                     marker = frame["marker_mean"].dropna()
                     if threshold is not None and len(marker):
                         row.positive_pct = _round(100.0 * float(np.mean(marker.to_numpy() > threshold)))
@@ -310,7 +329,10 @@ class ExperimentAnalyzer:
                 field="experiment_id",
                 recovery="Map the plate images and start the analysis (Analyze plate, bia experiment analyze).",
             )
-        chosen: StatsMetric = metric or ("marker_ratio" if doc.analysis.marker_channel is not None else "count")
+        default: StatsMetric = "marker_ratio" if doc.analysis.marker_channel is not None else "count"
+        chosen = metric or (doc.analysis.preset.metric if doc.analysis.preset else default)
+        if chosen == "colocalization" and doc.analysis.second_marker_channel is None:
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "Colocalization requires two marker channels.", field="metric")
         if METRICS[chosen].needs_marker and doc.analysis.marker_channel is None:
             raise BiaError(
                 ErrorCode.INVALID_ARGUMENT,
@@ -340,11 +362,19 @@ class ExperimentAnalyzer:
         """A figure or export of a cached result (``key`` from its resource links)."""
         allowed = set(EXPORT_NAMES) | {RESULT_NAME} | {f"{f}.{t}" for f in report.FIGURE_NAMES for t in FIGURE_TYPES}
         allowed |= {f"{name}.svg" for name in report.SCREEN_NAMES}
+        allowed.update(report.DOCUMENT_NAMES)
         if name not in allowed:
             raise BiaError(ErrorCode.INVALID_ARGUMENT, f"Unknown experiment file {name!r}.", field="name")
         if not _RESULT_KEY.fullmatch(key):
             raise BiaError(ErrorCode.INVALID_ARGUMENT, f"Unknown result key {key!r}.", field="key")
         path = self._store.cache_dir(experiment_id) / "stats" / key / name
+        if name in report.DOCUMENT_NAMES and not path.is_file():
+            with self._lock(experiment_id):
+                result_path = path.with_name(RESULT_NAME)
+                if not path.is_file() and result_path.is_file():
+                    result = StatsResult.model_validate_json(result_path.read_text(encoding="utf-8"))
+                    doc = self._store.revision(experiment_id, result.revision)
+                    _write_atomic(path, report.render_document(path, doc.name, result))
         if not path.is_file():
             raise BiaError(
                 ErrorCode.INVALID_ARGUMENT,
@@ -528,7 +558,7 @@ class ExperimentAnalyzer:
             uri=f"bia://{base}",
             url=f"/api/{base}",
             figures=[name for name in written if not name.startswith("screen_")],
-            exports=list(EXPORT_NAMES),
+            exports=[*EXPORT_NAMES, *report.DOCUMENT_NAMES],
             screen=[name for name in written if name.startswith("screen_")],
         )
         return result
@@ -593,6 +623,7 @@ def _empty_objects() -> pd.DataFrame:
             "marker_mean": pd.Series([], dtype=float),
             "ring_mean": pd.Series([], dtype=float),
             "marker_ratio": pd.Series([], dtype=float),
+            "colocalization": pd.Series([], dtype=float),
         }
     )
 
@@ -602,13 +633,36 @@ def _median(series: pd.Series) -> float | None:
     return float(np.median(data.to_numpy(dtype=float))) if len(data) else None
 
 
-def _focus_score(plane: np.ndarray) -> float:
+def focus_score(plane: np.ndarray) -> float:
+    """Contrast-normalized spatial sharpness for focusing and Experiment QC."""
     from scipy import ndimage
 
     data = plane.astype(np.float64)
     low, high = np.percentile(data, [1.0, 99.8])
     scaled = (data - low) / (high - low) if high > low else np.zeros_like(data)
     return float(ndimage.laplace(scaled).var())
+
+
+def _pearson_by_label(labels: np.ndarray, first: np.ndarray, second: np.ndarray, ids: np.ndarray) -> np.ndarray:
+    from scipy import ndimage
+
+    valid = (labels > 0) & np.isfinite(first) & np.isfinite(second)
+    if not valid.any():
+        return np.full(len(ids), np.nan)
+    regions = labels[valid]
+    x, y = first[valid].astype(float), second[valid].astype(float)
+    x -= x.mean()
+    y -= y.mean()
+
+    def sums(values: np.ndarray) -> np.ndarray:
+        return np.asarray(ndimage.sum_labels(values, regions, ids), dtype=float)
+
+    count = sums(np.ones_like(x))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        sx, sy = sums(x), sums(y)
+        vx, vy = sums(x * x) - sx * sx / count, sums(y * y) - sy * sy / count
+        value = (sums(x * y) - sx * sy / count) / np.sqrt(vx * vy)
+    return np.where((count >= 2) & (vx > 0) & (vy > 0), np.clip(value, -1, 1), np.nan)
 
 
 def _marker_means(
@@ -627,11 +681,17 @@ def _marker_means(
     return nuclear, ring
 
 
-def _write_atomic(path: Path, text: str) -> None:
+def _write_atomic(path: Path, content: str | bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
-    temporary.write_text(text, encoding="utf-8", newline="\n")
-    replace_with_retry(temporary, path)
+    try:
+        if isinstance(content, bytes):
+            temporary.write_bytes(content)
+        else:
+            temporary.write_text(content, encoding="utf-8", newline="\n")
+        replace_with_retry(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _flagged(flagged: Sequence[str], excluded: set[str]) -> tuple[list[str], str]:
@@ -759,6 +819,19 @@ def methods_text(doc: Experiment, result: StatsResult, objects: _Objects, hooks:
             f"in {images} images of plate “{doc.name}” ({doc.plate_format}-well, layout revision {doc.revision}, "
             f"batch {result.batch_id})."
         )
+        model_version = e.model_version or (e.model.version if e.model else "not recorded")
+        parts.append(f"Image reader: {'; '.join(objects.readers)}. Model version: {model_version}.")
+        requested = engine.params.model_dump(mode="json")
+        settings = {key: e.effective_params.get(key, value) for key, value in requested.items()}
+        parameters = ", ".join(f"{key}={value}" for key, value in settings.items() if value is not None)
+        parts.append(f"Segmentation parameters: {parameters}.")
+    if analysis.preset is not None:
+        parts.append(f"Analysis preset: {analysis.preset.id} v{analysis.preset.version}.")
+    if analysis.second_marker_channel is not None:
+        parts.append(
+            f"Pearson correlation of channels {analysis.marker_channel} and {analysis.second_marker_channel} "
+            "was measured within each nucleus using paired finite pixels, omitting constant signals."
+        )
     if analysis.marker_channel is not None:
         parts.append(
             f"The marker (channel {analysis.marker_channel}) was measured as the mean intensity inside each nucleus "
@@ -801,6 +874,8 @@ def methods_text(doc: Experiment, result: StatsResult, objects: _Objects, hooks:
                 f"{names.get(result.reference, result.reference)}."
             )
         parts.append("Effect sizes are Cliff's delta; significance at α = 0.05 on adjusted p-values.")
+    if result.omnibus is None:
+        parts.append(f"No omnibus test was calculated (selected family: {result.test_family}).")
     small = [g.name for g in result.groups if not g.tested and g.n_wells]
     if small:
         parts.append(f"Conditions with fewer than 3 wells were described only ({', '.join(small[:6])}).")
@@ -826,7 +901,7 @@ def _write_exports(
     by_id = {c.id: c for c in doc.conditions}
     fields = ["well", "row", "column", "condition", "compound", "concentration", "unit", "replicate", "excluded",
               "exclusion_reason", "images", "analysed_images", "count", "area", "marker_mean", "marker_ratio",
-              "positive_pct", "focus"]  # fmt: skip
+        "positive_pct", "focus", "colocalization"]  # fmt: skip
     per_well = io.StringIO()
     writer = csv.writer(per_well, lineterminator="\n")
     writer.writerow(fields)
@@ -866,11 +941,11 @@ def _write_exports(
             "true" if row.excluded else "false",
             row.exclusion_reason or "",
         ]
-        readouts = ("count", "area", "marker_mean", "marker_ratio", "positive_pct", "focus")
+        readouts = ("count", "area", "marker_mean", "marker_ratio", "positive_pct", "focus", "colocalization")
         writer.writerow([*base, row.images, row.analysed_images, *(_cell(getattr(row, m)) for m in readouts)])
         if row.condition is None:
             continue
-        for metric in ("count", "area", "marker_mean", "marker_ratio", "positive_pct"):
+        for metric in METRICS:
             value = getattr(row, metric)
             if value is None:
                 continue

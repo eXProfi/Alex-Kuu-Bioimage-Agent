@@ -21,24 +21,28 @@ Results panel; they are not exports.
 
 from __future__ import annotations
 
+import base64
 import io
 import math
 import textwrap
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from html import escape
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from .domain.types import PLATE_FORMATS, Comparison, Condition, DoseResponseFit, WellRow
+from .domain.types import PLATE_FORMATS, Comparison, Condition, DoseResponseFit, StatsResult, WellRow
 
 __all__ = ["FIGURE_NAMES", "PNG_DPI", "SCREEN_NAMES", "DosePoint", "render_figures"]
 
 PNG_DPI = 300
 FIGURE_NAMES: tuple[str, ...] = ("conditions", "dose_response", "heatmap", "objects")
 SCREEN_NAMES: tuple[str, ...] = ("screen_conditions", "screen_dose_response", "screen_objects")
+DOCUMENT_NAMES = ("report.html", "report.pdf")
+DOCUMENT_VERSION = 1
 
 
 @dataclass(frozen=True)
@@ -59,6 +63,105 @@ _SCREEN = _Theme(
     ink="#E6EDF7", grid="#1D3A6B", face="#0C1328", font=11, title=11, label_limit=22, width=7.2, height=4.4
 )
 _lock = threading.Lock()  # matplotlib's font cache and rcParams are process-global
+
+
+def _document_sections(result: StatsResult) -> list[tuple[str, list[str]]]:
+    analysis = [
+        f"Experiment {result.experiment_id} · revision {result.revision} · batch {result.batch_id}",
+        f"{result.metric_label} · unit of analysis: {result.unit_of_analysis}",
+        f"Assigned wells analyzed: {result.wells_analysed} of {result.wells_total}",
+    ]
+    if result.omnibus:
+        analysis.append(
+            f"{result.omnibus.test}: statistic {result.omnibus.statistic:.4g}, p={result.omnibus.p_value:.4g}."
+        )
+    else:
+        analysis.append("No omnibus test was calculated.")
+    names = {group.condition: group.name for group in result.groups}
+    for comparison in result.comparisons:
+        condition = names.get(comparison.condition, comparison.condition)
+        reference = names.get(comparison.reference, comparison.reference)
+        analysis.append(f"{condition} vs {reference}: adjusted p={comparison.p_adjusted:.4g} ({result.correction}).")
+    groups = []
+    for group in result.groups:
+        median = "unavailable" if group.median is None else f"{group.median:.6g}"
+        groups.append(f"{group.name}: median {median}; {group.n_wells} wells, {group.n_objects} nuclei.")
+    return [
+        ("Results", analysis),
+        ("Conditions", groups),
+        ("Methods", [result.methods_text]),
+        ("Notes", result.notes),
+    ]
+
+
+def render_document(path: Path, title: str, result: StatsResult) -> bytes:
+    """Render a standalone report from an existing, revision-keyed statistics result."""
+    sections = _document_sections(result)
+    figures = [
+        (name.replace("_", " ").capitalize(), path.with_name(f"{name}.png"))
+        for name in FIGURE_NAMES
+        if f"{name}.png" in result.files.figures
+    ]
+    footer = f"Bioimage Agent Studio · report template v{DOCUMENT_VERSION}"
+    if path.suffix == ".html":
+        head = (
+            '<!doctype html><html lang="en"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            f"<title>{escape(title)}</title>"
+            "<style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:2rem auto;"
+            "padding:0 1rem;color:#1f2937}img{width:100%;height:auto}figure{margin:2rem 0}"
+            "footer{margin-top:2rem;border-top:1px solid #d5dce6;padding-top:1rem}</style>"
+            f"<main><h1>{escape(title)}</h1>"
+        )
+        content = [
+            f"<section><h2>{escape(heading)}</h2>" + "".join(f"<p>{escape(line)}</p>" for line in lines) + "</section>"
+            for heading, lines in sections
+            if lines
+        ]
+        for label, image in figures:
+            data = base64.b64encode(image.read_bytes()).decode("ascii")
+            content.append(
+                f'<figure><img alt="{escape(label)}" src="data:image/png;base64,{data}">'
+                f"<figcaption>{escape(label)}</figcaption></figure>"
+            )
+        return (head + "".join(content) + f"<footer>{escape(footer)}</footer></main></html>").encode("utf-8")
+    return _pdf_document(title, footer, sections, figures)
+
+
+def _pdf_document(
+    title: str, footer: str, sections: Sequence[tuple[str, list[str]]], figures: Sequence[tuple[str, Path]]
+) -> bytes:
+    from matplotlib.backends.backend_pdf import PdfPages
+    from matplotlib.figure import Figure
+    from matplotlib.image import imread
+
+    def page() -> Figure:
+        figure = Figure(figsize=(8.27, 11.69))
+        figure.text(0.08, 0.045, footer, fontsize=9, color=_PAPER.ink, parse_math=False)
+        return figure
+
+    lines: list[str] = []
+    for heading, paragraphs in sections:
+        if paragraphs:
+            lines.extend(("", heading))
+            for paragraph in paragraphs:
+                lines.extend(textwrap.wrap(paragraph, width=88))
+    out = io.BytesIO()
+    with _lock, PdfPages(out, metadata={"Title": title, "CreationDate": None}) as pdf:
+        for start in range(0, len(lines), 44):
+            figure = page()
+            figure.text(0.08, 0.95, "\n".join(textwrap.wrap(title, width=60)), va="top", fontsize=15, parse_math=False)
+            for index, line in enumerate(lines[start : start + 44]):
+                figure.text(0.08, 0.87 - index * 0.018, line, fontsize=9, family="monospace", parse_math=False)
+            pdf.savefig(figure)
+        for label, image in figures:
+            figure = page()
+            figure.text(0.08, 0.95, label, fontsize=15, parse_math=False)
+            axes = figure.add_axes((0.08, 0.10, 0.84, 0.80))
+            axes.imshow(imread(image))
+            axes.set_axis_off()
+            pdf.savefig(figure)
+    return out.getvalue()
 
 
 @dataclass(frozen=True)

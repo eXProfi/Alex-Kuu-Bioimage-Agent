@@ -539,6 +539,7 @@ class Pipeline:
                 name=meta.name,
                 url=meta.url,
                 format=meta.format,
+                reader=meta.reader,
                 plane=request.plane,
                 z_resolved=resolved.z,
                 shape=(height, width),

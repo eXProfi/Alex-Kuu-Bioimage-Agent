@@ -107,6 +107,17 @@
         "additionalProperties": false,
         "description": "Segment every mapped image as one batch; ``expected_revision`` guards against a stale layout.",
         "properties": {
+          "best_focus": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Focus"
+          },
           "expected_revision": {
             "minimum": 1.0,
             "title": "Expected Revision",
@@ -965,6 +976,22 @@
             ],
             "title": "Finished At"
           },
+          "focus_z": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "const": "max",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Z selected when best focus was requested",
+            "title": "Focus Z"
+          },
           "index": {
             "description": "Position in the batch, 0-based",
             "minimum": 0.0,
@@ -1051,6 +1078,12 @@
         "additionalProperties": false,
         "description": "Segment many images with one plane selection and one parameter set.\n\nThe images are ``refs``, or the result of ``find_images`` with ``query``\n(e.g. ``idr-dataset:7754``) and/or ``folder``; the selection is expanded once\nwhen the batch is created and stored with it. The ``idempotency_key`` is\nbound to the other fields: the same key with the same request resumes the\nbatch (only items that are not succeeded run again); with a different\nrequest it is ``INVALID_ARGUMENT``.",
         "properties": {
+          "best_focus": {
+            "default": false,
+            "description": "Choose the sharpest Z independently for each image",
+            "title": "Best Focus",
+            "type": "boolean"
+          },
           "folder": {
             "anyOf": [
               {
@@ -2550,6 +2583,149 @@
         "title": "Condition",
         "type": "object"
       },
+      "ConfirmQuickDetection": {
+        "additionalProperties": false,
+        "properties": {
+          "custom": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomQuickSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "diameter_px": {
+            "anyOf": [
+              {
+                "maximum": 300.0,
+                "minimum": 3.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diameter Px"
+          },
+          "folder": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Folder",
+            "type": "string"
+          },
+          "marker_channel": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marker Channel"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "nuclear_channel": {
+            "minimum": 0.0,
+            "title": "Nuclear Channel",
+            "type": "integer"
+          },
+          "plate_format": {
+            "anyOf": [
+              {
+                "enum": [
+                  6,
+                  12,
+                  24,
+                  48,
+                  96,
+                  384
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Format"
+          },
+          "preset": {
+            "default": "marker-positive",
+            "enum": [
+              "marker-positive",
+              "count-nuclei",
+              "nuclear-intensity",
+              "cell-ring",
+              "custom",
+              "colocalization"
+            ],
+            "title": "Preset",
+            "type": "string"
+          },
+          "preview_digest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Preview Digest",
+            "type": "string"
+          },
+          "second_marker_channel": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Marker Channel"
+          },
+          "well_overrides": {
+            "additionalProperties": {
+              "description": "Row letter and two-digit column, e.g. B03",
+              "pattern": "^[A-P](0[1-9]|1[0-9]|2[0-4])$",
+              "type": "string"
+            },
+            "maxProperties": 200,
+            "title": "Well Overrides",
+            "type": "object"
+          },
+          "z": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  "middle",
+                  "max"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Z"
+          }
+        },
+        "required": [
+          "folder",
+          "name",
+          "preview_digest",
+          "nuclear_channel"
+        ],
+        "title": "ConfirmQuickDetection",
+        "type": "object"
+      },
       "Conversation": {
         "additionalProperties": false,
         "properties": {
@@ -2649,6 +2825,57 @@
           "name"
         ],
         "title": "CreateExperimentRequest",
+        "type": "object"
+      },
+      "CustomQuickSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "diameter_px": {
+            "anyOf": [
+              {
+                "maximum": 300.0,
+                "minimum": 3.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diameter Px"
+          },
+          "metric": {
+            "default": "count",
+            "enum": [
+              "marker_ratio",
+              "marker_mean",
+              "positive_pct",
+              "count",
+              "area",
+              "colocalization"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "positive_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Threshold"
+          },
+          "ring_px": {
+            "default": 5,
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Ring Px",
+            "type": "integer"
+          }
+        },
+        "title": "CustomQuickSettings",
         "type": "object"
       },
       "DeployInfo": {
@@ -4212,6 +4439,11 @@
             "description": "Segmentation batch of the plate (set by analyze)",
             "title": "Batch Id"
           },
+          "best_focus": {
+            "default": false,
+            "title": "Best Focus",
+            "type": "boolean"
+          },
           "marker_channel": {
             "anyOf": [
               {
@@ -4247,6 +4479,16 @@
             "description": "Marker intensity above which a nucleus is positive; empty = 95th percentile of the reference wells",
             "title": "Positive Threshold"
           },
+          "preset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuickPreset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ring_px": {
             "default": 5,
             "description": "Width of the cytoplasm ring around each nucleus",
@@ -4254,6 +4496,18 @@
             "minimum": 1.0,
             "title": "Ring Px",
             "type": "integer"
+          },
+          "second_marker_channel": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Marker Channel"
           },
           "z": {
             "anyOf": [
@@ -5694,6 +5948,17 @@
           },
           "plane": {
             "$ref": "#/components/schemas/PlaneSelection"
+          },
+          "reader": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reader"
           },
           "ref": {
             "title": "Ref",
@@ -8968,6 +9233,107 @@
         "title": "QueueStatus",
         "type": "object"
       },
+      "QuickFolderPage": {
+        "additionalProperties": false,
+        "properties": {
+          "children": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "folder": {
+            "title": "Folder",
+            "type": "string"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          }
+        },
+        "required": [
+          "folder",
+          "parent",
+          "children"
+        ],
+        "title": "QuickFolderPage",
+        "type": "object"
+      },
+      "QuickPreset": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "marker-positive",
+              "count-nuclei",
+              "nuclear-intensity",
+              "cell-ring",
+              "custom",
+              "colocalization"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "metric": {
+            "enum": [
+              "marker_ratio",
+              "marker_mean",
+              "positive_pct",
+              "count",
+              "area",
+              "colocalization"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "requires_marker": {
+            "title": "Requires Marker",
+            "type": "boolean"
+          },
+          "schema": {
+            "const": "bia.preset/1",
+            "default": "bia.preset/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "version": {
+            "const": 1,
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "metric",
+          "requires_marker"
+        ],
+        "title": "QuickPreset",
+        "type": "object"
+      },
+      "QuickTrialRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "title": "QuickTrialRequest",
+        "type": "object"
+      },
       "RegistryEvent": {
         "additionalProperties": false,
         "properties": {
@@ -10225,7 +10591,7 @@
         "description": "Figures and exports of one result: ``uri`` + name is the MCP resource, ``url`` + name the REST path.",
         "properties": {
           "exports": {
-            "description": "per_well.csv, tidy.csv, objects.csv, methods.txt",
+            "description": "CSV tables, Methods text, and standalone HTML/PDF reports",
             "items": {
               "type": "string"
             },
@@ -10347,7 +10713,8 @@
               "marker_mean",
               "positive_pct",
               "count",
-              "area"
+              "area",
+              "colocalization"
             ],
             "title": "Metric",
             "type": "string"
@@ -12142,6 +12509,86 @@
         "title": "UpsertConditionOp",
         "type": "object"
       },
+      "WatchFolderRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Folder",
+            "type": "string"
+          },
+          "settle_seconds": {
+            "default": 30,
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Settle Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "folder"
+        ],
+        "title": "WatchFolderRequest",
+        "type": "object"
+      },
+      "WatchFolderStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "default": false,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "experiment_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experiment Revision"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "pending": {
+            "default": 0,
+            "title": "Pending",
+            "type": "integer"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedFile"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "title": "WatchFolderStatus",
+        "type": "object"
+      },
       "WellAssignment": {
         "additionalProperties": false,
         "properties": {
@@ -12234,6 +12681,17 @@
             ],
             "description": "Median nuclear area (µm², or px without pixel size)",
             "title": "Area"
+          },
+          "colocalization": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colocalization"
           },
           "condition": {
             "anyOf": [
@@ -13909,9 +14367,11 @@
         "responses": {
           "200": {
             "content": {
+              "application/pdf": {},
               "image/png": {},
               "image/svg+xml": {},
-              "text/csv": {}
+              "text/csv": {},
+              "text/html": {}
             },
             "description": "Figure or export"
           },
@@ -14048,7 +14508,8 @@
                     "marker_mean",
                     "positive_pct",
                     "count",
-                    "area"
+                    "area",
+                    "colocalization"
                   ],
                   "type": "string"
                 },
@@ -14099,6 +14560,138 @@
         "summary": "Experiment Stats",
         "tags": [
           "experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/watch": {
+      "delete": {
+        "operationId": "stop_folder_watch_api_experiments__experiment_id__watch_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchFolderStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Stop Folder Watch",
+        "tags": [
+          "quick analysis"
+        ]
+      },
+      "get": {
+        "operationId": "watch_status_api_experiments__experiment_id__watch_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchFolderStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Watch Status",
+        "tags": [
+          "quick analysis"
+        ]
+      },
+      "put": {
+        "operationId": "start_folder_watch_api_experiments__experiment_id__watch_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchFolderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchFolderStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Start Folder Watch",
+        "tags": [
+          "quick analysis"
         ]
       }
     },
@@ -15378,6 +15971,67 @@
         ]
       }
     },
+    "/api/quick/confirm": {
+      "post": {
+        "operationId": "confirm_quick_detection_api_quick_confirm_post",
+        "parameters": [
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmQuickDetection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Confirm Quick Detection",
+        "tags": [
+          "quick analysis"
+        ]
+      }
+    },
     "/api/quick/detect": {
       "post": {
         "description": "Preview supported files and microscope metadata before submitting analysis.",
@@ -15415,6 +16069,157 @@
           }
         },
         "summary": "Detect Folder",
+        "tags": [
+          "quick analysis"
+        ]
+      }
+    },
+    "/api/quick/folders": {
+      "get": {
+        "operationId": "browse_quick_folders_api_quick_folders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "default": ".",
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Folder",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickFolderPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Browse Quick Folders",
+        "tags": [
+          "quick analysis"
+        ]
+      }
+    },
+    "/api/quick/presets": {
+      "get": {
+        "description": "The versioned analysis presets (`bia.preset/1`) Home and `bia quick` share.",
+        "operationId": "quick_presets_api_quick_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QuickPreset"
+                  },
+                  "title": "Response Quick Presets Api Quick Presets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Quick Presets",
+        "tags": [
+          "quick analysis"
+        ]
+      }
+    },
+    "/api/quick/{experiment_id}/trial": {
+      "post": {
+        "operationId": "start_quick_trial_api_quick__experiment_id__trial_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+            "in": "header",
+            "name": "x-bia-client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Caller label for jobs: 'studio' from the web client; anything else is recorded as 'api'",
+              "title": "X-Bia-Client"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuickTrialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Start Quick Trial",
         "tags": [
           "quick analysis"
         ]

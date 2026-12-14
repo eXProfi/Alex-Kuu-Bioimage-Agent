@@ -149,6 +149,23 @@
           "default": null,
           "title": "Finished At"
         },
+        "focus_z": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "const": "max",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Z selected when best focus was requested",
+          "title": "Focus Z"
+        },
         "index": {
           "description": "Position in the batch, 0-based",
           "minimum": 0,
@@ -239,6 +256,12 @@
       "additionalProperties": false,
       "description": "Segment many images with one plane selection and one parameter set.\n\nThe images are ``refs``, or the result of ``find_images`` with ``query``\n(e.g. ``idr-dataset:7754``) and/or ``folder``; the selection is expanded once\nwhen the batch is created and stored with it. The ``idempotency_key`` is\nbound to the other fields: the same key with the same request resumes the\nbatch (only items that are not succeeded run again); with a different\nrequest it is ``INVALID_ARGUMENT``.",
       "properties": {
+        "best_focus": {
+          "default": false,
+          "description": "Choose the sharpest Z independently for each image",
+          "title": "Best Focus",
+          "type": "boolean"
+        },
         "folder": {
           "anyOf": [
             {

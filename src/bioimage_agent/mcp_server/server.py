@@ -148,6 +148,8 @@ _EXPERIMENT_MEDIA: Final = {
     "csv": "text/csv",
     "txt": "text/plain",
     "json": "application/json",
+    "html": "text/html",
+    "pdf": "application/pdf",
 }
 
 _PLANE_ARGS: Final = {"channel": "c", "z": "z", "t": "t", "level": "level"}
@@ -230,7 +232,6 @@ class McpApp(Protocol):
     ) -> StatsResult: ...
 
     def experiment_file(self, experiment_id: str, key: str, name: str) -> Path: ...
-
 
     def mcp_client_seen(self, session_id: str, client: str | None, transport: TransportName) -> None: ...
 
@@ -1161,7 +1162,7 @@ class McpServerHandle:
         path = await self._call(partial(self._app.experiment_file, experiment_id, key, name))
         data = await anyio.to_thread.run_sync(_read_bounded, path, _MAX_CSV_RESOURCE_BYTES, name)
         mime_type = _EXPERIMENT_MEDIA.get(name.rsplit(".", 1)[-1], "application/octet-stream")
-        if mime_type == "image/png":
+        if mime_type in {"image/png", "application/pdf"}:
             return types.BlobResourceContents(uri=uri, mime_type=mime_type, blob=base64.b64encode(data).decode("ascii"))
         return types.TextResourceContents(uri=uri, mime_type=mime_type, text=data.decode("utf-8"))
 

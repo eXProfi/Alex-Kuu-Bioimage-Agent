@@ -10,12 +10,18 @@ and that the segmentation bounds equal the domain models'.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, get_args
 
 import mcp_types as types
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from bioimage_agent.domain.types import DIAMETER_MAX_PX, DIAMETER_MIN_PX, MEASUREMENT_COLUMNS, DiameterPx
+from bioimage_agent.domain.types import (
+    DIAMETER_MAX_PX,
+    DIAMETER_MIN_PX,
+    MEASUREMENT_COLUMNS,
+    DiameterPx,
+    StatsMetric,
+)
 
 __all__ = [
     "INSTRUCTIONS",
@@ -145,13 +151,13 @@ class CompareRunsArgs(_Args):
     run_b: str = Field(min_length=1)
 
 
-STATS_METRICS: Final = ("marker_ratio", "marker_mean", "positive_pct", "count", "area")
+STATS_METRICS: Final = get_args(StatsMetric)
 STATS_TESTS: Final = ("kruskal_dunn", "welch_games_howell")
 
 
 class ExperimentStatsArgs(_Args):
     experiment_id: str = Field(min_length=1)
-    metric: Literal["marker_ratio", "marker_mean", "positive_pct", "count", "area"] | None = None
+    metric: StatsMetric | None = None
     test_family: Literal["kruskal_dunn", "welch_games_howell"] = "kruskal_dunn"
 
 
@@ -476,6 +482,6 @@ RESOURCE_TEMPLATES: Final[tuple[types.ResourceTemplate, ...]] = (
     types.ResourceTemplate(
         name="experiment_file",
         uri_template="bia://experiments/{experiment_id}/files/{key}/{name}",
-        description="Figure (SVG, PNG 300 dpi) or export (CSV, Methods) of an experiment_stats result",
+        description="Figure (SVG, PNG 300 dpi), CSV, Methods, or standalone HTML/PDF report from experiment_stats",
     ),
 )

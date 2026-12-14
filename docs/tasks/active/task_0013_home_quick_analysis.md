@@ -22,7 +22,7 @@ experiment model) and task_0007 (batch jobs).
 ## Scope
 Backend: `projects` (create, list, open; revisioned JSON), `autodetect`
 (channel roles, best focus, diameter, out-of-focus fields), `presets` (six
-presets with versioned recipes and output columns), `watch` (watchdog-based,
+presets with versioned recipes and output columns), `watch` (native watchfiles events,
 settle time, allowed folders only), `report` (HTML and PDF, Methods text),
 App operations `scan_folder`, `create_project`, `start_batch` with preset,
 `watch`, `report`; CLI `bia quick` and `bia watch`. Web: Home tab S13 and the
@@ -90,10 +90,123 @@ zero serious or critical English-view axe findings. See
 [English preview](../../evidence/home_task_0013_preview_en.png) and
 [Russian preview](../../evidence/home_task_0013_preview_ru.png).
 
-The next acceptance slice is confirming and overriding the detection on
-a project revision, then running the three-field trial through the shared
-batch runner. Best focus, preset expansion, whole-plate execution and
-results, HTML/PDF report and watch mode remain open. The read-only scanner
+Home accepts a reviewed plate format and a nuclei/marker channel pair,
+then saves the mapping as an Experiment revision. The server rescans the
+folder and rejects a changed detection before saving. Later channel edits
+and their undo use the existing optimistic Experiment edit operation.
+Trial submission uses the shared Batch runner with a key tied to the
+Experiment revision. It samples distinct assigned conditions where possible,
+then distinct wells, and displays the segmentation overlay for each result.
+For multi-Z inputs, both the trial and whole-plate Batch score each Z plane
+on the confirmed nuclear channel using the same contrast-normalized
+sharpness measure as Experiment QC. Each run records the selected plane.
+If no plane has a positive measurable score, Batch uses maximum projection
+and Home reports the fallback.
+
+The REST path was exercised on three synthetic OME-TIFF fields using the real
+Cellpose CPU engine. All fields succeeded with two objects each and the three
+PNG artifacts were readable. Stale detection and revisions returned 409,
+channel edits and undo advanced the revision, and retry reused the batch.
+The installed Chrome also completed scan, confirmation, channel edit, undo
+and trial on those three fields, with all three overlays rendered.
+
+Home now imports the Experiment layout CSV, lets the operator select the
+reference condition, and sends the saved analysis settings to the shared
+whole-plate Batch. It shows progress, exposes cancellation and resume, and
+displays the Experiment's per-well table and per-condition statistics for the
+same revision and batch. Changing the nuclear channel detaches the old
+segmentation so its results cannot be shown under the new channel.
+Installed Chrome completed a six-field synthetic OME-TIFF plate with Cellpose
+CPU. All six wells had two objects each and both condition medians shown in
+Home matched the Experiment REST result.
+Chrome additionally exercised cancellation followed by resume and reached
+the same six completed fields.
+
+The REST path exercised a synthetic plate with optimal Z at 0 and 2 and a
+third stack without measurable sharpness. Real Cellpose CPU completed both
+the trial and whole-plate batches with resolved Z values `0`, `2`, and
+`max`. In Chrome, a six-field synthetic plate reported `0,1,2,0,1,max`
+and displayed a warning for the projected field. Well and condition
+results remained available. The manual best-focus comparison in W6 remains open.
+
+Home and CLI now use the same `bia.preset/1` catalog for
+`marker-positive`, `count-nuclei`, `nuclear-intensity`, and `cell-ring`.
+Experiment records the selected recipe and version. The count preset accepts
+one nuclear channel, while marker recipes require a separate marker channel.
+`bia quick` now executes a whole-plate batch and returns Experiment, Batch
+and well results. It accepts a plate size and layout CSV when needed.
+Dry-run remains read-only. Installed Chrome verified count on six
+single-channel OME-TIFF fields, and installed `bia` measured cell-ring ratios
+on three fields with real Cellpose CPU. Dry-runs returned the correct
+metric for all four recipes without writing state.
+
+Home exposes standalone HTML and PDF reports and copies the exact Methods
+paragraph from the shared, revision-keyed Experiment statistics result.
+Reports reuse the existing publication figures and include a statistics
+summary and report-template version. Methods record the input reader,
+engine, model and version, segmentation parameters, preset, analysis unit,
+and test when calculated. Older runs without a recorded reader identify the
+input format. The same files are available through Experiment stats export.
+Installed Chrome downloaded both reports after a real Cellpose CPU plate
+run. The clipboard matched the REST and HTML Methods text. PyMuPDF opened
+the five-page PDF and extracted the Methods text and embedded figures.
+`bia quick --out DIRECTORY` also exports the figures, HTML, PDF, Methods,
+tables and statistics JSON through the same export path as `bia experiment
+stats --out`. An installed CLI run with three synthetic fields exercised
+the cell-ring recipe and verified the report headers and exact Methods text.
+The existing MCP Experiment resource endpoint also serves the HTML report
+as text and PDF as binary, using the same revision-keyed artifacts.
+
+Home and `bia watch EXPERIMENT FOLDER` can observe a microscope output folder
+inside the configured data root. A file must keep the same size and file
+timestamps for the settle interval (30 seconds by default). Readable files
+with a well and the required channels are added with the new Batch link in
+one Experiment revision. The Batch reuses compatible successful runs and
+queues missing fields.
+Unreadable or unmapped files appear in watch status. Stopping observation
+keeps submitted batches and their results. Watches are off on server start.
+Installed Chrome exercised a growing TIFF, completion after settling, reuse
+of three prior run IDs, an unreadable TIFF listed in status, and path rejection
+outside the data root. A file arriving while the watch was stopped ran once
+after observation was enabled again.
+
+Custom selects the primary Experiment metric and persists an optional nuclear
+diameter, ring width, and optional positivity threshold. Home and `bia quick`
+use the same settings for analysis and reporting. The installed CLI ran three
+synthetic OME-TIFF fields with diameter 28 px, ring 7 px, and threshold 500,
+and returned the expected 100% positivity for each well.
+
+Colocalization selects a nuclear channel and two distinct markers. The
+Experiment measures Pearson correlation over finite pixel pairs inside each
+nucleus and reports the median per well. Constant signals have no correlation
+value. The selected channels and method are recorded in the Experiment and
+Methods. The installed CLI returned +1, -1, and an unavailable value on three
+synthetic fields with positive, inverse, and constant marker signals.
+
+Home lists saved experiments so an operator can reopen the existing Batch,
+well and condition results, and report after a reload without rescanning.
+Home also browses server-side folders under the Studio data root and scans
+the selected directory. Installed Chrome navigated to `f5/plate` and displayed
+96 fields. The folder endpoint returned 403 for a path outside the data root.
+Dragging a directory from the Studio folder list into the scan form invokes
+the same confined scanner. Chrome exercised this with all 96 F5 images.
+Drag and drop from the operating system file manager remains open.
+Before confirmation, Home lets the operator assign an unresolved well or
+correct a detected well. The server validates every override against the
+preview and the plate format. Chrome exercised a correction on F5 and
+confirmed 96 unique well/field assignments, including one manual mapping.
+Home can estimate nuclear diameter on the first detected field at the
+selected nuclear channel using the shared Segmentation estimator. The
+operator can apply the suggestion or enter a value before confirming.
+The confirmed diameter is stored in the Experiment's segmentation settings.
+For multi-plane acquisitions, Home also allows explicit middle, maximum
+projection, or fixed Z selection before confirmation. Fixed Z must exist in
+every detected field. The whole-plate Chrome proof used fixed Z=1 on six
+synthetic stacks and checked the resolved plane in all six run manifests.
+The pinned F5 acquisition contains 96 single-plane fields. Manual validation
+of focus on a multi-plane acquisition requires a separate annotated fixture.
+Full W6 acceptance remains open.
+The read-only scanner
 skips OIR/VSI because the normal Bio-Formats reader can initialize Java
 and Maven; those formats stay available in the Experiment import.
 NO_PRIMARY_PROGRESS_CYCLES: 0

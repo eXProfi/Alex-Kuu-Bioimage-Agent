@@ -755,7 +755,8 @@ function StatsPanel({ stats, metric, onMetric, family, onFamily, loading, error 
             {t('experiment.metric')}
           </label>
           <select id={metricId} className="select" value={metric ?? stats?.metric ?? ''} onChange={(e) => onMetric(e.target.value as StatsMetric)}>
-            {STATS_METRICS.map((m) => (
+            {(stats?.metric === 'colocalization' || metric === 'colocalization'
+              ? [...STATS_METRICS, 'colocalization' as const] : STATS_METRICS).map((m) => (
               <option key={m} value={m}>
                 {t(`experiment.metrics.${m}`)}
               </option>

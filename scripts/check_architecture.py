@@ -75,6 +75,7 @@ LAYER_PARTS: dict[str, frozenset[str]] = {
             "active",
             "classifier",
             "training_worker",
+            "quick_presets",
         }
     ),
     "service": frozenset(
@@ -95,6 +96,7 @@ LAYER_PARTS: dict[str, frozenset[str]] = {
             "report",
             "registry",
             "training",
+            "folder_watch",
         }
     ),
     "app": frozenset({"app"}),

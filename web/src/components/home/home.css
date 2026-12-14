@@ -12,6 +12,11 @@
   font-weight: 600;
 }
 
+.home-panels:not([hidden]) {
+  display: grid;
+  gap: var(--gutter);
+}
+
 .home-data,
 .home-detection {
   display: grid;
@@ -41,6 +46,22 @@
 
 .home-folder-field input {
   width: 100%;
+}
+
+.home-channel-field {
+  display: grid;
+  gap: 5px;
+}
+
+.home-well-overrides {
+  flex-basis: 100%;
+}
+
+.home-well-overrides label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem;
+  align-items: center;
+  padding-block: 4px;
 }
 
 .home-field-scroll {
@@ -90,4 +111,18 @@
 
 .home-skipped summary {
   cursor: pointer;
+}
+
+.home-trial-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.home-trial-fields img {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
 }

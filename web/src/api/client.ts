@@ -38,6 +38,10 @@ import type {
   CiStatus,
   DeployInfo,
   DetectionReport,
+  QuickPreset,
+  QuickPresetId,
+  CustomQuickSettings,
+  WatchFolderStatus,
   DiameterEstimate,
   DiameterRequest,
   EditSummary,
@@ -154,7 +158,12 @@ export function buildUrl(path: string, query?: Record<string, QueryValue>): stri
 async function request<T>(
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
-  options: { query?: Record<string, QueryValue>; body?: unknown; signal?: AbortSignal | undefined } = {},
+  options: {
+    query?: Record<string, QueryValue>;
+    body?: unknown;
+    signal?: AbortSignal | undefined;
+    onHeaders?: (headers: Headers) => void;
+  } = {},
 ): Promise<T> {
   const headers: Record<string, string> = { ...CLIENT_HEADER, Accept: 'application/json' };
   const init: RequestInit = { method, headers, credentials: 'same-origin' };
@@ -186,6 +195,7 @@ async function request<T>(
     };
     throw new ApiError(payload, response.status);
   }
+  options.onHeaders?.(response.headers);
   return body as T;
 }
 
@@ -353,7 +363,40 @@ export const api = {
   pruneRuns: (body: PruneRequest) => request<PruneReport>('POST', '/api/runs/prune', { body }),
   logs: (limit: number, level: LogLevelName, signal?: AbortSignal) => request<LogPage>('GET', '/api/logs', { query: { limit, level }, signal }),
   ci: (signal?: AbortSignal) => request<CiStatus>('GET', '/api/ci', { signal }),
-  detectFolder: (folder: string) => request<DetectionReport>('POST', '/api/quick/detect', { body: { folder } }),
+  detectFolder: async (folder: string) => {
+    let previewDigest: string | null = null;
+    const report = await request<DetectionReport>('POST', '/api/quick/detect', {
+      body: { folder },
+      onHeaders: (headers) => { previewDigest = headers.get('X-BIA-Detection-Digest'); },
+    });
+    if (!previewDigest) throw new ApiError({ code: 'INTERNAL', message: 'Studio did not return a detection digest.' }, 200);
+    return { ...report, preview_digest: previewDigest };
+  },
+  quickPresets: (signal?: AbortSignal) => request<QuickPreset[]>('GET', '/api/quick/presets', { signal }),
+  quickFolders: (folder: string, signal?: AbortSignal) =>
+    request<{ folder: string; parent: string | null; children: string[] }>('GET', '/api/quick/folders', { query: { folder }, signal }),
+  watchStatus: (id: string, signal?: AbortSignal) =>
+    request<WatchFolderStatus>('GET', `/api/experiments/${enc(id)}/watch`, { signal }),
+  startWatch: (id: string, body: { folder: string; settle_seconds: number }) =>
+    request<WatchFolderStatus>('PUT', `/api/experiments/${enc(id)}/watch`, { body }),
+  stopWatch: (id: string) => request<WatchFolderStatus>('DELETE', `/api/experiments/${enc(id)}/watch`),
+  confirmQuickDetection: (body: {
+    folder: string;
+    name: string;
+    preview_digest: string;
+    nuclear_channel: number;
+    marker_channel: number | null;
+    second_marker_channel?: number | null;
+    plate_format: Experiment['plate_format'];
+    preset: QuickPresetId;
+    well_overrides?: Record<string, string>;
+    diameter_px?: number | null;
+    z?: number | 'middle' | 'max' | null;
+    custom?: CustomQuickSettings;
+  }) =>
+    request<Experiment>('POST', '/api/quick/confirm', { body }),
+  startQuickTrial: (id: string, revision: number) =>
+    request<BatchInfo>('POST', `/api/quick/${enc(id)}/trial`, { body: { expected_revision: revision } }),
   experiments: (signal?: AbortSignal) => request<ExperimentSummary[]>('GET', '/api/experiments', { signal }),
   experiment: (id: string, signal?: AbortSignal) => request<Experiment>('GET', `/api/experiments/${enc(id)}`, { signal }),
   createExperiment: (body: CreateExperimentRequest) => request<Experiment>('POST', '/api/experiments', { body }),

@@ -133,6 +133,28 @@ def _entries(
             skip(child, "Unsupported local image format.")
 
 
+def quick_folder_page(settings: Settings, folder: str) -> tuple[str, str | None, list[str]]:
+    root = settings.resolved_data_root
+    path = confine(folder, root, field="folder")
+    if not path.is_dir():
+        raise BiaError(ErrorCode.SOURCE_INVALID, "The selected path is not a directory.", field="folder")
+    children: set[str] = set()
+    try:
+        for child in path.iterdir():
+            if not child.is_dir():
+                continue
+            try:
+                target = confine(child, root, field="folder")
+            except BiaError:
+                continue
+            if target.parent == path:
+                children.add(target.relative_to(root).as_posix())
+    except OSError as exc:
+        raise BiaError(ErrorCode.SOURCE_INVALID, "Cannot list the selected directory.", field="folder") from exc
+    parent = path.parent.relative_to(root).as_posix() if path != root else None
+    return path.relative_to(root).as_posix(), parent, sorted(children, key=lambda value: (value.casefold(), value))
+
+
 def scan_local_images(settings: Settings, folder: str) -> tuple[str, list[ImageListItem], list[SkippedFile]]:
     """Use the local browser's file discovery and retain reasons for skipped inputs."""
     root = settings.resolved_data_root

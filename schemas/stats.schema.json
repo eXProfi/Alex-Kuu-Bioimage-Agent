@@ -498,7 +498,7 @@
       "description": "Figures and exports of one result: ``uri`` + name is the MCP resource, ``url`` + name the REST path.",
       "properties": {
         "exports": {
-          "description": "per_well.csv, tidy.csv, objects.csv, methods.txt",
+          "description": "CSV tables, Methods text, and standalone HTML/PDF reports",
           "items": {
             "type": "string"
           },
@@ -623,7 +623,8 @@
         "marker_mean",
         "positive_pct",
         "count",
-        "area"
+        "area",
+        "colocalization"
       ],
       "title": "Metric",
       "type": "string"

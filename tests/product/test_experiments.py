@@ -331,6 +331,12 @@ async def _mcp_stats(app: App, experiment_id: str, key: str) -> tuple[dict[str, 
         base = f"bia://experiments/{experiment_id}/files/{key}"
         svg = await client.read_resource(f"{base}/conditions.svg")
         png = await client.read_resource(f"{base}/heatmap.png")
+        (html,) = (await client.read_resource(f"{base}/report.html")).contents
+        assert isinstance(html, types.TextResourceContents) and html.mime_type == "text/html"
+        assert html.text.startswith("<!doctype html>")
+        (pdf,) = (await client.read_resource(f"{base}/report.pdf")).contents
+        assert isinstance(pdf, types.BlobResourceContents) and pdf.mime_type == "application/pdf"
+        assert pdf.blob.startswith("JVBERi0")  # base64-encoded %PDF-
         return json.loads(block.text), wire, svg, png
 
 
@@ -573,7 +579,7 @@ def _rows(doc: Any, value: Callable[[int], float]) -> list[Any]:
 def test_all_wells_equal_report_no_omnibus_and_no_p_in_methods(store: ExperimentStore, tmp_path: Path) -> None:
     doc = _plate_doc(store, 4, 3, 24)
     analyzer = _analyzer(store)
-    objects = experiments._Objects(experiments._empty_objects(), {}, {}, {}, None, None, [])
+    objects = experiments._Objects(experiments._empty_objects(), {}, {}, {}, None, None, [], [])
     rows = _rows(doc, lambda _condition: 0.0)
     for family in ("kruskal_dunn", "welch_games_howell"):
         result = analyzer._compute(doc, objects, rows, None, "count", family, "r2-count-x-0", tmp_path / family)
@@ -591,7 +597,7 @@ def test_many_conditions_full_over_rest_compact_over_mcp(
     app = make_app()
     store: ExperimentStore = app._experiments
     doc = _plate_doc(store, 44, 3, 384)
-    objects = experiments._Objects(experiments._empty_objects(), {}, {}, {}, None, None, [])
+    objects = experiments._Objects(experiments._empty_objects(), {}, {}, {}, None, None, [], [])
     rows = _rows(doc, lambda condition: 100.0 + 3 * condition + (hash(condition) % 7))
     key = "r2-count-kruskal_dunn-0123456789"
     directory = store.cache_dir(doc.experiment_id) / "stats" / key
@@ -745,8 +751,8 @@ def test_analyze_records_its_batch_despite_a_concurrent_edit(
     original = App.start_batch
     concurrent: list[dict[str, Any]] = []
 
-    def start_then_edit(self: App, request: Any, client: Any = None) -> Any:
-        info = original(self, request, client)
+    def start_then_edit(self: App, request: Any, client: Any = None, **kwargs: Any) -> Any:
+        info = original(self, request, client, **kwargs)
         current = self.get_experiment(doc.experiment_id)
         edit = {"expected_revision": current.revision, "ops": concurrent}
         self.edit_experiment(doc.experiment_id, ExperimentEdit.model_validate(edit), "other-client")

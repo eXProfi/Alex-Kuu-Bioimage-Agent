@@ -440,6 +440,7 @@ class InputRecord(_Model):
     name: str
     url: str | None = None
     format: ImageFormat
+    reader: str | None = None
     plane: PlaneSelection
     z_resolved: int | Literal["max"] = Field(description="Concrete Z used (middle plane resolved)")
     shape: tuple[int, int] = Field(description="(height, width) of the analysed plane")
@@ -1208,6 +1209,7 @@ class BatchRequest(_Model):
     query: str | None = Field(default=None, min_length=1, max_length=512)
     folder: str | None = Field(default=None, min_length=1, max_length=1024)
     plane: PlaneSelection = Field(default_factory=PlaneSelection)
+    best_focus: bool = Field(default=False, description="Choose the sharpest Z independently for each image")
     params: SegmentationParams = Field(default_factory=SegmentationParams)
     idempotency_key: str | None = Field(
         default=None, min_length=1, max_length=128, description="Generated when absent; returned in BatchInfo"
@@ -1219,6 +1221,8 @@ class BatchRequest(_Model):
             raise ValueError("give refs, or query and/or folder")
         if self.refs is not None and (self.query is not None or self.folder is not None):
             raise ValueError("refs cannot be combined with query or folder")
+        if self.best_focus and self.plane.z is not None:
+            raise ValueError("best_focus requires an unspecified plane.z")
         return self
 
 
@@ -1241,6 +1245,7 @@ class BatchItem(_Model):
     attempts: int = Field(default=0, ge=0, description="Times the item was started (resumes add attempts)")
     job_id: str | None = None
     run_id: str | None = Field(default=None, description="Run of the last attempt (succeeded or failed run)")
+    focus_z: int | Literal["max"] | None = Field(default=None, description="Z selected when best focus was requested")
     object_count: int | None = Field(default=None, ge=0)
     area: AreaBox | None = None
     started_at: datetime | None = None
@@ -2138,7 +2143,25 @@ MAX_EXPERIMENT_OPS = 50
 MAX_LAYOUT_CSV_BYTES = 256 * 1024
 ImageWellSource = Literal["metadata", "filename", "manual"]
 TestFamily = Literal["kruskal_dunn", "welch_games_howell"]
-StatsMetric = Literal["marker_ratio", "marker_mean", "positive_pct", "count", "area"]
+StatsMetric = Literal["marker_ratio", "marker_mean", "positive_pct", "count", "area", "colocalization"]
+QuickPresetId = Literal["marker-positive", "count-nuclei", "nuclear-intensity", "cell-ring", "custom", "colocalization"]
+
+
+class QuickPreset(_Model):
+    schema_: Literal["bia.preset/1"] = Field(default="bia.preset/1", alias="schema")
+    id: QuickPresetId
+    version: Literal[1] = 1
+    metric: StatsMetric
+    requires_marker: bool
+
+
+class CustomQuickSettings(_Model):
+    metric: StatsMetric = "count"
+    diameter_px: DiameterPx | None = None
+    ring_px: int = Field(default=5, ge=1, le=50)
+    positive_threshold: float | None = Field(default=None, allow_inf_nan=False)
+
+
 EffectMagnitude = Literal["negligible", "small", "medium", "large"]
 Significance = Literal["ns", "*", "**", "***"]
 QcCheckId = Literal["focus", "count_outliers", "edge_effect"]
@@ -2188,6 +2211,9 @@ class ExperimentAnalysis(_Model):
         default=None, ge=0, description="Channel measured inside nuclei and in a cytoplasm ring (marker)"
     )
     z: int | Literal["max"] | None = Field(default=None, description="Z index, 'max' projection or middle plane")
+    best_focus: bool = False
+    second_marker_channel: int | None = Field(default=None, ge=0)
+    preset: QuickPreset | None = None
     params: SegmentationParams = Field(default_factory=SegmentationParams)
     ring_px: int = Field(default=5, ge=1, le=50, description="Width of the cytoplasm ring around each nucleus")
     positive_threshold: float | None = Field(
@@ -2367,6 +2393,7 @@ class AnalyzeExperimentRequest(_Model):
     nuclear_channel: int | None = Field(default=None, ge=0)
     marker_channel: int | None = Field(default=None, ge=0)
     z: int | Literal["max"] | None = None
+    best_focus: bool | None = None
     params: SegmentationParams = Field(default_factory=SegmentationParams)
 
 
@@ -2452,7 +2479,7 @@ class StatsFiles(_Model):
     uri: str = Field(description="bia:// resource prefix, e.g. bia://experiments/{id}/files/{key}/")
     url: str = Field(description="REST prefix, e.g. /api/experiments/{id}/files/{key}/")
     figures: list[str] = Field(description="Figure files: SVG and PNG (300 dpi)")
-    exports: list[str] = Field(description="per_well.csv, tidy.csv, objects.csv, methods.txt")
+    exports: list[str] = Field(description="CSV tables, Methods text, and standalone HTML/PDF reports")
     screen: list[str] = Field(
         default_factory=list,
         description="Dark-theme SVGs of the Studio's Results panel (same data as the figures; not exports)",
@@ -2508,6 +2535,7 @@ class WellRow(_Model):
     area: float | None = Field(default=None, description="Median nuclear area (µm², or px without pixel size)")
     marker_mean: float | None = None
     marker_ratio: float | None = None
+    colocalization: float | None = None
     positive_pct: float | None = None
     focus: float | None = Field(default=None, description="Median focus score (variance of the Laplacian)")
     run_ids: list[str] = Field(default_factory=list)
@@ -2598,8 +2626,53 @@ class QuickAnalysisPlan(_Model):
     """The detected inputs and the requests consumed by Batch and Experiment."""
 
     detection: DetectionReport
-    preset: Literal["marker-positive"] = "marker-positive"
-    preset_version: int = 1
+    preset: QuickPresetId = "marker-positive"
+    preset_version: Literal[1] = 1
     batch: BatchRequest
     analysis: ExperimentAnalysis
-    metric: Literal["positive_pct"] = "positive_pct"
+    metric: StatsMetric = "positive_pct"
+
+
+class ConfirmQuickDetection(_Model):
+    folder: str = Field(min_length=1, max_length=1024)
+    name: str = Field(min_length=1, max_length=120)
+    preview_digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+    nuclear_channel: int = Field(ge=0)
+    marker_channel: int | None = Field(default=None, ge=0)
+    second_marker_channel: int | None = Field(default=None, ge=0)
+    plate_format: PlateFormat | None = None
+    preset: QuickPresetId = "marker-positive"
+    custom: CustomQuickSettings | None = None
+    diameter_px: DiameterPx | None = None
+    z: Annotated[int, Field(ge=0)] | Literal["middle", "max"] | None = None
+    well_overrides: dict[str, WellId] = Field(default_factory=dict, max_length=BATCH_MAX_ITEMS)
+
+
+class QuickTrialRequest(_Model):
+    expected_revision: int = Field(ge=1)
+
+
+class WatchFolderRequest(_Model):
+    folder: str = Field(min_length=1, max_length=1024)
+    settle_seconds: float = Field(default=30, ge=1, le=600, allow_inf_nan=False)
+
+
+class QuickFolderPage(_Model):
+    folder: str
+    parent: str | None
+    children: list[str]
+
+
+class WatchFolderStatus(_Model):
+    folder: str | None = None
+    experiment_revision: int | None = None
+    active: bool = False
+    pending: int = 0
+    skipped: list[SkippedFile] = Field(default_factory=list)
+    error: str | None = None
+
+
+class QuickAnalysisResult(_Model):
+    experiment: Experiment
+    batch: BatchInfo
+    wells: WellTable

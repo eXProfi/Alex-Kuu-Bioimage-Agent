@@ -37,6 +37,7 @@ from bioimage_agent.domain.types import (
     ClassifierVersion,
     CompareObjects,
     CompareReport,
+    ConfirmQuickDetection,
     CreateExperimentRequest,
     DeployInfo,
     DetectionReport,
@@ -77,6 +78,9 @@ from bioimage_agent.domain.types import (
     PruneReport,
     PruneRequest,
     QcFinding,
+    QuickFolderPage,
+    QuickPreset,
+    QuickTrialRequest,
     RegistryState,
     ReproduceReport,
     RunHistoryItem,
@@ -97,6 +101,8 @@ from bioimage_agent.domain.types import (
     TrainingPlan,
     TrainingRequest,
     TrainingSet,
+    WatchFolderRequest,
+    WatchFolderStatus,
     WellTable,
 )
 from bioimage_agent.logging_setup import LOG_BUFFER_RECORDS, recent_logs
@@ -781,6 +787,8 @@ _EXPERIMENT_MEDIA = {
     ".csv": "text/csv; charset=utf-8",
     ".txt": "text/plain; charset=utf-8",
     ".json": "application/json",
+    ".html": "text/html; charset=utf-8",
+    ".pdf": "application/pdf",
 }
 
 
@@ -790,14 +798,56 @@ def list_experiments(bia: BiaApp) -> list[ExperimentSummary]:
 
 
 @router.post("/api/quick/detect", response_model=DetectionReport, tags=["quick analysis"])
-def detect_folder(bia: BiaApp, body: DetectFolderRequest) -> DetectionReport:
+def detect_folder(bia: BiaApp, body: DetectFolderRequest, response: Response) -> DetectionReport:
     """Preview supported files and microscope metadata before submitting analysis."""
-    return bia.scan_folder(body.folder)
+    report, digest = bia.preview_quick_detection(body.folder)
+    response.headers["X-BIA-Detection-Digest"] = digest
+    return report
+
+
+@router.get("/api/quick/presets", response_model=list[QuickPreset], tags=["quick analysis"])
+def quick_presets(bia: BiaApp) -> list[QuickPreset]:
+    """The versioned analysis presets (`bia.preset/1`) Home and `bia quick` share."""
+    return bia.quick_presets()
+
+
+@router.get("/api/quick/folders", response_model=QuickFolderPage, tags=["quick analysis"])
+def browse_quick_folders(
+    bia: BiaApp, folder: Annotated[str, Query(min_length=1, max_length=1024)] = "."
+) -> QuickFolderPage:
+    return bia.browse_quick_folders(folder)
+
+
+@router.post("/api/quick/confirm", status_code=201, response_model=Experiment, tags=["quick analysis"])
+def confirm_quick_detection(bia: BiaApp, body: ConfirmQuickDetection, x_bia_client: ClientHeader = None) -> Experiment:
+    return bia.confirm_quick_detection(body, client=client_label(x_bia_client))
+
+
+@router.post("/api/quick/{experiment_id}/trial", status_code=202, response_model=BatchInfo, tags=["quick analysis"])
+def start_quick_trial(
+    bia: BiaApp, experiment_id: str, body: QuickTrialRequest, x_bia_client: ClientHeader = None
+) -> BatchInfo:
+    return bia.start_quick_trial(experiment_id, body, client=client_label(x_bia_client))
 
 
 @router.post("/api/experiments", status_code=201, response_model=Experiment, tags=["experiments"])
 def create_experiment(bia: BiaApp, body: CreateExperimentRequest, x_bia_client: ClientHeader = None) -> Experiment:
     return bia.create_experiment(body, client=client_label(x_bia_client))
+
+
+@router.get("/api/experiments/{experiment_id}/watch", response_model=WatchFolderStatus, tags=["quick analysis"])
+def watch_status(bia: BiaApp, experiment_id: str) -> WatchFolderStatus:
+    return bia.watch_folder(experiment_id)
+
+
+@router.put("/api/experiments/{experiment_id}/watch", response_model=WatchFolderStatus, tags=["quick analysis"])
+def start_folder_watch(bia: BiaApp, experiment_id: str, body: WatchFolderRequest) -> WatchFolderStatus:
+    return bia.watch_folder(experiment_id, body)
+
+
+@router.delete("/api/experiments/{experiment_id}/watch", response_model=WatchFolderStatus, tags=["quick analysis"])
+def stop_folder_watch(bia: BiaApp, experiment_id: str) -> WatchFolderStatus:
+    return bia.watch_folder(experiment_id, stop=True)
 
 
 @router.get("/api/experiments/{experiment_id}", response_model=Experiment, tags=["experiments"])
@@ -868,7 +918,10 @@ def experiment_stats(
     "/api/experiments/{experiment_id}/files/{key}/{name}",
     response_class=FileResponse,
     responses={
-        200: {"content": {"image/svg+xml": {}, "image/png": {}, "text/csv": {}}, "description": "Figure or export"}
+        200: {
+            "content": {"image/svg+xml": {}, "image/png": {}, "text/csv": {}, "text/html": {}, "application/pdf": {}},
+            "description": "Figure or export",
+        }
     },
     tags=["experiments"],
 )
@@ -878,7 +931,7 @@ def experiment_file(bia: BiaApp, experiment_id: str, key: str, name: str, downlo
     return FileResponse(
         path,
         media_type=media,
-        filename=f"{experiment_id}_{name}" if download else None,
+        filename=f"{experiment_id}_{name}" if download or path.suffix == ".html" else None,
         content_disposition_type="attachment" if download else "inline",
         headers={"Cache-Control": ARTIFACT_CACHE},
     )

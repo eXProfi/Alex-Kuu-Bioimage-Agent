@@ -738,6 +738,7 @@ export type BatchStopReason = 'cancel_requested' | 'server_restart' | 'internal_
 
 /** One plane selection and one parameter set over `refs`, or over a `find_images` selection (`query`, `folder`). */
 export interface BatchRequest {
+  best_focus?: boolean;
   refs?: string[] | null;
   query?: string | null;
   folder?: string | null;
@@ -758,6 +759,7 @@ export interface AreaBox {
 }
 
 export interface BatchItem {
+  focus_z?: number | 'max' | null;
   index: number;
   ref: string;
   name: string;
@@ -1407,7 +1409,32 @@ export type PlateFormat = 6 | 12 | 24 | 48 | 96 | 384;
 export const PLATE_FORMATS: readonly PlateFormat[] = [6, 12, 24, 48, 96, 384];
 export type TestFamily = 'kruskal_dunn' | 'welch_games_howell';
 export const TEST_FAMILIES: readonly TestFamily[] = ['kruskal_dunn', 'welch_games_howell'];
-export type StatsMetric = 'marker_ratio' | 'marker_mean' | 'positive_pct' | 'count' | 'area';
+export type StatsMetric = 'marker_ratio' | 'marker_mean' | 'positive_pct' | 'count' | 'area' | 'colocalization';
+export type QuickPresetId = 'marker-positive' | 'count-nuclei' | 'nuclear-intensity' | 'cell-ring' | 'custom' | 'colocalization';
+
+export interface CustomQuickSettings {
+  metric: StatsMetric;
+  diameter_px: number | null;
+  ring_px: number;
+  positive_threshold: number | null;
+}
+
+export interface QuickPreset {
+  schema: 'bia.preset/1';
+  id: QuickPresetId;
+  version: 1;
+  metric: StatsMetric;
+  requires_marker: boolean;
+}
+
+export interface WatchFolderStatus {
+  folder?: string | null;
+  experiment_revision?: number | null;
+  active: boolean;
+  pending: number;
+  skipped: { path: string; reason: string }[];
+  error?: string | null;
+}
 export const STATS_METRICS: readonly StatsMetric[] = ['marker_ratio', 'marker_mean', 'positive_pct', 'count', 'area'];
 export type EffectMagnitude = 'negligible' | 'small' | 'medium' | 'large';
 export type Significance = 'ns' | '*' | '**' | '***';
@@ -1444,6 +1471,9 @@ export interface Exclusion {
 }
 
 export interface ExperimentAnalysis {
+  second_marker_channel?: number | null;
+  preset?: QuickPreset | null;
+  best_focus?: boolean;
   nuclear_channel: number;
   marker_channel?: number | null;
   z?: number | 'max' | null;
@@ -1540,6 +1570,7 @@ export interface PlateImportRequest {
 }
 
 export interface AnalyzeExperimentRequest {
+  best_focus?: boolean;
   expected_revision: number;
   nuclear_channel?: number | null;
   marker_channel?: number | null;
@@ -1651,6 +1682,7 @@ export interface StatsResult {
 }
 
 export interface WellRow {
+  colocalization?: number | null;
   well: string;
   condition?: string | null;
   replicate?: number | null;
@@ -2112,7 +2144,7 @@ export interface DetectionReport {
   schema: 'bia.detection/1';
   folder: string;
   formats: Partial<Record<ImageFormat, number>>;
-  plate_format?: number | null;
+  plate_format?: PlateFormat | null;
   fields: DetectedField[];
   skipped: { path: string; reason: string }[];
   warnings: { code: DetectionWarningCode; message: string }[];

@@ -52,6 +52,7 @@ from .domain.types import (
     ExcludeWellsOp,
     Exclusion,
     Experiment,
+    ExperimentAnalysis,
     ExperimentEdit,
     ExperimentOp,
     ExperimentSummary,
@@ -380,6 +381,14 @@ def default_reference(conditions: Sequence[Condition]) -> str | None:
 # --------------------------------------------------------------------------- edits
 
 
+def _set_images(doc: Experiment, op: SetImagesOp) -> None:
+    _check_wells((image.well for image in op.images), doc.plate_format, "images")
+    refs = {image.ref for image in op.images}
+    if len(refs) != len(op.images):
+        raise BiaError(ErrorCode.INVALID_ARGUMENT, "An image is mapped to more than one well.", field="images")
+    doc.images = sorted(op.images, key=lambda image: (image.well, image.field, image.ref))
+
+
 def _apply(doc: Experiment, op: ExperimentOp, *, client: str | None, history: Callable[[int], Experiment]) -> None:
     by_id = {condition.id: condition for condition in doc.conditions}
     if isinstance(op, UpsertConditionOp):
@@ -457,15 +466,14 @@ def _apply(doc: Experiment, op: ExperimentOp, *, client: str | None, history: Ca
             raise BiaError(ErrorCode.INVALID_ARGUMENT, f"Unknown condition {op.condition!r}.", field="condition")
         doc.reference_condition = op.condition
     elif isinstance(op, SetImagesOp):
-        _check_wells((image.well for image in op.images), doc.plate_format, "images")
-        refs = [image.ref for image in op.images]
-        if len(set(refs)) != len(refs):
-            raise BiaError(ErrorCode.INVALID_ARGUMENT, "An image is mapped to more than one well.", field="images")
-        doc.images = sorted(op.images, key=lambda image: (image.well, image.field, image.ref))
+        _set_images(doc, op)
     elif isinstance(op, SetAnalysisOp):
         update: dict[str, object] = {}
         if op.nuclear_channel is not None:
             update["nuclear_channel"] = op.nuclear_channel
+            if op.nuclear_channel != doc.analysis.nuclear_channel:
+                # The stored labels belong to the channel used for segmentation.
+                update["batch_id"] = None
         if op.clear_marker:
             update["marker_channel"] = None
         elif op.marker_channel is not None:
@@ -476,7 +484,15 @@ def _apply(doc: Experiment, op: ExperimentOp, *, client: str | None, history: Ca
             update["positive_threshold"] = None
         elif op.positive_threshold is not None:
             update["positive_threshold"] = op.positive_threshold
-        doc.analysis = doc.analysis.model_copy(update=update)
+        analysis = doc.analysis.model_copy(update=update)
+        if analysis.second_marker_channel is not None and (
+            analysis.marker_channel is None
+            or len({analysis.nuclear_channel, analysis.marker_channel, analysis.second_marker_channel}) != 3
+        ):
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT, "Colocalization requires three distinct channels.", field="marker_channel"
+            )
+        doc.analysis = analysis
     elif isinstance(op, ImportLayoutOp):
         conditions, wells = parse_layout_csv(op.csv, doc.plate_format)
         doc.conditions, doc.wells = conditions, wells
@@ -585,7 +601,14 @@ class ExperimentStore:
 
     # -- writes -----------------------------------------------------------------------
 
-    def create(self, request: CreateExperimentRequest, client: str | None) -> Experiment:
+    def create(
+        self,
+        request: CreateExperimentRequest,
+        client: str | None,
+        *,
+        images: SetImagesOp | None = None,
+        analysis: ExperimentAnalysis | None = None,
+    ) -> Experiment:
         now = datetime.now(UTC)
         doc = Experiment(
             experiment_id=new_experiment_id(now),
@@ -595,7 +618,10 @@ class ExperimentStore:
             updated_at=now,
             client=client,
             plate_format=request.plate_format,
+            analysis=analysis if analysis is not None else ExperimentAnalysis(),
         )
+        if images is not None:
+            _set_images(doc, images)
         with self._locked():
             directory = self.root / doc.experiment_id
             (directory / "revisions").mkdir(parents=True)

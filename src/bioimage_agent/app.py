@@ -89,8 +89,10 @@ from .domain.types import (
     ColumnSummary,
     CompareObjects,
     CompareReport,
+    ConfirmQuickDetection,
     Conversation,
     CreateExperimentRequest,
+    CustomQuickSettings,
     DeployInfo,
     DetectedChannel,
     DetectedField,
@@ -156,6 +158,9 @@ from .domain.types import (
     QcFinding,
     QueueStats,
     QuickAnalysisPlan,
+    QuickFolderPage,
+    QuickPreset,
+    QuickTrialRequest,
     RegistryState,
     ReproduceReport,
     RunHistoryItem,
@@ -168,6 +173,7 @@ from .domain.types import (
     SegmentationParams,
     SegmentParamsInfo,
     SegmentRequest,
+    SetImagesOp,
     SkippedFile,
     SplitGroup,
     StatsMetric,
@@ -184,11 +190,14 @@ from .domain.types import (
     TrainingRequest,
     TrainingSet,
     Transcript,
+    WatchFolderRequest,
+    WatchFolderStatus,
+    WellImage,
     WellTable,
 )
 from .environment import environment_record
 from .events import EventBus
-from .experiments import ExperimentAnalyzer, ExperimentHooks
+from .experiments import ExperimentAnalyzer, ExperimentHooks, focus_score
 from .filters import (
     MAX_SCATTER_POINTS,
     MAX_SUMMARY_BINS,
@@ -204,6 +213,7 @@ from .filters import (
     scatter_sample,
     sort_table,
 )
+from .folder_watch import FolderWatch
 from .github_ci import GitHubCi
 from .groundtruth import f5
 from .jobs import MAX_WAIT_S, JobContext, JobManager, JobOutcome
@@ -218,7 +228,8 @@ from .pipeline import (
     plane_sha256,
     resolve_plane,
 )
-from .projects import ExperimentStore, assign_fields, normalize_well, plate_wells, well_from_name
+from .projects import ExperimentStore, assign_fields, normalize_well, parse_layout_csv, plate_wells, well_from_name
+from .quick_presets import QUICK_PRESETS, quick_preset
 from .registry import PRODUCTION_MODEL, ModelRegistry, model_metrics, promotion_gate, sha256_file
 from .settings import Settings
 from .store import (
@@ -496,6 +507,8 @@ class App:
         self.events = EventBus()
         self._closed = False
         self._close_lock = threading.Lock()
+        self._watch_lock = threading.Lock()
+        self._folder_watches: dict[str, FolderWatch] = {}
         self._find = image_finder
         self._engines: dict[str, SegmentationEngine] = dict(engines)
         self._renderer = renderer
@@ -562,6 +575,7 @@ class App:
                     wait=self._jobs.wait,
                     run=self._stored_run,
                     item_area=self._item_area,
+                    focus_plane=self._best_focus_plane,
                 ),
                 capacity=settings.queue_capacity,
                 publish=self.events.publish,
@@ -614,6 +628,9 @@ class App:
                 return
             self._closed = True
         self._store.stop_watcher()
+        with self._watch_lock:
+            for watcher in self._folder_watches.values():
+                watcher.stop()
         self._telemetry.close()
         self._batches.stop()  # no new items; the running item's job is cancelled by the job manager
         self._training.close()  # a running worker stops at its next batch and keeps its checkpoint
@@ -840,9 +857,240 @@ class App:
         check_digest(offset, token, digest)
         return ImagePage(items=items, next_cursor=next_cursor(offset, len(items), total, digest), total=total)
 
+    def quick_presets(self) -> list[QuickPreset]:
+        """The versioned analysis presets (``bia.preset/1``) shared by Home and ``bia quick``."""
+        return list(QUICK_PRESETS)
+
+    def browse_quick_folders(self, folder: str) -> QuickFolderPage:
+        """Sub-folders of ``folder`` inside the data root, for the Home folder browser."""
+        from .sources import quick_folder_page
+
+        current, parent, children = quick_folder_page(self.settings, folder)
+        return QuickFolderPage(folder=current, parent=parent, children=children)
+
     def scan_folder(self, folder: str) -> DetectionReport:
         """Preview local microscopy metadata without saving a project."""
-        return scan_folder(self.settings, folder, inspect_image=self.inspect_image)
+        return scan_folder(self.settings, folder)
+
+    def preview_quick_detection(self, folder: str) -> tuple[DetectionReport, str]:
+        report = self.scan_folder(folder)
+        return report, detection_digest(report)
+
+    def watch_folder(
+        self, experiment_id: str, request: WatchFolderRequest | None = None, *, stop: bool = False
+    ) -> WatchFolderStatus:
+        doc = self.get_experiment(experiment_id)
+        with self._watch_lock:
+            existing = self._folder_watches.get(experiment_id)
+            if request is not None:
+                if self._closed:
+                    raise BiaError(ErrorCode.BUSY, "The application is closing.")
+                if existing and existing.status.active:
+                    raise BiaError(ErrorCode.INVALID_ARGUMENT, "Stop the current folder watch before changing it.")
+                watcher = FolderWatch(
+                    self.settings,
+                    request.folder,
+                    request.settle_seconds,
+                    lambda items: self._advance_folder_watch(experiment_id, items),
+                )
+                self._folder_watches[experiment_id] = watcher
+                watcher.start()
+                return watcher.status.model_copy(update={"experiment_revision": doc.revision})
+            if existing is None:
+                return WatchFolderStatus()
+            if stop:
+                existing.stop()
+                doc = self.get_experiment(experiment_id)
+            return existing.status.model_copy(update={"experiment_revision": doc.revision})
+
+    def _advance_folder_watch(self, experiment_id: str, ready: list[ImageListItem]) -> dict[str, str] | None:
+        from .sources import resolve_source
+
+        if not ready:
+            return {}
+        doc = self.get_experiment(experiment_id)
+        previous = self.batch(doc.analysis.batch_id) if doc.analysis.batch_id else None
+        if previous is not None and previous.state in {"queued", "running"}:
+            return None
+        existing = {image.ref for image in doc.images}
+        occupied = {(image.well, image.field) for image in doc.images}
+        wells = set(plate_wells(doc.plate_format))
+        additions: list[WellImage] = []
+        skipped: dict[str, str] = {}
+        for item in ready:
+            if item.ref in existing:
+                continue
+            try:
+                source = resolve_source(item.ref, self.settings)
+                try:
+                    metadata = source.metadata()
+                finally:
+                    source.close()
+            except BiaError as exc:
+                skipped[item.ref] = exc.message
+                continue
+            mapped = well_from_name(item.name, doc.plate_format)
+            well = normalize_well(metadata.well) if metadata.well else (mapped[0] if mapped else None)
+            if well is None or well not in wells:
+                skipped[item.ref] = "No well within the experiment plate format was found."
+                continue
+            selected = (doc.analysis.nuclear_channel, doc.analysis.marker_channel, doc.analysis.second_marker_channel)
+            if any(channel is not None and channel >= metadata.size_c for channel in selected):
+                skipped[item.ref] = "A channel selected in the experiment is missing."
+                continue
+            field = mapped[1] if mapped else 1
+            if (well, field) in occupied or field > 999:
+                field = next((index for index in range(1, 1000) if (well, index) not in occupied), 0)
+            if not field or len(doc.images) + len(additions) >= BATCH_MAX_ITEMS:
+                skipped[item.ref] = "The experiment has reached its field limit."
+                continue
+            occupied.add((well, field))
+            additions.append(
+                WellImage(ref=item.ref, well=well, field=field, source="metadata" if metadata.well else "filename")
+            )
+        if additions:
+            self.analyze_experiment(
+                experiment_id,
+                AnalyzeExperimentRequest(
+                    expected_revision=doc.revision,
+                    z=doc.analysis.z,
+                    best_focus=doc.analysis.best_focus,
+                    params=doc.analysis.params,
+                ),
+                client="watch",
+                reuse=previous,
+                additions=additions,
+            )
+        return skipped
+
+    def confirm_quick_detection(self, request: ConfirmQuickDetection, client: str | None = None) -> Experiment:
+        report = self.scan_folder(request.folder)
+        if detection_digest(report) != request.preview_digest:
+            raise BiaError(
+                ErrorCode.REVISION_CONFLICT,
+                "The folder detection has changed since preview.",
+                recovery="Scan the folder again and review the detection before confirming.",
+            )
+        if not report.fields:
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "No readable microscopy fields found.", field="folder")
+        plate_format = request.plate_format or report.plate_format
+        if plate_format is None:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT, "Select a plate format for the mapped fields.", field="plate_format"
+            )
+        recipe = quick_preset(request.preset, request.custom)
+        marker = request.marker_channel if recipe.requires_marker else None
+        if recipe.requires_marker and (marker is None or marker == request.nuclear_channel):
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "Select a distinct marker channel.", field="marker_channel")
+        selected_channels = {request.nuclear_channel}
+        if marker is not None:
+            selected_channels.add(marker)
+        second = request.second_marker_channel
+        if recipe.metric == "colocalization":
+            if second is None or second in selected_channels:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT, "Select a distinct second marker.", field="second_marker_channel"
+                )
+            selected_channels.add(second)
+        elif second is not None:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT, "A second marker requires colocalization.", field="second_marker_channel"
+            )
+        sources = {detected.ref: detected.well_source for detected in report.fields}
+        if request.well_overrides.keys() - sources.keys():
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "A well override refers to an image outside the preview.")
+        mappings = []
+        for detected in report.fields:
+            override = request.well_overrides.get(detected.ref)
+            well = override or detected.well
+            if well is None:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT, f"{detected.name}: assign a well before analysis.", field="folder"
+                )
+            if not selected_channels.issubset(c.index for c in detected.channels):
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    f"{detected.name}: a selected channel is unavailable.",
+                    field="preset",
+                )
+            mappings.append(
+                PlateImportItem(
+                    well=well,
+                    ref=detected.ref,
+                    name=detected.name,
+                    field=None if override and override != detected.well else detected.field,
+                )
+            )
+        assign_fields(mappings)
+        images = [
+            WellImage(
+                well=item.well,
+                ref=item.ref,
+                field=item.field or 1,
+                source="manual" if item.ref in request.well_overrides else sources[item.ref] or "manual",
+            )
+            for item in mappings
+            if item.well is not None
+        ]
+        analysis = _quick_analysis(
+            self.settings, report, recipe, request.nuclear_channel, marker, request.custom, second=second
+        )
+        if request.diameter_px is not None:
+            analysis.params = analysis.params.model_copy(update={"diameter_px": request.diameter_px})
+        if request.z is not None:
+            if isinstance(request.z, int) and any(request.z >= field.size_z for field in report.fields):
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT, "The selected Z must exist in every preview field.", field="z"
+                )
+            analysis.best_focus = False
+            analysis.z = None if request.z == "middle" else request.z
+        doc = self._experiments.create(
+            CreateExperimentRequest(name=request.name, plate_format=plate_format),
+            client,
+            images=SetImagesOp(op="set_images", images=images),
+            analysis=analysis,
+        )
+        self._experiment_event(doc)
+        return doc
+
+    def start_quick_trial(self, experiment_id: str, request: QuickTrialRequest, client: str | None = None) -> BatchInfo:
+        doc = self.get_experiment(experiment_id)
+        if doc.revision != request.expected_revision:
+            raise BiaError(ErrorCode.REVISION_CONFLICT, "The experiment changed before the trial was started.")
+        analysis = doc.analysis
+        needs_marker = analysis.preset is None or analysis.preset.requires_marker
+        if needs_marker and (analysis.marker_channel is None or analysis.marker_channel == analysis.nuclear_channel):
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "Confirm distinct nuclei and marker channels before the trial.")
+        excluded = {entry.well for entry in doc.exclusions}
+        conditions = {assignment.well: assignment.condition for assignment in doc.wells}
+        available = [image for image in doc.images if image.well not in excluded]
+        selected: list[WellImage] = []
+        seen_conditions: set[str] = set()
+        for image in available:
+            condition = conditions.get(image.well)
+            if condition is not None and condition not in seen_conditions:
+                selected.append(image)
+                seen_conditions.add(condition)
+                if len(selected) == 3:
+                    break
+        for distinct_wells in (True, False):
+            for image in available:
+                if len(selected) == 3:
+                    break
+                if image not in selected and (not distinct_wells or all(item.well != image.well for item in selected)):
+                    selected.append(image)
+        if len(selected) != 3:
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "The trial requires three non-excluded fields.")
+        return self.start_batch(
+            BatchRequest(
+                refs=[image.ref for image in selected],
+                plane=PlaneSelection(c=analysis.nuclear_channel, z=analysis.z),
+                best_focus=analysis.best_focus,
+                params=analysis.params,
+                idempotency_key=f"quick-trial-v1:{doc.experiment_id}:{doc.revision}",
+            ),
+            client,
+        )
 
     def inspect_image(self, ref: str) -> ImageMetadata:
         with self._sources.lease(ref) as source:
@@ -1010,7 +1258,9 @@ class App:
 
     # -- batches (task_0007) --------------------------------------------------------------
 
-    def start_batch(self, request: BatchRequest, client: str | None = None) -> BatchInfo:
+    def start_batch(
+        self, request: BatchRequest, client: str | None = None, *, reuse: BatchInfo | None = None
+    ) -> BatchInfo:
         """Create a batch, or with a known idempotency key return or resume it (``bia.batch/1``).
 
         The selection (``refs``, or ``find_images`` with ``query``/``folder``) is
@@ -1029,7 +1279,7 @@ class App:
             return self._expand_batch(request)
 
         # Atomic per run store across processes: one batch per key, resumed by one process at a time.
-        return self._batches.submit(request, expand, client)
+        return self._batches.submit(request, expand, client, reuse=reuse)
 
     def batch(
         self,
@@ -1104,6 +1354,27 @@ class App:
             return self._store.get(run_id)
         except BiaError:
             return None
+
+    def _best_focus_plane(self, ref: str, plane: PlaneSelection) -> PlaneSelection:
+        with self._sources.lease(ref) as source:
+            metadata = source.metadata()
+            resolved = resolve_plane(metadata, plane)
+            check_plane_size(metadata, resolved.level, self.settings)
+            depth = resolved.level_info.size_z
+            if depth == 1:
+                return resolved.selection()
+            chosen: int | Literal["max"] = "max"
+            best = 0.0
+            middle = depth // 2
+            for z in range(depth):
+                image = source.read_plane(resolved.t, resolved.c, z, resolved.level)
+                sharpness = focus_score(image)
+                if not math.isfinite(sharpness) or sharpness <= 0:
+                    continue
+                closer = isinstance(chosen, int) and abs(z - middle) < abs(chosen - middle)
+                if sharpness > best or (sharpness == best and closer):
+                    best, chosen = sharpness, z
+        return plane.model_copy(update={"z": chosen})
 
     def _item_area(self, run_id: str) -> AreaBox | None:
         """Five-number summary of object areas in µm² (px when the run has no pixel size)."""
@@ -1653,7 +1924,13 @@ class App:
         )
 
     def analyze_experiment(
-        self, experiment_id: str, request: AnalyzeExperimentRequest, client: str | None = None
+        self,
+        experiment_id: str,
+        request: AnalyzeExperimentRequest,
+        client: str | None = None,
+        *,
+        reuse: BatchInfo | None = None,
+        additions: list[WellImage] | None = None,
     ) -> BatchInfo:
         """Segment every mapped image as one batch (task_0007) and record it in the experiment."""
         expected_revision = request.expected_revision
@@ -1665,7 +1942,8 @@ class App:
                 field="expected_revision",
                 recovery=f"Reload the experiment (revision {doc.revision}) and repeat.",
             )
-        if not doc.images:
+        images = sorted([*doc.images, *(additions or [])], key=lambda image: (image.well, image.field, image.ref))
+        if not images:
             raise BiaError(
                 ErrorCode.INVALID_ARGUMENT,
                 "The experiment has no mapped images.",
@@ -1674,8 +1952,12 @@ class App:
             )
         nuclear = doc.analysis.nuclear_channel if request.nuclear_channel is None else request.nuclear_channel
         marker = doc.analysis.marker_channel if request.marker_channel is None else request.marker_channel
-        refs = [image.ref for image in sorted(doc.images, key=lambda i: (i.well, i.field, i.ref))]
+        refs = [image.ref for image in images]
+        original_images = doc.images
         first = self.inspect_image(refs[0])
+        secondary = doc.analysis.second_marker_channel
+        if secondary is not None and (secondary in {nuclear, marker} or secondary >= first.size_c):
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "Invalid second marker channel.", field="second_marker_channel")
         for name, channel in (("nuclear_channel", nuclear), ("marker_channel", marker)):
             if channel is not None and channel >= first.size_c:
                 raise BiaError(
@@ -1692,20 +1974,35 @@ class App:
         params = request.params
         if "device" not in params.model_fields_set:
             params = params.model_copy(update={"device": self.settings.device})
+        best_focus = request.best_focus
+        if best_focus is None:
+            best_focus = doc.analysis.best_focus and request.z is None
+        if best_focus and request.z is not None:
+            raise BiaError(ErrorCode.INVALID_ARGUMENT, "Best focus requires an unspecified Z plane.", field="z")
         plane = PlaneSelection(c=nuclear, z=request.z)
-        digest = hashlib.sha256(
-            json.dumps([refs, plane.model_dump(mode="json"), params.model_dump(mode="json")], sort_keys=True).encode()
-        ).hexdigest()[:16]
+        identity: list[object] = [refs, plane.model_dump(mode="json"), params.model_dump(mode="json")]
+        if best_focus:
+            identity.append("best-focus")
+        digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
         batch = self.start_batch(
-            BatchRequest(refs=refs, plane=plane, params=params, idempotency_key=f"{experiment_id}-{digest}"),
+            BatchRequest(
+                refs=refs,
+                plane=plane,
+                best_focus=best_focus,
+                params=params,
+                idempotency_key=f"{experiment_id}-{digest}",
+            ),
             client,
+            reuse=reuse,
         )
+
+        selection_fields = {"nuclear_channel", "marker_channel", "second_marker_channel", "z", "best_focus", "params"}
+        original_selection = doc.analysis.model_dump(include=selection_fields)
 
         def record(document: Experiment, _history: object) -> None:
             # The batch depends only on refs, plane and parameters: an edit made while it was being
             # started (conditions, exclusions, …) does not invalidate it, changed images do.
-            now = [image.ref for image in sorted(document.images, key=lambda i: (i.well, i.field, i.ref))]
-            if now != refs:
+            if document.images != original_images:
                 raise BiaError(
                     ErrorCode.REVISION_CONFLICT,
                     f"The mapped images of {experiment_id} changed while the analysis started "
@@ -1713,11 +2010,21 @@ class App:
                     field="expected_revision",
                     recovery=f"Reload the experiment (revision {document.revision}) and start the analysis again.",
                 )
+            if document.analysis.model_dump(include=selection_fields) != original_selection:
+                raise BiaError(
+                    ErrorCode.REVISION_CONFLICT,
+                    f"The analysis settings of {experiment_id} changed while the batch was starting.",
+                    field="expected_revision",
+                    recovery="Reload the experiment and start analysis with the current settings.",
+                )
+            if additions:
+                document.images = images
             document.analysis = document.analysis.model_copy(
                 update={
                     "nuclear_channel": nuclear,
                     "marker_channel": marker,
                     "z": request.z,
+                    "best_focus": best_focus,
                     "params": params,
                     "batch_id": batch.batch_id,
                 }
@@ -3200,12 +3507,7 @@ def _detected_channels(metadata: ImageMetadata) -> list[DetectedChannel]:
     return channels
 
 
-def scan_folder(
-    settings: Settings,
-    folder: str,
-    *,
-    inspect_image: Callable[[str], ImageMetadata] | None = None,
-) -> DetectionReport:
+def scan_folder(settings: Settings, folder: str) -> DetectionReport:
     """Read metadata through the production source readers without opening an App store."""
     from .sources import resolve_source, scan_local_images
 
@@ -3216,7 +3518,6 @@ def scan_folder(
         finally:
             source.close()
 
-    inspect = inspect_image or inspect_local
     relative, listed, skipped = scan_local_images(settings, folder)
     fields: list[DetectedField] = []
     mappings: list[PlateImportItem] = []
@@ -3230,7 +3531,7 @@ def scan_folder(
             )
             continue
         try:
-            metadata = inspect(entry.ref)
+            metadata = inspect_local(entry.ref)
         except BiaError as exc:
             skipped.append(SkippedFile(path=path, reason=f"{exc.code.value}: {exc.message}"))
             continue
@@ -3295,15 +3596,44 @@ def scan_folder(
     )
 
 
-def plan_quick_analysis(settings: Settings, folder: str, preset: str) -> QuickAnalysisPlan:
+def check_layout_csv(csv_text: str, plate_format: int) -> None:
+    """Validate a well-to-condition layout CSV before any state is written (raises BiaError)."""
+    parse_layout_csv(csv_text, plate_format)
+
+
+def detection_digest(report: DetectionReport) -> str:
+    return hashlib.sha256(report.model_dump_json(by_alias=True).encode()).hexdigest()
+
+
+def _quick_analysis(
+    settings: Settings,
+    report: DetectionReport,
+    recipe: QuickPreset,
+    nuclear: int,
+    marker: int | None,
+    custom: CustomQuickSettings | None = None,
+    *,
+    second: int | None = None,
+) -> ExperimentAnalysis:
+    best_focus = any(field.size_z > 1 for field in report.fields)
+    return ExperimentAnalysis(
+        nuclear_channel=nuclear,
+        marker_channel=marker,
+        second_marker_channel=second,
+        z=None if best_focus else 0,
+        best_focus=best_focus,
+        preset=recipe,
+        params=SegmentationParams(device=settings.device, diameter_px=custom.diameter_px if custom else None),
+        ring_px=custom.ring_px if custom else 5,
+        positive_threshold=custom.positive_threshold if custom else None,
+    )
+
+
+def plan_quick_analysis(
+    settings: Settings, folder: str, preset: str, custom: CustomQuickSettings | None = None
+) -> QuickAnalysisPlan:
     """Produce existing Batch and Experiment payloads for a read-only quick plan."""
-    if preset != "marker-positive":
-        raise BiaError(
-            ErrorCode.INVALID_ARGUMENT,
-            f"Unknown quick-analysis preset {preset!r}.",
-            field="preset",
-            recovery="Use --preset marker-positive.",
-        )
+    recipe = quick_preset(preset, custom)
     report = scan_folder(settings, folder)
     if not report.fields:
         reason = f" First skipped input: {report.skipped[0].reason}" if report.skipped else ""
@@ -3314,7 +3644,8 @@ def plan_quick_analysis(settings: Settings, folder: str, preset: str) -> QuickAn
             recovery="Select a data-root folder containing supported microscopy images.",
         )
 
-    channel_maps: set[tuple[int, int]] = set()
+    channel_maps: set[tuple[int, int | None, int | None]] = set()
+    marker_count = 2 if recipe.metric == "colocalization" else int(recipe.requires_marker)
     for detected in report.fields:
         nuclei = [
             channel.index for channel in detected.channels if channel.role == "nuclei" and channel.confidence == "high"
@@ -3322,14 +3653,15 @@ def plan_quick_analysis(settings: Settings, folder: str, preset: str) -> QuickAn
         markers = [
             channel.index for channel in detected.channels if channel.role == "marker" and channel.confidence == "high"
         ]
-        if len(nuclei) != 1 or len(markers) != 1 or nuclei == markers:
+        if len(nuclei) != 1 or (marker_count and (len(markers) != marker_count or nuclei[0] in markers)):
             raise BiaError(
                 ErrorCode.INVALID_ARGUMENT,
-                f"{detected.name}: marker-positive needs one clear nuclei role and one clear marker role.",
+                f"{detected.name}: {recipe.id} needs unambiguous channel roles.",
                 field="preset",
                 recovery="Check the channel names in source metadata. The marker must name its biological target.",
             )
-        channel_maps.add((nuclei[0], markers[0]))
+        markers.sort()
+        channel_maps.add((nuclei[0], markers[0] if marker_count else None, markers[1] if marker_count == 2 else None))
     if len(channel_maps) != 1:
         raise BiaError(
             ErrorCode.INVALID_ARGUMENT,
@@ -3337,15 +3669,20 @@ def plan_quick_analysis(settings: Settings, folder: str, preset: str) -> QuickAn
             field="preset",
             recovery="Choose a folder with the same nuclei and marker channel order in every image.",
         )
-    nuclear, marker = channel_maps.pop()
-    z = 0 if all(field.size_z == 1 for field in report.fields) else None
-    params = SegmentationParams(device=settings.device)
+    nuclear, marker, second = channel_maps.pop()
+    analysis = _quick_analysis(settings, report, recipe, nuclear, marker, custom, second=second)
     return QuickAnalysisPlan(
         detection=report,
+        preset=recipe.id,
+        preset_version=recipe.version,
+        metric=recipe.metric,
         batch=BatchRequest(
-            refs=[field.ref for field in report.fields], plane=PlaneSelection(c=nuclear, z=z), params=params
+            refs=[field.ref for field in report.fields],
+            plane=PlaneSelection(c=nuclear, z=analysis.z),
+            best_focus=analysis.best_focus,
+            params=analysis.params,
         ),
-        analysis=ExperimentAnalysis(nuclear_channel=nuclear, marker_channel=marker, z=z, params=params),
+        analysis=analysis,
     )
 
 

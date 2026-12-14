@@ -72,6 +72,7 @@ from .domain.types import (
     BatchSummary,
     EventType,
     JobInfo,
+    PlaneSelection,
     RunManifest,
     SegmentRequest,
 )
@@ -138,6 +139,9 @@ def new_idempotency_key() -> str:
 def canonical_batch_request(request: BatchRequest) -> str:
     """Canonical JSON of the request fields an idempotency key is bound to."""
     data = request.model_dump(mode="json", by_alias=True, exclude={"idempotency_key"})
+    if not request.best_focus:
+        # Preserve the canonical identity of batches stored before focus selection.
+        data.pop("best_focus", None)
     return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -153,6 +157,7 @@ class BatchHooks:
     """Manifest of a stored run, ``None`` when no run with this ID is stored."""
     item_area: Callable[[str], AreaBox | None]
     """Object-area summary of a succeeded run."""
+    focus_plane: Callable[[str, PlaneSelection], PlaneSelection] | None = None
 
 
 @dataclass(eq=False)
@@ -268,7 +273,12 @@ class BatchManager:
             return self._snapshot(batch)
 
     def submit(
-        self, request: BatchRequest, expand: Callable[[], list[tuple[str, str]]], client: str | None
+        self,
+        request: BatchRequest,
+        expand: Callable[[], list[tuple[str, str]]],
+        client: str | None,
+        *,
+        reuse: BatchInfo | None = None,
     ) -> BatchInfo:
         """Return or resume the batch of ``request``'s idempotency key, or create it over ``expand()``.
 
@@ -288,9 +298,11 @@ class BatchManager:
             existing = self.find(request)
             if existing is not None:
                 return self.resume(existing.batch_id)
-            return self.create(request, items, client)
+            return self.create(request, items, client, reuse=reuse)
 
-    def create(self, request: BatchRequest, items: list[tuple[str, str]], client: str | None) -> BatchInfo:
+    def create(
+        self, request: BatchRequest, items: list[tuple[str, str]], client: str | None, *, reuse: BatchInfo | None = None
+    ) -> BatchInfo:
         """Queue a new batch over ``items`` (``(ref, name)`` pairs); ``request`` carries the idempotency key.
 
         Prefer :meth:`submit`, which makes the key lookup and the creation atomic across processes.
@@ -305,6 +317,19 @@ class BatchManager:
                 recovery="Check the folder or IDR dataset with find_images first.",
             )
         entries = [BatchItem(index=i, ref=ref, name=name) for i, (ref, name) in enumerate(items)]
+        if (
+            reuse is not None
+            and reuse.request.plane == request.plane
+            and reuse.request.params == request.params
+            and reuse.request.best_focus == request.best_focus
+        ):
+            completed = {item.ref: item for item in reuse.items if self._item_done(item)}
+            entries = [
+                completed[item.ref].model_copy(update={"index": item.index, "name": item.name})
+                if item.ref in completed
+                else item
+                for item in entries
+            ]
         with self._claimed(), self._cond:
             self._check_capacity()
             batch_id = self._new_unique_id()
@@ -483,12 +508,20 @@ class BatchManager:
             item.attempts += 1
             item.started_at = datetime.now(UTC)
             item.error = None
+            item.focus_z = None
             batch.info.current = item.index
             self._changed(batch)
-        segment = SegmentRequest(ref=item.ref, plane=request.plane, params=request.params)
+        segment: SegmentRequest | None = None
         job: JobInfo | None = None
         while job is None:
             try:
+                if segment is None:
+                    plane = request.plane
+                    if request.best_focus:
+                        if self._hooks.focus_plane is None:
+                            raise BiaError(ErrorCode.INTERNAL, "Focus selection is unavailable.")
+                        plane = self._hooks.focus_plane(item.ref, plane)
+                    segment = SegmentRequest(ref=item.ref, plane=plane, params=request.params)
                 job = self._hooks.submit(segment, batch.info.client)
             except BiaError as exc:
                 if exc.code is ErrorCode.BUSY:
@@ -509,6 +542,8 @@ class BatchManager:
                 return
         with self._cond:
             item.job_id, item.run_id = job.job_id, job.run_id
+            if request.best_focus:
+                item.focus_z = segment.plane.z
             self._changed(batch)
         while job.state not in _TERMINAL_JOB_STATES:
             job = self._hooks.wait(job.job_id, ITEM_WAIT_SLICE_S)

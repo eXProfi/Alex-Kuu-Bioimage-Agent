@@ -46,6 +46,7 @@ from bioimage_agent.domain.errors import (
     label_file_too_large,
 )
 from bioimage_agent.domain.types import (
+    MAX_LAYOUT_CSV_BYTES,
     AnalyzeExperimentRequest,
     BatchInfo,
     BatchRequest,
@@ -55,7 +56,9 @@ from bioimage_agent.domain.types import (
     ClassifierTrainRequest,
     ClassifierVersion,
     CompareReport,
+    ConfirmQuickDetection,
     CreateExperimentRequest,
+    CustomQuickSettings,
     DiameterEstimate,
     DiameterRequest,
     EvalReport,
@@ -81,6 +84,7 @@ from bioimage_agent.domain.types import (
     PruneReport,
     PruneRequest,
     QuickAnalysisPlan,
+    QuickAnalysisResult,
     RegistryState,
     ReproduceReport,
     RunManifest,
@@ -90,6 +94,7 @@ from bioimage_agent.domain.types import (
     TrainingJob,
     TrainingPlan,
     TrainingRequest,
+    WatchFolderRequest,
     WellImage,
     WellTable,
 )
@@ -559,14 +564,34 @@ def _print_quick(plan: QuickAnalysisPlan) -> None:
 
     plane, params = plan.batch.plane, plan.batch.params
     z = "middle plane" if plane.z is None else f"Z={plane.z}"
+    if plan.batch.best_focus:
+        z = "best focus per field"
     typer.echo(f"Job plan ({plan.preset} v{plan.preset_version}, dry-run)")
     typer.echo(
         f"  Segment {len(report.fields)} fields with {params.engine}/{params.model} on {params.device}, "
         f"channel {plane.c}, T={plane.t}, {z}, level {plane.level}."
     )
-    typer.echo(f"  Measure marker channel {plan.analysis.marker_channel} and aggregate {plan.metric} per well.")
+    if plan.analysis.marker_channel is not None:
+        typer.echo(f"  Measure marker channel {plan.analysis.marker_channel}.")
+    if plan.analysis.second_marker_channel is not None:
+        typer.echo(f"  Compare with second marker channel {plan.analysis.second_marker_channel}.")
+    typer.echo(f"  Aggregate {plan.metric} per well.")
+    if plan.metric == "positive_pct":
+        typer.echo(
+            "  Confirm the reference wells to use their 95th-percentile marker intensity as the positivity threshold."
+        )
+
+
+def _print_quick_result(result: QuickAnalysisResult) -> None:
+    _print_experiment(result.experiment)
+    _print_batch(result.batch)
+    preset = result.experiment.analysis.preset
+    metric = preset.metric if preset else "positive_pct"
     typer.echo(
-        "  Confirm the reference wells to use their 95th-percentile marker intensity as the positivity threshold."
+        _table(
+            ("well", "condition", "fields analyzed", metric),
+            [(row.well, row.condition, row.analysed_images, getattr(row, metric)) for row in result.wells.rows],
+        )
     )
 
 
@@ -574,25 +599,132 @@ def _print_quick(plan: QuickAnalysisPlan) -> None:
 def quick(
     folder: Annotated[str, typer.Argument(help="Microscopy folder inside BIA_DATA_ROOT.")],
     preset: Annotated[str, typer.Option(help="Named analysis recipe.")] = "marker-positive",
+    metric: Annotated[MetricChoice | None, typer.Option(help="Metric for the custom preset.")] = None,
+    diameter: Annotated[float | None, typer.Option(help="Custom nuclear diameter in pixels.")] = None,
+    ring: Annotated[int | None, typer.Option(help="Custom ring width in pixels.")] = None,
+    threshold: Annotated[float | None, typer.Option(help="Custom positive threshold.")] = None,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Print metadata and the plan without writing state.")
     ] = False,
+    plate_format: Annotated[int | None, typer.Option(help="Plate size when detection cannot determine it.")] = None,
+    layout: Annotated[Path | None, typer.Option(help="Well-to-condition layout CSV.")] = None,
+    out: Annotated[Path | None, typer.Option(help="Export the analysis report and tables to this directory.")] = None,
     json_out: JsonFlag = False,
 ) -> None:
-    """Preview microscopy folder detection and quick analysis."""
-    from bioimage_agent.app import plan_quick_analysis
+    """Analyze a local microscopy folder or preview the plan."""
+    from bioimage_agent.app import check_layout_csv, detection_digest, plan_quick_analysis
 
     with _cli_errors(json_out):
-        if not dry_run:
-            raise BiaError(
-                ErrorCode.INVALID_ARGUMENT,
-                "Quick analysis is available as a dry-run preview.",
-                field="dry-run",
-                recovery="Add --dry-run to inspect the detection report and job plan.",
-            )
         settings = _load_settings()
         _configure_command_logging(settings)
-        _output(plan_quick_analysis(settings, folder, preset), json_out, _print_quick)
+        custom = None
+        if preset == "custom" or any(value is not None for value in (metric, diameter, ring, threshold)):
+            custom = CustomQuickSettings.model_validate(
+                {
+                    "metric": metric.value if metric else "count",
+                    "diameter_px": diameter,
+                    "ring_px": ring if ring is not None else 5,
+                    "positive_threshold": threshold,
+                }
+            )
+        plan = plan_quick_analysis(settings, folder, preset, custom)
+        if dry_run:
+            _output(plan, json_out, _print_quick)
+            return
+        confirm = ConfirmQuickDetection.model_validate(
+            {
+                "folder": plan.detection.folder,
+                "name": Path(plan.detection.folder).name[:120] or "Experiment",
+                "preview_digest": detection_digest(plan.detection),
+                "nuclear_channel": plan.analysis.nuclear_channel,
+                "marker_channel": plan.analysis.marker_channel,
+                "second_marker_channel": plan.analysis.second_marker_channel,
+                "plate_format": plate_format if plate_format is not None else plan.detection.plate_format,
+                "preset": plan.preset,
+                "custom": custom,
+            }
+        )
+        csv_text = None
+        if layout is not None:
+            if confirm.plate_format is None:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT, "Specify --plate-format to import a layout.", field="plate_format"
+                )
+            try:
+                with layout.open("rb") as file:
+                    data = file.read(MAX_LAYOUT_CSV_BYTES + 1)
+                if len(data) > MAX_LAYOUT_CSV_BYTES:
+                    raise BiaError(ErrorCode.INPUT_TOO_LARGE, "The layout CSV is larger than 256 KiB.", field="layout")
+                csv_text = data.decode("utf-8-sig")
+            except (OSError, UnicodeError) as exc:
+                raise BiaError(
+                    ErrorCode.INVALID_ARGUMENT, "Cannot read the layout as UTF-8 CSV.", field="layout"
+                ) from exc
+            check_layout_csv(csv_text, confirm.plate_format)
+        with _embedded_app(json_out, start_worker=True) as bia:
+            doc = bia.confirm_quick_detection(confirm, client="cli")
+            if csv_text is not None:
+                doc = _edit(bia, doc.experiment_id, doc.revision, [{"op": "import_layout", "csv": csv_text}])
+            request = AnalyzeExperimentRequest(
+                expected_revision=doc.revision,
+                z=doc.analysis.z,
+                best_focus=doc.analysis.best_focus,
+                params=doc.analysis.params,
+            )
+            batch = _follow_batch(
+                bia, bia.analyze_experiment(doc.experiment_id, request, client="cli"), progress=not json_out
+            )
+            result = QuickAnalysisResult(
+                experiment=bia.get_experiment(doc.experiment_id),
+                batch=batch,
+                wells=bia.experiment_wells(doc.experiment_id),
+            )
+            if out is not None and batch.counts.succeeded:
+                report_metric = plan.metric
+                if report_metric == "positive_pct" and result.wells.positive_threshold is None:
+                    report_metric = "marker_mean"
+                stats = bia.experiment_stats(doc.experiment_id, report_metric, "kruskal_dunn")
+                _write_experiment_exports(bia, stats, out, progress=not json_out)
+            _output(result, json_out, _print_quick_result)
+            raise typer.Exit(_batch_exit_code(batch))
+
+
+@cli.command()
+def watch(
+    experiment_id: Annotated[str, typer.Argument(help="Confirmed experiment ID.")],
+    folder: Annotated[str, typer.Argument(help="Microscope output folder inside BIA_DATA_ROOT.")],
+    settle_seconds: Annotated[float, typer.Option(min=1, max=600, help="Required time without file changes.")] = 30,
+) -> None:
+    """Watch a local folder until Ctrl+C; finish any analysis already queued."""
+    with _embedded_app(False, start_worker=True) as bia:
+        status = bia.watch_folder(experiment_id, WatchFolderRequest(folder=folder, settle_seconds=settle_seconds))
+        typer.echo(f"Watching {status.folder} for {experiment_id}. Press Ctrl+C to stop.")
+        last_batch: str | None = None
+        last_status = None
+        try:
+            while status.active:
+                status = bia.watch_folder(experiment_id)
+                batch_id = bia.get_experiment(experiment_id).analysis.batch_id
+                if batch_id and batch_id != last_batch:
+                    typer.echo(f"Batch {batch_id}")
+                    last_batch = batch_id
+                signature = (status.pending, status.error, [(item.path, item.reason) for item in status.skipped])
+                if signature != last_status:
+                    typer.echo(f"Waiting for {status.pending} file(s).")
+                    if status.error:
+                        _err(status.error)
+                    for item in status.skipped:
+                        _err(f"{item.path}: {item.reason}")
+                    last_status = signature
+                if status.active:
+                    time.sleep(1)
+            if status.error:
+                raise BiaError(ErrorCode.SOURCE_INVALID, status.error, field="folder")
+        except KeyboardInterrupt:
+            bia.watch_folder(experiment_id, stop=True)
+            batch_id = bia.get_experiment(experiment_id).analysis.batch_id
+            if batch_id:
+                _follow_batch(bia, bia.batch(batch_id), progress=True)
 
 
 @cli.command()
@@ -1793,11 +1925,30 @@ class TestChoice(StrEnum):
 
 
 class MetricChoice(StrEnum):
+    colocalization = "colocalization"
     marker_ratio = "marker_ratio"
     marker_mean = "marker_mean"
     positive_pct = "positive_pct"
     count = "count"
     area = "area"
+
+
+def _write_experiment_exports(bia: App, result: StatsResult, out: Path, *, progress: bool) -> None:
+    names = [*result.files.figures, *result.files.exports]
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            source = bia.experiment_file(result.experiment_id, result.files.key, name)
+            (out / name).write_bytes(source.read_bytes())
+        (out / "result.json").write_text(result.model_dump_json(by_alias=True, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        raise BiaError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"Could not export experiment files to {out}: {exc.strerror or exc}.",
+            field="out",
+        ) from exc
+    if progress:
+        _err(f"wrote {len(names) + 1} files to {out}")
 
 
 @experiment_cli.command("stats")
@@ -1818,13 +1969,7 @@ def experiment_stats(
     with _embedded_app(json_out) as bia:
         result = bia.experiment_stats(experiment_id, metric.value if metric else None, test.value)
         if out is not None:
-            out.mkdir(parents=True, exist_ok=True)
-            names = [*result.files.figures, *result.files.exports]
-            for name in names:
-                (out / name).write_bytes(bia.experiment_file(experiment_id, result.files.key, name).read_bytes())
-            (out / "result.json").write_text(result.model_dump_json(by_alias=True, indent=2) + "\n", encoding="utf-8")
-            if not json_out:
-                _err(f"wrote {len(names) + 1} files to {out}")
+            _write_experiment_exports(bia, result, out, progress=not json_out)
         _output(result, json_out, _print_stats)
 
 

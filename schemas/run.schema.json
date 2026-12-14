@@ -330,6 +330,18 @@
         "plane": {
           "$ref": "#/$defs/PlaneSelection"
         },
+        "reader": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reader"
+        },
         "ref": {
           "title": "Ref",
           "type": "string"
