@@ -95,12 +95,35 @@ W8 passed end to end on the RTX 3090, including export, rollback,
 Measurements and the keyboard-accessible training log. The Experiment
 rows and exclusion behavior matched the classifier API in Chrome.
 
-The frozen F3 classifier check remains open. The latest candidate scored
-29/38 (76.32%) with the original split, seed and 0.80 threshold, which
-requires at least 31/38. The minimum leaf size now respects minority
-class support, with a regression test that fails under the original
-sizing rule. The frozen acceptance criterion remains open. See
-[Training evidence](../../evidence/training_task_0015.md) for the frozen
-protocol, confusion matrices and recorded GPU model gate results.
+The frozen F3 classifier check remains open. The candidate before
+2026-12-15 scored 29/38 (76.32%) with the original split, seed and 0.80
+threshold, which requires at least 31/38. The minimum leaf size now
+respects minority class support, with a regression test that fails under
+the original sizing rule.
+
+2026-12-15 feature revision. Nine object descriptors were added: run-relative
+size and intensity, extent, inscribed-circle ratio, concavity depth, intensity
+CV, rim ratio, contrast ratio and border contact. Boosting now uses 100
+iterations at learning rate 0.05. Every change was chosen only by stratified
+5-fold cross-validation repeated 10 times on the 89 training examples. CV
+accuracy rose from 0.698 ± 0.011 to 0.749 ± 0.014; the majority-class baseline
+is 0.685. The choice was recorded before the one final held-out evaluation,
+which scored 28/38 (0.737). With 38 examples one standard error is about 0.07,
+so 28 and 29 are not distinguishable. Image descriptors re-read the run's
+analysed plane with its SHA-256 checked; when the image is unavailable the
+error names the features and suggests a measurement-only classifier.
+Classifiers trained earlier still apply. W8 in Chrome passed again (Studio
+classifier 6/6); the gate passed with pytest 538.
+
+Blocked 2026-12-15. Cause: under the frozen protocol the cross-validated
+accuracy estimate is about 0.75, so reaching 31/38 honestly is not expected.
+Attempts: the original classifier, the minority-aware leaf size and the
+cross-validated feature revision above. Owner: the project owner decides on a
+protocol change, such as a larger labelled example set with a newly frozen
+split. Retry signal: an approved new example set; then freeze it, train once
+and evaluate once.
+See [Training evidence](../../evidence/training_task_0015.md) for the frozen
+protocol, the CV log summary, the confusion matrices and the recorded GPU
+model gate results.
 
 NO_PRIMARY_PROGRESS_CYCLES: 0
