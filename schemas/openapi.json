@@ -6468,6 +6468,54 @@
         "title": "LineageEdge",
         "type": "object"
       },
+      "LocatedFolder": {
+        "additionalProperties": false,
+        "properties": {
+          "candidates": {
+            "description": "Folders with the same name (at most 10), matching or not",
+            "items": {
+              "type": "string"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The matching folder relative to the data root",
+            "title": "Folder"
+          },
+          "searched": {
+            "description": "Directories visited",
+            "minimum": 0.0,
+            "title": "Searched",
+            "type": "integer"
+          },
+          "status": {
+            "description": "found: exactly one folder matches; ambiguous: several match; search_limit: the data root is larger than the search bound",
+            "enum": [
+              "found",
+              "not_found",
+              "ambiguous",
+              "search_limit"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "searched"
+        ],
+        "title": "LocatedFolder",
+        "type": "object"
+      },
       "LogPage": {
         "additionalProperties": false,
         "properties": {
@@ -16114,6 +16162,38 @@
           }
         },
         "summary": "Browse Quick Folders",
+        "tags": [
+          "quick analysis"
+        ]
+      }
+    },
+    "/api/quick/locate": {
+      "post": {
+        "description": "Find the data-root folder whose name and file listing equal a folder dropped in the browser.\n\nThe body (`LocateFolderRequest`) carries only the folder name and relative file names and\nsizes; it is limited to 2 MiB and 5000 files. Nothing outside the data root is listed.",
+        "operationId": "locate_quick_folder_api_quick_locate_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocatedFolder"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Locate Quick Folder",
         "tags": [
           "quick analysis"
         ]

@@ -519,7 +519,9 @@ when the images changed, the new batch is cancelled and the call is
 `REVISION_CONFLICT`. Readouts per run (cached CSV per
 run, marker channel and ring width): nuclear marker mean, cytoplasm ring mean
 (`expand_labels`, `ring_px` = 5), `marker_ratio` = nucleus / ring, focus =
-variance of the Laplacian of the p1–p99.8 scaled nuclear plane; per well:
+variance of the Laplacian of Gaussian (σ = 1 px) of the square root of the
+background-subtracted (p1) nuclear plane divided by its squared mean (exposure
+invariant; the same score chooses the best-focus plane of a Z stack); per well:
 nuclei count (sum over fields), median area (µm² or px), median ratio, median
 marker mean, `positive_pct` (threshold: `analysis.positive_threshold` or the
 95th percentile of the reference wells' nuclei).
@@ -981,6 +983,7 @@ required argument '<name>'.`), worded as the MCP adapter words it.
 | `GET /api/experiments/{id}/stats?metric=&test_family=` | `StatsResult` (`bia.stats/1`) |
 | `GET /api/experiments/{id}/files/{key}/{name}?download=` | figure (`image/svg+xml`, `image/png`) or export (`text/csv`, `text/plain`); attachment `<id>_<name>` with `download=true` |
 | `GET /api/fixtures/f5` | `PlateFixtureInfo` |
+| `POST /api/quick/locate` (body `LocateFolderRequest {name, files: [{path, size}]}`, 1–5000 files, body ≤ 2 MiB) | `LocatedFolder {status, folder, candidates, searched}`: the folder under the data root named `name` whose complete file listing (relative `/` path and size) equals `files`; `found` (unique), `not_found`, `ambiguous` or `search_limit` (20 000 directories, depth 8); links and junctions are not followed and no file is opened; `..`, drive or `\` paths, duplicates and a larger body → `422 INVALID_ARGUMENT` (task_0013, folder dropped from the operating system) |
 | `GET /api/mcp/calls?limit=` | `list[McpCallRecord]` |
 | `GET /api/mcp/clients` | `list[McpClientInfo]` |
 | `GET /api/mcp/calls/{call_id}` | `McpCallDetail` (record plus request/response JSON while kept) |

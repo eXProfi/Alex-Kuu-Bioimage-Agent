@@ -126,6 +126,8 @@ from .domain.types import (
     LabelTileMode,
     Lineage,
     LineageEdge,
+    LocatedFolder,
+    LocateFolderRequest,
     ManifestChange,
     McpCallDetail,
     McpCallRecord,
@@ -215,7 +217,7 @@ from .filters import (
 )
 from .folder_watch import FolderWatch
 from .github_ci import GitHubCi
-from .groundtruth import f5
+from .groundtruth import f5, f6
 from .jobs import MAX_WAIT_S, JobContext, JobManager, JobOutcome
 from .launcher import ViewerLauncher
 from .paging import check_digest, decode_cursor, next_cursor, query_digest, read_cursor
@@ -867,6 +869,12 @@ class App:
 
         current, parent, children = quick_folder_page(self.settings, folder)
         return QuickFolderPage(folder=current, parent=parent, children=children)
+
+    def locate_quick_folder(self, request: LocateFolderRequest) -> LocatedFolder:
+        """The data-root folder whose name and file listing equal a folder dropped in the browser."""
+        from .sources.locate import locate_folder
+
+        return locate_folder(self.settings, request.name, request.files)
 
     def scan_folder(self, folder: str) -> DetectionReport:
         """Preview local microscopy metadata without saving a project."""
@@ -2072,6 +2080,11 @@ class App:
         """Download fixture F5 (BBBC013 plate, layout CSV, vendor samples); every file is SHA-256 checked."""
         with self._fixture_lock:
             return f5.fetch_f5(self.settings, progress)
+
+    def fetch_focus_fixture(self, progress: Callable[[str], None] | None = None) -> GroundTruthInfo:
+        """Download fixture F6 (five BBBC006 Hoechst z-stacks for the best-focus check); SHA-256 checked."""
+        with self._fixture_lock:
+            return f6.fetch_f6(self.settings, progress)
 
     def _experiment_event(self, doc: Experiment) -> None:
         self.events.publish(

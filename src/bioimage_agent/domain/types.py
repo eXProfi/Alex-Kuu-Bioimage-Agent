@@ -2663,6 +2663,36 @@ class QuickFolderPage(_Model):
     children: list[str]
 
 
+LOCATE_MAX_FILES = 5000
+LOCATE_MAX_BODY_BYTES = 2 * 1024 * 1024
+
+
+class DroppedFile(_Model):
+    """One file of a folder dropped or chosen in the browser: only its relative name and size are sent."""
+
+    path: str = Field(min_length=1, max_length=512, description="Path below the dropped folder, '/'-separated")
+    size: int = Field(ge=0, description="Size in bytes")
+
+
+class LocateFolderRequest(_Model):
+    """A folder named by the browser; the server finds the folder under the data root with this exact listing."""
+
+    name: str = Field(min_length=1, max_length=255, description="Name of the dropped folder")
+    files: list[DroppedFile] = Field(min_length=1, max_length=LOCATE_MAX_FILES)
+
+
+class LocatedFolder(_Model):
+    status: Literal["found", "not_found", "ambiguous", "search_limit"] = Field(
+        description="found: exactly one folder matches; ambiguous: several match; "
+        "search_limit: the data root is larger than the search bound"
+    )
+    folder: str | None = Field(default=None, description="The matching folder relative to the data root")
+    candidates: list[str] = Field(
+        default_factory=list, description="Folders with the same name (at most 10), matching or not"
+    )
+    searched: int = Field(ge=0, description="Directories visited")
+
+
 class WatchFolderStatus(_Model):
     folder: str | None = None
     experiment_revision: int | None = None

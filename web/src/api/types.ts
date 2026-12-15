@@ -1435,6 +1435,25 @@ export interface WatchFolderStatus {
   skipped: { path: string; reason: string }[];
   error?: string | null;
 }
+/** A file of a folder dropped from the operating system: only its relative name and size leave the browser. */
+export interface DroppedFile {
+  path: string;
+  size: number;
+}
+
+export const LOCATE_MAX_FILES = 5000;
+
+export interface LocateFolderRequest {
+  name: string;
+  files: DroppedFile[];
+}
+
+export interface LocatedFolder {
+  status: 'found' | 'not_found' | 'ambiguous' | 'search_limit';
+  folder?: string | null;
+  candidates: string[];
+  searched: number;
+}
 export const STATS_METRICS: readonly StatsMetric[] = ['marker_ratio', 'marker_mean', 'positive_pct', 'count', 'area'];
 export type EffectMagnitude = 'negligible' | 'small' | 'medium' | 'large';
 export type Significance = 'ns' | '*' | '**' | '***';

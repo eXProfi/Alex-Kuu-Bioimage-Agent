@@ -42,6 +42,8 @@ import type {
   QuickPresetId,
   CustomQuickSettings,
   WatchFolderStatus,
+  LocateFolderRequest,
+  LocatedFolder,
   DiameterEstimate,
   DiameterRequest,
   EditSummary,
@@ -372,6 +374,7 @@ export const api = {
     if (!previewDigest) throw new ApiError({ code: 'INTERNAL', message: 'Studio did not return a detection digest.' }, 200);
     return { ...report, preview_digest: previewDigest };
   },
+  locateQuickFolder: (body: LocateFolderRequest) => request<LocatedFolder>('POST', '/api/quick/locate', { body }),
   quickPresets: (signal?: AbortSignal) => request<QuickPreset[]>('GET', '/api/quick/presets', { signal }),
   quickFolders: (folder: string, signal?: AbortSignal) =>
     request<{ folder: string; parent: string | null; children: string[] }>('GET', '/api/quick/folders', { query: { folder }, signal }),

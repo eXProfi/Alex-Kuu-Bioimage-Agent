@@ -1593,19 +1593,26 @@ def fixtures_list(json_out: JsonFlag = False) -> None:
 
 @fixtures_cli.command("fetch")
 def fixtures_fetch(
-    set_id: Annotated[str, typer.Argument(help="Ground-truth set ID (e.g. f3) or f5 (multiwell plate).")],
+    set_id: Annotated[
+        str, typer.Argument(help="Ground-truth set ID (e.g. f3), f5 (multiwell plate) or f6 (focus z-stacks).")
+    ],
     json_out: JsonFlag = False,
 ) -> None:
     """Download the pinned files of a fixture into the data root; every file is SHA-256 checked.
 
     f5 is the experiment-statistics fixture (task_0014): a public 96-well dose-response
     plate with its layout CSV, plus one licensed sample per vendor format (CZI, ND2,
-    LIF, OIR, VSI).
+    LIF, OIR, VSI). f6 holds five public BBBC006 nuclei z-stacks (34 planes each) for the
+    best-focus check of quick analysis (task_0013).
     """
     with _embedded_app(json_out) as bia:
         if set_id.strip().lower() == "f5":
             plate = bia.fetch_plate_fixture(progress=None if json_out else _err)
             _output(plate, json_out, _print_plate_fixture)
+            return
+        if set_id.strip().lower() == "f6":
+            stacks = bia.fetch_focus_fixture(progress=None if json_out else _err)
+            _output([stacks], json_out, _print_ground_truth)
             return
         info = bia.fetch_ground_truth(set_id, progress=None if json_out else _err)
         _output([info], json_out, _print_ground_truth)

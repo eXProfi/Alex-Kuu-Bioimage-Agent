@@ -28,6 +28,7 @@ import {
   User,
 } from 'lucide-react';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { useAssistantDraft } from '../../state/assistantDraft';
 import { useTranslation } from 'react-i18next';
 import { ApiError, toErrorPayload, urls } from '../../api/client';
 import { useAsk, useAssistantStatus, useConversation } from '../../api/queries';
@@ -429,7 +430,9 @@ export function AssistantTab() {
   const conversation = useConversation(conversationId);
   const listRef = useRef<HTMLOListElement>(null);
   const [draftKey, setDraftKey] = useState(0);
-  const [suggested, setSuggested] = useState<string | null>(null);
+  // A question asked from Home's "Need help?" panel fills the composer once.
+  const [suggested, setSuggested] = useState<string | null>(() => useAssistantDraft.getState().draft);
+  useEffect(() => useAssistantDraft.getState().setDraft(null), []);
   const data = conversation.data ?? null;
 
   // A conversation the server no longer has (restart) is dropped.

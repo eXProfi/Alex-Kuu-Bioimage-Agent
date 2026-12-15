@@ -22,6 +22,7 @@ from bioimage_agent import __version__
 from bioimage_agent.domain.errors import BiaError, ErrorCode, ErrorPayload, label_file_too_large
 from bioimage_agent.domain.types import (
     BATCH_MAX_ITEMS,
+    LOCATE_MAX_BODY_BYTES,
     ActiveLearningPage,
     AnalyzeExperimentRequest,
     AutoTrainRequest,
@@ -58,6 +59,8 @@ from bioimage_agent.domain.types import (
     JobInfo,
     LabelTileMode,
     Lineage,
+    LocatedFolder,
+    LocateFolderRequest,
     LogLevelName,
     LogPage,
     McpCallRecord,
@@ -803,6 +806,39 @@ def detect_folder(bia: BiaApp, body: DetectFolderRequest, response: Response) ->
     report, digest = bia.preview_quick_detection(body.folder)
     response.headers["X-BIA-Detection-Digest"] = digest
     return report
+
+
+@router.post("/api/quick/locate", response_model=LocatedFolder, tags=["quick analysis"])
+async def locate_quick_folder(bia: BiaApp, request: Request) -> LocatedFolder:
+    """Find the data-root folder whose name and file listing equal a folder dropped in the browser.
+
+    The body (`LocateFolderRequest`) carries only the folder name and relative file names and
+    sizes; it is limited to 2 MiB and 5000 files. Nothing outside the data root is listed.
+    """
+    limit = LOCATE_MAX_BODY_BYTES
+    declared = request.headers.get("content-length")
+    too_large = BiaError(
+        ErrorCode.INVALID_ARGUMENT,
+        f"The folder listing is larger than {limit // (1024 * 1024)} MiB.",
+        field="files",
+        recovery="Drop a smaller folder or choose it in the server folder browser.",
+    )
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        raise too_large
+    chunks: list[bytes] = []
+    received = 0
+    async for chunk in request.stream():
+        received += len(chunk)
+        if received > limit:
+            raise too_large
+        chunks.append(chunk)
+    try:
+        body = LocateFolderRequest.model_validate_json(b"".join(chunks))
+    except ValidationError as exc:
+        first = exc.errors(include_url=False)[0]
+        where = ".".join(str(p) for p in first["loc"])
+        raise BiaError(ErrorCode.INVALID_ARGUMENT, f"{where}: {first['msg']}", field="files") from None
+    return await run_in_threadpool(bia.locate_quick_folder, body)
 
 
 @router.get("/api/quick/presets", response_model=list[QuickPreset], tags=["quick analysis"])

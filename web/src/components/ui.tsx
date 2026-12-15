@@ -318,7 +318,8 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
     <Button
       variant="ghost"
       className="btn-xs"
-      aria-label={label}
+      // The visible text must stay part of the accessible name (WCAG 2.5.3), also while it reads "Copied".
+      aria-label={copied ? `${t('common.copied')}: ${label}` : label}
       onClick={() => {
         void navigator.clipboard?.writeText(text).then(() => {
           setCopied(true);

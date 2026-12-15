@@ -8,8 +8,8 @@ reads those runs and never writes into them:
    area from the run's measurements; with a marker channel, the mean marker
    intensity inside each nucleus, in a ring of ``ring_px`` pixels around it
    (``skimage.segmentation.expand_labels``) and their ratio (nuclear /
-   cytoplasmic, the translocation readout); the run's focus score — variance
-   of the Laplacian of the nuclear plane scaled to its 1st–99.8th percentile.
+   cytoplasmic, the translocation readout); the run's focus score
+   (:func:`focus_score`, also used to choose the focal plane of a Z stack).
    The marker plane is read at the run's own t, z and pyramid level.
 2. **Per-well table**: objects of all analysed fields of a well pooled; count
    = objects per well, area/marker/ratio = median over objects, positive % =
@@ -71,7 +71,8 @@ __all__ = ["EXPORT_NAMES", "METRICS", "RESULT_NAME", "ExperimentAnalyzer", "Expe
 logger = logging.getLogger(__name__)
 
 # Part of the cache key: results computed by an older rule set are recomputed, never served.
-RESULT_VERSION = 4
+RESULT_VERSION = 5  # 5: exposure-invariant focus score (task_0013)
+FOCUS_VERSION = 2
 EDGE_RATIO_LIMIT = 1.10
 POSITIVE_PERCENTILE = 95.0
 EXPORT_NAMES: dict[str, str] = {
@@ -155,7 +156,7 @@ class ExperimentAnalyzer:
         key = f"{run.run_id}-m{'none' if marker is None else marker}-r{ring}"
         if second is not None:
             key += f"-m2{second}"
-        table_path, focus_path = cache / f"{key}.csv", cache / f"{run.run_id}-focus.json"
+        table_path, focus_path = cache / f"{key}.csv", cache / f"{run.run_id}-focus{FOCUS_VERSION}.json"
         focus = None
         if focus_path.is_file():
             focus = json.loads(focus_path.read_text(encoding="utf-8")).get("focus")
@@ -634,13 +635,26 @@ def _median(series: pd.Series) -> float | None:
 
 
 def focus_score(plane: np.ndarray) -> float:
-    """Contrast-normalized spatial sharpness for focusing and Experiment QC."""
+    """Exposure-invariant spatial sharpness: chooses the focal plane of a stack and drives Experiment QC.
+
+    Defocus removes fine detail and lowers contrast, so a plane is never rescaled
+    by its own intensity range (such a stretch amplifies the noise of a blurred
+    plane until it outscores the focused one). The 1st percentile is removed as
+    background and a square root stabilises the shot-noise variance, so the
+    brightest objects do not dominate. The variance of a Laplacian of Gaussian
+    (σ = 1 px, which suppresses single-pixel noise) is divided by the squared
+    mean of that signal: multiplying the image by a gain or adding an offset
+    leaves the score unchanged, while blur lowers it. 0 for an empty plane.
+    """
     from scipy import ndimage
 
     data = plane.astype(np.float64)
-    low, high = np.percentile(data, [1.0, 99.8])
-    scaled = (data - low) / (high - low) if high > low else np.zeros_like(data)
-    return float(ndimage.laplace(scaled).var())
+    background = float(np.percentile(data, 1.0))
+    signal = np.sqrt(np.clip(data - background, 0.0, None))
+    level = float(signal.mean())
+    if not math.isfinite(level) or level <= 0:
+        return 0.0
+    return float(ndimage.gaussian_laplace(signal, 1.0).var() / level**2)
 
 
 def _pearson_by_label(labels: np.ndarray, first: np.ndarray, second: np.ndarray, ids: np.ndarray) -> np.ndarray:

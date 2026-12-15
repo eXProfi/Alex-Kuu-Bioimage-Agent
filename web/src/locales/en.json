@@ -1758,12 +1758,12 @@
   },
   "home": {
     "title": "Quick analysis",
-    "dataTitle": "Microscope folder",
-    "detectionTitle": "Detected images",
+    "dataTitle": "Add data",
+    "detectionTitle": "Auto-detection",
     "analysisPreset": "Analysis preset",
     "recentExperiments": "Recent experiments",
     "openExperiment": "Open saved experiment",
-    "newAnalysis": "New folder analysis",
+    "newAnalysis": "New analysis",
     "presets": {
       "marker-positive": "Marker-positive nuclei",
       "count-nuclei": "Count nuclei",
@@ -1775,7 +1775,10 @@
     "needsMapping": "To confirm, every image needs an assigned well and a common nuclei channel.",
     "experimentName": "Experiment name",
     "selectChannel": "Select channel",
-    "channelLabels": { "nuclei": "Nuclei channel", "marker": "Marker channel" },
+    "channelLabels": {
+      "nuclei": "Nuclei channel",
+      "marker": "Marker channel"
+    },
     "chooseDistinct": "Select different nuclei and marker channels.",
     "chooseNuclei": "Select the nuclei channel.",
     "reviewWells": "Review and correct wells",
@@ -1807,8 +1810,8 @@
     "confirmDetection": "Confirm detection",
     "confirming": "Saving experiment…",
     "saved": "{{name}} saved at revision {{revision}}.",
-    "tryThree": "Try on three images",
-    "analyzePlate": "Analyze whole plate",
+    "tryThree": "Try on 3 images first",
+    "analyzePlate": "Analyze whole experiment",
     "plateInProgress": "Plate analysis is in progress.",
     "bestFocus": "Select the sharpest Z plane per field. Fields without a measurable focus use maximum projection.",
     "focusFallback": "Focus could not be measured. Used maximum projection.",
@@ -1823,13 +1826,16 @@
     "watchUpdating": "Updating folder watch…",
     "watchPending": "Watching for new files. Pending: {{count}}.",
     "watchInactive": "Folder watch is off.",
-    "downloadReportHtml": "Download HTML report",
-    "downloadReportPdf": "Download PDF report",
+    "downloadReportHtml": "Export HTML",
+    "downloadReportPdf": "Export PDF",
     "readingPlateResults": "Calculating well results…",
     "plateProgress": "{{done}} of {{total}} fields complete, {{failed}} failed",
     "cancellingPlate": "Requesting cancellation…",
     "thresholdRequired": "Choose a reference condition or set a positive threshold in Experiment to calculate the positive fraction.",
     "plateLayout": "Plate layout CSV",
+    "importLayout": "Import layout CSV…",
+    "layoutConditions": "{{count, number}} conditions assigned",
+    "noLayout": "No layout imported yet.",
     "referenceCondition": "Reference condition",
     "chooseReference": "Choose reference",
     "conditionMedian": "Median · {{metric}}",
@@ -1886,6 +1892,116 @@
       "unknown_pixel_size": "Pixel size is missing from some source metadata. Measurements on those fields use pixels.",
       "confirm_channels": "Some channel roles need confirmation.",
       "multiple_z": "Multiple Z planes were found. Best focus has not been measured."
+    },
+    "steps": "Quick analysis steps",
+    "step": {
+      "addData": "Add data",
+      "checkDetection": "Check detection",
+      "chooseAnalysis": "Choose analysis",
+      "results": "Results"
+    },
+    "stepDone": "completed",
+    "dropTitle": "Drop a microscope folder here",
+    "formatsLabel": "Supported formats",
+    "chooseFolder": "Choose folder…",
+    "chooseFolderHint": "Only the folder name and the names and sizes of its files leave the browser. The folder must be inside the Studio data root.",
+    "locating": "Finding the folder in the data root…",
+    "locate": {
+      "not_found": "No folder named {{name}} with the same {{count, number}} files is in the Studio data root. Copy the folder into the data root, or pick it in the server folder browser below.",
+      "ambiguous": "Several folders in the data root match {{name}}: {{folders}}. Pick one in the server folder browser below.",
+      "search_limit": "The data root holds too many folders to search for {{name}}. Pick the folder in the server folder browser below."
+    },
+    "dropProblem": {
+      "not_folder": "Drop a folder, not individual files.",
+      "several": "Drop one folder at a time.",
+      "too_many": "The folder holds more than {{count, number}} files. Pick it in the server folder browser.",
+      "empty": "The folder holds no files.",
+      "unreadable": "The browser could not list the dropped folder. Pick it in the server folder browser."
+    },
+    "summary": {
+      "format": "Format",
+      "plate": "Plate",
+      "plateUnknown": "not determined",
+      "fieldsPerWell": "Fields per well",
+      "unmapped": "without well: {{count, number}}",
+      "z": "Z",
+      "zFocus": "{{count, number}} (best-focus plane auto-selected)",
+      "pixelSize": "Pixel size",
+      "pixelMissing": "missing; measurements use pixels",
+      "diameter": "Nucleus diameter",
+      "diameterAuto": "automatic, estimated per field"
+    },
+    "detectedImages": "Detected images ({{count, number}})",
+    "detectedImagesTable": "Detected images",
+    "reviewDetection": "Review and change detected values",
+    "chooseAnalysis": "Choose analysis",
+    "presetInputs": "Inputs",
+    "presetOutputs": "Outputs",
+    "presetDetails": {
+      "count-nuclei": {
+        "inputs": "nuclei channel",
+        "outputs": "count and nuclear area per well"
+      },
+      "marker-positive": {
+        "inputs": "nuclei and marker channels",
+        "outputs": "% positive nuclei, per-nucleus marker intensity"
+      },
+      "nuclear-intensity": {
+        "inputs": "nuclei and marker channels",
+        "outputs": "mean nuclear marker intensity per well"
+      },
+      "cell-ring": {
+        "inputs": "nuclei and marker channels",
+        "outputs": "nucleus-to-cytoplasm-ring marker ratio"
+      },
+      "colocalization": {
+        "inputs": "nuclei and two marker channels",
+        "outputs": "Pearson correlation inside each nucleus"
+      },
+      "custom": {
+        "inputs": "your channels, diameter and ring width",
+        "outputs": "the metric you choose"
+      }
+    },
+    "recorded": "Every step is recorded; you can change anything later.",
+    "trialResults": "Trial on three images",
+    "resultsSummary": "Results summary",
+    "resultTiles": "Key results",
+    "nucleiTile": "nuclei",
+    "noTest": "No statistical test yet",
+    "pTile": "{{test}} p {{p}}",
+    "tests": {
+      "kruskal_wallis": "Kruskal–Wallis",
+      "welch_anova": "Welch ANOVA"
+    },
+    "qcTile": "QC: {{count, number}} wells flagged",
+    "qcPass": "QC: all checks passed",
+    "plateProgressLabel": "Plate analysis progress",
+    "conditionFigure": "{{metric}} by condition",
+    "exampleWells": "Example wells (nuclei segmentation)",
+    "wellResultsCount": "Results by well ({{count, number}})",
+    "autoReport": "Auto report",
+    "analysisReport": "Analysis report",
+    "reportContents": "Figures, statistics summary, quality control and Methods; the template version is in the footer.",
+    "methods": "Methods",
+    "exportFigure": "Figure: {{name}} (SVG)",
+    "recentProjects": "Recent projects",
+    "project": "Project",
+    "dateUtc": "Date (UTC)",
+    "status": "Status",
+    "statusAnalysed": "Analysed",
+    "statusSetup": "Set up",
+    "noProjects": "No saved experiments yet.",
+    "watchNeedsExperiment": "Confirm the detection first: new files in the watched folder are added to that experiment.",
+    "help": "Need help?",
+    "askLabel": "Question for the assistant",
+    "askPlaceholder": "Ask the assistant…",
+    "ask": "Ask the assistant",
+    "askEmpty": "Type a question first.",
+    "questions": {
+      "positive": "How are positive cells classified?",
+      "focus": "Which wells failed focus QC?",
+      "export": "Can I export per-cell measurements?"
     }
   }
 }
