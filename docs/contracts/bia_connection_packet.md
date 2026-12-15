@@ -559,6 +559,49 @@ CC BY 3.0) converted to 2-channel OME-TIFF `f5/plate/BBBC013-NN-R-CC.ome.tif`
 plus `f5/layout.csv` derived from the published plate map, and one CC BY 4.0
 sample per vendor format from `downloads.openmicroscopy.org`
 (`f5/vendor/{czi,nd2,lif,oir,vsi}`, `SOURCES.txt` with licence and credit).
+`fetch_f5(settings, progress=None, *, samples=True, cancel=None, received=None)`:
+`samples=False` fetches only the plate and its layout (the Home example),
+`cancel` (`CancelToken`) is checked between 1 MiB download blocks and converted
+wells (`CANCELLED`; verified files are kept), `received` gets the bytes received.
+
+Home quick analysis (task_0013), shared by Home, REST and the CLI:
+
+```python
+class App:
+    def quick_presets(self) -> list[QuickPreset]                     # bia.preset/1
+    def quick_estimate(self, fields: int, area_px: int) -> RunEstimate
+    def quick_examples(self) -> list[QuickExample]
+    def prepare_quick_example(self, example_id: str) -> QuickExample  # unknown ID → INVALID_ARGUMENT field example_id
+    def cancel_quick_example(self, example_id: str) -> QuickExample
+```
+
+`RunEstimate {fields, seconds?, per_field_seconds?, runs, engine, device?}` comes
+from `quick_presets.estimate_quick_run(settings, fields, area_px, params)`,
+which `plan_quick_analysis` (`bia quick --dry-run`, `QuickAnalysisPlan.estimate`)
+also calls. It reads only `manifest.json` of the newest 400 run folders, newest
+first, and creates no state. A run is comparable when it succeeded with the same
+engine, model and requested device (and ran on that device unless `auto` was
+requested) and its analysed level-0 plane area is within a factor of 2 of
+`area_px`, the median `size_y × size_x` of the detected fields
+(`DetectedField.size_y/size_x`, level-0 pixels). `seconds` = median
+`finished_at − created_at` of at most 20 such runs × `fields`. Without a
+comparable run `seconds`, `per_field_seconds` and `device` are null and no
+number is shown. All current presets run the same segmentation and share the
+estimate.
+
+`QuickExample {id, folder, layout_csv?, network, download_bytes, licence,
+source?, citation?, ready, unavailable?: "offline", preparation?}` with
+`ExamplePreparation {state: JobState, stage?: write|download|convert, progress,
+bytes_done, bytes_total, cancel_requested, started_at, finished_at?, error?}`.
+`synthetic-plate` writes the six two-channel (`nuclei`, `marker`) 256 × 256 F2
+fields `demo/plate/synthetic_<A01…B03>.ome.tif` (0.5 µm pixels; marker in 0, 30
+and 70 % of the nuclei per column) and `demo/plate_layout.csv` (Control, Low,
+High; rows are replicates) in the call; present files are kept. `bbbc013`
+fetches the F5 plate and layout only (32 405 205 bytes, CC BY 3.0) on one
+background thread per App (`examples.QuickExamples`; a second prepare while it
+runs returns the running state; `App.close` cancels it); offline mode →
+`SOURCE_UNREACHABLE`. Preparation state is kept in memory only; files on disk
+make an example `ready`. Nothing is written outside the data root.
 
 ### evaluation, ground truth and tracking (task_0005)
 
@@ -996,6 +1039,10 @@ required argument '<name>'.`), worded as the MCP adapter words it.
 | `GET /api/experiments/{id}/stats?metric=&test_family=` | `StatsResult` (`bia.stats/1`) |
 | `GET /api/experiments/{id}/files/{key}/{name}?download=` | figure (`image/svg+xml`, `image/png`) or export (`text/csv`, `text/plain`); attachment `<id>_<name>` with `download=true` |
 | `GET /api/fixtures/f5` | `PlateFixtureInfo` |
+| `GET /api/quick/estimate?fields=&area_px=` | `RunEstimate` (`fields` 1–200, `area_px` ≥ 1; task_0013 preset cards) |
+| `GET /api/quick/examples` | `list[QuickExample]` (`synthetic-plate`, `bbbc013`); poll while a `preparation.state` is `running` |
+| `POST /api/quick/examples/{example_id}/prepare` | `202 QuickExample`: synthetic data written in the call; BBBC013 download started in the background (offline → `502 SOURCE_UNREACHABLE`; unknown ID → `422 INVALID_ARGUMENT`) |
+| `POST /api/quick/examples/{example_id}/cancel` | `QuickExample`; a running download stops at its next block or well (`state` `cancelled`, error `CANCELLED`) |
 | `POST /api/quick/locate` (body `LocateFolderRequest {name, files: [{path, size}]}`, 1–5000 files, body ≤ 2 MiB) | `LocatedFolder {status, folder, candidates, searched}`: the folder under the data root named `name` whose complete file listing (relative `/` path and size) equals `files`; `found` (unique), `not_found`, `ambiguous` or `search_limit` (20 000 directories, depth 8); links and junctions are not followed and no file is opened; `..`, drive or `\` paths, duplicates and a larger body → `422 INVALID_ARGUMENT` (task_0013, folder dropped from the operating system) |
 | `GET /api/mcp/calls?limit=` | `list[McpCallRecord]` |
 | `GET /api/mcp/clients` | `list[McpClientInfo]` |
@@ -1087,7 +1134,7 @@ receipt (transport `in-process`). Byte budgets:
 [--diameter PX] [--flow-threshold F] [--cellprob-threshold F] [--min-size PX] [--parent-run ID]` (always waits: the embedded App's worker ends with the command) ·
 `bia runs [--limit N]` · `bia show RUN_ID [--filter EXPR] [--sort COL] [--desc] [--limit N]` ·
 `bia reproduce RUN_ID` (waits, prints `ReproduceReport`, exit 0 only when identical) ·
-`bia jobs` · `bia demo-data` · `bia export-schemas [--out DIR]` ·
+`bia jobs` · `bia demo-data [--plate]` (`--plate` also writes the synthetic Home example plate and prints its folder and layout CSV) · `bia export-schemas [--out DIR]` ·
 `bia fixtures list` · `bia fixtures fetch SET_ID` (downloads and verifies a ground-truth set, e.g. `f3`) ·
 `bia eval [RUN_ID ...] [--gt f3] [--engine E ...] [--segment-missing] [--list]` (prints the metrics table and gate;
 `--segment-missing` first segments set images without a run and exits with the job's code if one fails) · `bia compare RUN_A RUN_B` (prints `CompareReport`) ·

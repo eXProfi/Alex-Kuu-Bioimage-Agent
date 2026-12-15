@@ -1,18 +1,20 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle, Brackets, Check, CheckCircle2, CircleDot, Clock, Code2, Download, FlaskConical, Folder, FolderOpen,
-  FolderSearch, HelpCircle, Layers, Percent, Play, Send, Sparkles, Activity, Upload,
+  AlertTriangle, Brackets, Check, CheckCircle2, CircleDot, Clock, Code2, Download, ExternalLink, FlaskConical, Folder,
+  FolderOpen, FolderSearch, Grid3x3, HelpCircle, Layers, Percent, Play, Send, Sparkles, Activity, Upload, WifiOff,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { api, toErrorPayload, urls } from '../../api/client';
 import { plateWells } from '../../lib/experiment';
 import { formatDateTimeUtc } from '../../lib/format';
+import { estimateMinutes, formatMegabytes, medianFieldArea } from '../../lib/quick';
 import { FolderDropError, droppedEntries, folderFromEntries, folderFromFileList, type FolderDropProblem } from '../../lib/folderDrop';
 import { qk, useAnalyzeExperiment, useCancelBatch, useExperiment, useExperiments } from '../../api/queries';
 import {
   LOCATE_MAX_FILES, PLATE_FORMATS, STATS_METRICS, type BatchInfo, type DetectionReport, type Experiment, type ExperimentOp,
-  type LocateFolderRequest, type PlateFormat, type QuickPresetId, type StatsMetric, type StatsResult,
+  type LocateFolderRequest, type PlateFormat, type QuickExample, type QuickPresetId, type RunEstimate, type StatsMetric,
+  type StatsResult,
 } from '../../api/types';
 import { useAssistantDraft } from '../../state/assistantDraft';
 import { useStudio } from '../../state/studio';
@@ -513,6 +515,19 @@ function DetectionTable({ report }: { report: DetectionReport }) {
 
 // ----------------------------------------------------------------------------- confirm, preset and analysis
 
+/** "about 57 min · from your recent runs on CPU (n = 20)", or a neutral text without comparable runs. */
+function EstimateText({ estimate, pending }: { estimate: RunEstimate | undefined; pending: boolean }) {
+  const { t } = useTranslation();
+  if (pending) return <span className="muted">{t('home.estimate.loading')}</span>;
+  if (estimate?.seconds == null || !estimate.device) return <span className="muted">{t('home.estimate.none')}</span>;
+  return (
+    <span>
+      <strong>{t('home.estimate.about', { count: estimateMinutes(estimate.seconds) })}</strong>
+      {' · '}{t('home.estimate.basis', { count: estimate.runs, device: t(`home.estimate.devices.${estimate.device}`) })}
+    </span>
+  );
+}
+
 function QuickControls({ report, onExperiment }: { report: ReportWithDigest; onExperiment: (id: string) => void }) {
   const { t } = useTranslation();
   const channelId = useId();
@@ -628,6 +643,13 @@ function QuickControls({ report, onExperiment }: { report: ReportWithDigest; onE
   const error = edit.error ?? confirm.error ?? trial.error ?? batch.error ?? project.error ?? plateAnalysis.error ?? plateBatch.error ?? catalog.error;
   const presets = PRESET_ORDER.filter((id) => catalog.data?.some((recipe) => recipe.id === id));
   const selectedPreset = experiment?.analysis.preset?.id ?? presetId;
+  const fieldArea = medianFieldArea(report.fields);
+  const timing = useQuery({
+    queryKey: ['quick-estimate', report.fields.length, fieldArea],
+    queryFn: ({ signal }) => api.quickEstimate(report.fields.length, fieldArea ?? 1, signal),
+    enabled: report.fields.length > 0 && fieldArea != null,
+    staleTime: 60_000,
+  });
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -807,6 +829,7 @@ function QuickControls({ report, onExperiment }: { report: ReportWithDigest; onE
                 <span className="home-preset-title">{PRESET_ICONS[id]}{t(`home.presets.${id}`)}</span>
                 <span className="home-preset-line"><Download size={14} aria-hidden="true" />{t('home.presetInputs')}: {t(`home.presetDetails.${id}.inputs`)}</span>
                 <span className="home-preset-line"><Sparkles size={14} aria-hidden="true" />{t('home.presetOutputs')}: {t(`home.presetDetails.${id}.outputs`)}</span>
+                <span className="home-preset-line"><Clock size={14} aria-hidden="true" /><EstimateText estimate={timing.data} pending={timing.isPending && timing.fetchStatus !== 'idle'} /></span>
               </label>
             ))}
           </fieldset>
@@ -926,14 +949,151 @@ function SavedExperiment({ id }: { id: string }) {
 
 // ----------------------------------------------------------------------------- recent projects and help
 
-function RecentProjects({ picked, onPick }: { picked: string; onPick: (id: string) => void }) {
+const EXAMPLE_ICONS: Record<QuickExample['id'], ReactNode> = {
+  'synthetic-plate': <Grid3x3 size={18} aria-hidden="true" />,
+  bbbc013: <FlaskConical size={18} aria-hidden="true" />,
+};
+
+function ExampleCard({ example, busy, onOpen, onCancel }: {
+  example: QuickExample;
+  busy: boolean;
+  onOpen: () => void;
+  onCancel: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const headingId = useId();
+  const preparation = example.preparation;
+  const running = preparation?.state === 'running' || preparation?.state === 'queued';
+  const size = formatMegabytes(example.download_bytes, i18n.language);
+  const percent = Math.round(100 * (preparation?.progress ?? 0));
+  const label = example.ready ? t('home.examples.open')
+    : example.network ? t('home.examples.download', { size }) : t('home.examples.create');
+  return (
+    <li className="home-example-card">
+      <article aria-labelledby={headingId}>
+        <h3 id={headingId} className="home-example-title">{EXAMPLE_ICONS[example.id]}{t(`home.examples.${example.id}.title`)}</h3>
+        <p className="muted small">{t(`home.examples.${example.id}.description`)}</p>
+        <dl className="home-example-facts">
+          <div><dt>{t('home.examples.dataLabel')}</dt><dd>
+            {example.ready ? t('home.examples.present', { folder: example.folder })
+              : example.network ? t('home.examples.downloadSize', { size }) : t('home.examples.offlineData')}
+          </dd></div>
+          <div><dt>{t('home.examples.licenceLabel')}</dt><dd>
+            {example.source ? (
+              <a href={example.source} target="_blank" rel="noreferrer" title={example.citation ?? undefined}>
+                {example.licence}<ExternalLink size={12} aria-hidden="true" /><span className="visually-hidden"> ({t('home.examples.newTab')})</span>
+              </a>
+            ) : t('home.examples.generatedLicence')}
+          </dd></div>
+          {example.layout_csv ? <div><dt>{t('home.examples.layoutLabel')}</dt><dd className="mono">{example.layout_csv}</dd></div> : null}
+        </dl>
+        {running && preparation ? (
+          <div className="home-progress-row">
+            <span className="progress" role="progressbar" aria-label={t('home.examples.progressLabel', { name: t(`home.examples.${example.id}.title`) })}
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+              <span className="progress-fill fill-running" style={{ width: `${percent}%` }} />
+            </span>
+            <p role="status" className="small">{preparation.cancel_requested ? t('home.examples.cancelling')
+              : preparation.stage === 'convert' ? t('home.examples.converting')
+              : t('home.examples.downloaded', {
+                done: formatMegabytes(preparation.bytes_done, i18n.language),
+                total: formatMegabytes(preparation.bytes_total, i18n.language),
+              })}</p>
+          </div>
+        ) : null}
+        {preparation?.state === 'cancelled' ? <p className="muted small" role="status">{t('home.examples.cancelled')}</p> : null}
+        {preparation?.state === 'failed' && preparation.error ? <ErrorNote error={preparation.error} compact /> : null}
+        <div className="home-actions">
+          <Button type="button" variant={example.ready ? 'primary' : 'default'}
+            icon={example.unavailable && !example.ready ? <WifiOff size={15} aria-hidden="true" /> : <FolderOpen size={15} aria-hidden="true" />}
+            onClick={onOpen} disabledReason={
+              running ? t('home.examples.preparing') : busy ? t('home.scanning')
+                : example.unavailable && !example.ready ? t('home.examples.offline') : undefined
+            }>{label}</Button>
+          {running ? (
+            <Button type="button" onClick={onCancel} disabledReason={preparation?.cancel_requested ? t('home.examples.cancelling') : undefined}>
+              {t('batch.cancel')}
+            </Button>
+          ) : null}
+        </div>
+      </article>
+    </li>
+  );
+}
+
+/** The two example projects: prepare the data (written at once or downloaded as a background task), then scan it. */
+function ExampleProjects({ busy, onReady }: { busy: boolean; onReady: (folder: string) => void }) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  // The example whose download this component started: it is scanned once the download succeeds.
+  const pending = useRef<QuickExample['id'] | null>(null);
+  const examples = useQuery({
+    queryKey: ['quick-examples'],
+    queryFn: ({ signal }) => api.quickExamples(signal),
+    refetchInterval: ({ state }) => state.data?.some((example) => ['queued', 'running'].includes(example.preparation?.state ?? '')) ? 1000 : false,
+  });
+  const prepare = useMutation({
+    mutationFn: api.prepareQuickExample,
+    onSuccess: (example) => {
+      client.setQueryData<QuickExample[]>(['quick-examples'], (list) => list?.map((item) => item.id === example.id ? example : item));
+      pending.current = example.ready ? null : example.id;
+      if (example.ready) onReady(example.folder);
+    },
+  });
+  const cancel = useMutation({
+    mutationFn: api.cancelQuickExample,
+    onSuccess: (example) => client.setQueryData<QuickExample[]>(['quick-examples'], (list) => list?.map((item) => item.id === example.id ? example : item)),
+  });
+  useEffect(() => {
+    const waiting = examples.data?.find((example) => example.id === pending.current);
+    const state = waiting?.preparation?.state;
+    if (!waiting || state === 'running' || state === 'queued') return;
+    pending.current = null;
+    if (waiting.ready && state === 'succeeded') onReady(waiting.folder);
+  }, [examples.data, onReady]);
+  const error = examples.error ?? prepare.error ?? cancel.error;
+  return (
+    <section className="home-example-projects" aria-labelledby="home-examples-heading">
+      <h3 id="home-examples-heading" className="home-subtitle">{t('home.examples.title')}</h3>
+      {error ? <ErrorNote error={toErrorPayload(error)} compact /> : null}
+      {examples.data ? (
+        <ul className="home-example-list">
+          {examples.data.map((example) => (
+            <ExampleCard key={example.id} example={example} busy={busy || prepare.isPending}
+              onOpen={() => prepare.mutate(example.id)} onCancel={() => cancel.mutate(example.id)} />
+          ))}
+        </ul>
+      ) : examples.isPending ? <p className="muted" role="status">{t('home.examples.loading')}</p> : null}
+    </section>
+  );
+}
+
+function RecentProjects({ picked, onPick, scanning, onExample }: {
+  picked: string;
+  onPick: (id: string) => void;
+  scanning: boolean;
+  onExample: (folder: string) => void;
+}) {
   const { t } = useTranslation();
   const experiments = useExperiments();
+  const [showExamples, setShowExamples] = useState(false);
   const rows = [...(experiments.data ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 8);
+  const empty = experiments.isSuccess && rows.length === 0;
   return (
     <Panel title={t('home.recentProjects')} className="home-area-recent" bodyClassName="home-body"
-      actions={picked ? <Button type="button" className="btn-xs" onClick={() => onPick('')}>{t('home.newAnalysis')}</Button> : null}>
+      actions={(picked || rows.length) ? (
+        <>
+          {rows.length ? (
+            <Button type="button" className="btn-xs" pressed={showExamples} onClick={() => setShowExamples(!showExamples)}>
+              {t('home.examples.toggle')}
+            </Button>
+          ) : null}
+          {picked ? <Button type="button" className="btn-xs" onClick={() => onPick('')}>{t('home.newAnalysis')}</Button> : null}
+        </>
+      ) : null}>
       {experiments.error ? <ErrorNote error={toErrorPayload(experiments.error)} compact /> : null}
+      {empty ? <p className="muted">{t('home.noProjectsExamples')}</p> : null}
+      {empty || (showExamples && rows.length) ? <ExampleProjects busy={scanning} onReady={onExample} /> : null}
       {rows.length ? (
         <table className="dtable home-recent">
           <thead><tr>
@@ -953,7 +1113,7 @@ function RecentProjects({ picked, onPick }: { picked: string; onPick: (id: strin
             </tr>
           ))}</tbody>
         </table>
-      ) : <p className="muted">{t('home.noProjects')}</p>}
+      ) : null}
     </Panel>
   );
 }
@@ -1008,6 +1168,7 @@ export function HomeTab() {
   const input = useId();
   const hint = useId();
   const picker = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [dropProblem, setDropProblem] = useState<{ problem: FolderDropProblem } | null>(null);
   const scan = useMutation({ mutationFn: api.detectFolder });
@@ -1022,6 +1183,7 @@ export function HomeTab() {
   const report = resultIsCurrent && scan.data && !scan.isPending ? scan.data : undefined;
   const activeId = picked || confirmed;
   const active = useExperiment(activeId);
+  const experiments = useExperiments();
   const step = activeId ? (active.data?.analysis.batch_id ? 4 : 3) : report ? 2 : 1;
 
   function detect(event: FormEvent<HTMLFormElement>) {
@@ -1048,6 +1210,12 @@ export function HomeTab() {
       (request) => locate.mutate(request),
       (error: unknown) => setDropProblem({ problem: error instanceof FolderDropError ? error.problem : 'unreadable' }),
     );
+  }
+
+  function openExample(path: string) {
+    scanFolder(path);
+    folderInput.current?.focus({ preventScroll: true });
+    folderInput.current?.closest('.panel')?.scrollIntoView({ block: 'nearest' });
   }
 
   const located = locate.data;
@@ -1130,7 +1298,7 @@ export function HomeTab() {
           <form className="home-form home-folder-form" onSubmit={detect}>
             <div className="home-folder-field">
               <label htmlFor={input}>{t('home.folder')}</label>
-              <input className="input" id={input} value={folder} onChange={(event) => setFolder(event.target.value)} aria-describedby={hint} maxLength={1024} required />
+              <input ref={folderInput} className="input" id={input} value={folder} onChange={(event) => setFolder(event.target.value)} aria-describedby={hint} maxLength={1024} required />
             </div>
             <Button type="submit" variant="primary" icon={<FolderSearch size={16} aria-hidden="true" />} disabledReason={scan.isPending ? t('home.scanning') : !folder.trim() ? t('home.folderHint') : undefined}>
               {t('home.detect')}
@@ -1178,10 +1346,11 @@ export function HomeTab() {
             {scan.isPending ? <p className="muted" role="status">{t('home.scanning')}</p> : null}
             {resultIsCurrent && scan.error ? <ErrorNote error={toErrorPayload(scan.error)} compact /> : null}
             {!scan.isPending && !(resultIsCurrent && scan.error) ? <p className="muted">{t('home.prompt')}</p> : null}
+            {!scan.isPending && experiments.isSuccess && !experiments.data.length ? <p className="muted">{t('home.promptExamples')}</p> : null}
           </Panel>
         )}
         <div className="home-bottom">
-          <RecentProjects picked={picked} onPick={(id) => { setPicked(id); }} />
+          <RecentProjects picked={picked} onPick={(id) => { setPicked(id); }} scanning={scan.isPending} onExample={openExample} />
           <WatchPanel experimentId={activeId} initialFolder={picked ? '' : report?.folder ?? ''} />
           <HelpPanel />
         </div>

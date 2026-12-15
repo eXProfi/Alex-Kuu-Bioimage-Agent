@@ -2598,6 +2598,8 @@ class DetectedField(_Model):
     channels: list[DetectedChannel]
     pixel_size: PixelSize | None = None
     size_z: int = Field(ge=1)
+    size_y: int | None = Field(default=None, gt=0, description="Plane height in level-0 pixels")
+    size_x: int | None = Field(default=None, gt=0, description="Plane width in level-0 pixels")
     well: WellId | None = None
     field: int | None = Field(default=None, ge=1)
     well_source: ImageWellSource | None = None
@@ -2625,6 +2627,23 @@ class DetectionReport(_Model):
     warnings: list[DetectionWarning]
 
 
+class RunEstimate(_Model):
+    """Expected compute time of a quick analysis, measured from earlier runs of this store.
+
+    ``seconds`` is the median duration of the newest comparable succeeded runs
+    (same engine, model and requested device; analysed plane area within a
+    factor of two of the detected fields) times ``fields``. Without comparable
+    runs ``seconds`` and ``per_field_seconds`` are null: no number is invented.
+    """
+
+    fields: int = Field(ge=0, description="Fields the plan segments")
+    seconds: float | None = Field(default=None, ge=0, description="Estimated total compute time; null = no basis")
+    per_field_seconds: float | None = Field(default=None, ge=0, description="Median seconds per field of the basis")
+    runs: int = Field(default=0, ge=0, description="Comparable runs in the basis (newest first, at most 20)")
+    engine: EngineName = "cellpose"
+    device: Literal["cpu", "cuda"] | None = Field(default=None, description="Device the basis runs used")
+
+
 class QuickAnalysisPlan(_Model):
     """The detected inputs and the requests consumed by Batch and Experiment."""
 
@@ -2634,6 +2653,40 @@ class QuickAnalysisPlan(_Model):
     batch: BatchRequest
     analysis: ExperimentAnalysis
     metric: StatsMetric = "positive_pct"
+    estimate: RunEstimate | None = Field(default=None, description="Compute time from earlier runs of this store")
+
+
+QuickExampleId = Literal["synthetic-plate", "bbbc013"]
+
+
+class ExamplePreparation(_Model):
+    """Progress of the data preparation of a Home example (a download runs in the background)."""
+
+    state: JobState
+    stage: Literal["write", "download", "convert"] | None = None
+    progress: float = Field(default=0.0, ge=0, le=1)
+    bytes_done: int = Field(default=0, ge=0)
+    bytes_total: int = Field(default=0, ge=0)
+    cancel_requested: bool = False
+    started_at: datetime
+    finished_at: datetime | None = None
+    error: ErrorPayload | None = None
+
+
+class QuickExample(_Model):
+    """An example project of the Home empty state: its data folder, source, size and licence."""
+
+    id: QuickExampleId
+    folder: str = Field(description="Data-root folder Home scans once the data is ready")
+    layout_csv: str | None = Field(default=None, description="Data-root path of the example's layout CSV")
+    network: bool = Field(description="Preparing the data downloads it")
+    download_bytes: int = Field(default=0, ge=0, description="Bytes downloaded when the data is missing")
+    licence: str
+    source: str | None = None
+    citation: str | None = None
+    ready: bool = Field(description="Every image and the layout CSV are present")
+    unavailable: Literal["offline"] | None = Field(default=None, description="Why preparing is not possible now")
+    preparation: ExamplePreparation | None = Field(default=None, description="The latest preparation of this process")
 
 
 class ConfirmQuickDetection(_Model):

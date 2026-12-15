@@ -465,6 +465,7 @@ available in English and Russian.
 
 ```sh
 bia demo-data                                         # writes the synthetic F2 image into the data root
+bia demo-data --plate                                 # also the synthetic 6-well example plate and its layout CSV
 bia segment file:demo/f2_synthetic.ome.tif --engine cellpose
 bia models pull                                       # bioimage.io model: download, verify SHA-256 pins, self-test
 bia segment file:demo/f2_synthetic.ome.tif --engine bioimageio
@@ -535,7 +536,12 @@ bia classify apply CLASSIFIER_ID RUN_ID               # class column in measurem
 
 ### Plates, quick analysis and vendor formats
 
-Home previews a microscope folder under the data root.
+Home previews a microscope folder under the data root. With no saved
+experiment it offers two example projects: a synthetic 6-well plate generated
+offline (`bia demo-data --plate`) and the BBBC013 96-well plate (a 32.4 MB
+download, CC BY 3.0). Preset cards and `bia quick … --dry-run` show a time
+estimate taken from earlier comparable runs in the store, and no number when
+there are none.
 `bia quick f5/plate --preset marker-positive --dry-run --json` prints the same
 detection and job plan without creating runs. `bia watch` analyses files
 dropped into a folder. The Experiment tab and `bia experiment` describe a

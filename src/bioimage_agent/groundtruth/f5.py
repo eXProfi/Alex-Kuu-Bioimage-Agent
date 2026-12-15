@@ -39,10 +39,11 @@ from typing import Any, Final
 import numpy as np
 
 from ..domain.errors import BiaError, ErrorCode
+from ..domain.ports import CancelToken
 from ..domain.types import FixtureFile, PlateFixtureInfo
 from ..settings import Settings
 
-__all__ = ["PLATE_FOLDER", "f5_info", "fetch_f5", "layout_rows"]
+__all__ = ["PLATE_FOLDER", "f5_info", "fetch_f5", "layout_rows", "plate_download_bytes", "plate_ready"]
 
 PIN_FILE: Final = "f5_plate.json"
 PLATE_FOLDER: Final = "plate"
@@ -54,6 +55,7 @@ _MEMBER = re.compile(r"Channel(?P<channel>[12])-(?P<index>\d{2})-(?P<row>[A-H])-
 _DRUGS: Final = (("Wortmannin", "nM", "ABCD"), ("LY294002", "µM", "EFGH"))
 
 Progress = Callable[[str], None]
+Received = Callable[[int], None]  # bytes received so far by the current fetch
 
 
 @cache
@@ -134,15 +136,53 @@ def f5_info(settings: Settings) -> PlateFixtureInfo:
     )
 
 
-def fetch_f5(settings: Settings, progress: Progress | None = None) -> PlateFixtureInfo:
-    """Download and verify everything missing; ``SOURCE_UNREACHABLE`` offline or on network failure."""
+def plate_download_bytes() -> int:
+    """Bytes of the pinned plate archive and plate map: what fetching the plate alone downloads."""
+    plate = _pins()["plate"]
+    return int(plate["archive_bytes"]) + int(plate["platemap_bytes"])
+
+
+def plate_ready(settings: Settings) -> bool:
+    """Every plate image and the layout CSV are present (the vendor samples are not needed)."""
+    info = f5_info(settings)
+    return info.plate_images == info.plate_expected and (_root(settings) / LAYOUT_FILE).is_file()
+
+
+def fetch_f5(
+    settings: Settings,
+    progress: Progress | None = None,
+    *,
+    samples: bool = True,
+    cancel: CancelToken | None = None,
+    received: Received | None = None,
+) -> PlateFixtureInfo:
+    """Download and verify everything missing; ``SOURCE_UNREACHABLE`` offline or on network failure.
+
+    ``samples=False`` fetches only the plate and its layout. ``cancel`` is checked
+    between download blocks and converted images (``CANCELLED``; verified files
+    are kept). ``received`` gets the bytes received so far by this call.
+    """
     report = progress or (lambda _text: None)
     pins = _pins()
     root = _root(settings)
     info = f5_info(settings)
-    if info.ready:
-        report("f5: plate, layout and vendor samples present")
+    if info.ready or (not samples and plate_ready(settings)):
+        report("f5: plate, layout and vendor samples present" if samples else "f5: plate and layout present")
         return info
+    token = cancel or CancelToken()
+    done = 0  # bytes of the downloads finished by this call
+
+    def download(client: Any, url: str, size: int, digest: str) -> bytes:
+        nonlocal done
+
+        def block(count: int) -> None:
+            if received is not None:
+                received(done + count)
+
+        data = _download(client, url, size, digest, token, block)
+        done += len(data)
+        return data
+
     if settings.offline:
         raise BiaError(
             ErrorCode.SOURCE_UNREACHABLE,
@@ -158,19 +198,19 @@ def fetch_f5(settings: Settings, progress: Progress | None = None) -> PlateFixtu
         with httpx.Client(verify=context, timeout=_TIMEOUT_S, follow_redirects=False) as client:
             plate = pins["plate"]
             if info.plate_images < info.plate_expected or not (root / LAYOUT_FILE).is_file():
-                platemap = _download(client, plate["platemap"], plate["platemap_bytes"], plate["platemap_sha256"])
+                platemap = download(client, plate["platemap"], plate["platemap_bytes"], plate["platemap_sha256"])
                 _write(root / LAYOUT_FILE, _layout_csv(platemap.decode("ascii")))
                 report(f"f5: {LAYOUT_FILE} written from the published plate map")
             if info.plate_images < info.plate_expected:
                 report(f"f5: downloading {plate['archive']} ({plate['archive_bytes']} bytes)")
-                archive = _download(client, plate["archive"], plate["archive_bytes"], plate["archive_sha256"])
-                _convert_plate(archive, pins, root / PLATE_FOLDER, report)
-            for sample in pins["samples"]:
+                archive = download(client, plate["archive"], plate["archive_bytes"], plate["archive_sha256"])
+                _convert_plate(archive, pins, root / PLATE_FOLDER, report, token)
+            for sample in pins["samples"] if samples else ():
                 target = root / "vendor" / sample["file"]
                 if _size(target) == sample["bytes"] and _sha256(target.read_bytes()) == sample["sha256"]:
                     continue
                 report(f"f5: downloading {sample['format']} sample {sample['file']}")
-                _write_bytes(target, _download(client, sample["url"], sample["bytes"], sample["sha256"]))
+                _write_bytes(target, download(client, sample["url"], sample["bytes"], sample["sha256"]))
     except httpx.HTTPError as exc:
         raise BiaError(
             ErrorCode.SOURCE_UNREACHABLE,
@@ -182,12 +222,16 @@ def fetch_f5(settings: Settings, progress: Progress | None = None) -> PlateFixtu
     return f5_info(settings)
 
 
-def _download(client: Any, url: str, size: int, digest: str) -> bytes:
+def _download(
+    client: Any, url: str, size: int, digest: str, cancel: CancelToken, received: Callable[[int], None]
+) -> bytes:
     data = bytearray()
     with client.stream("GET", url) as response:
         response.raise_for_status()
         for block in response.iter_bytes(1 << 20):
+            cancel.raise_if_cancelled()
             data.extend(block)
+            received(len(data))
             if len(data) > size:
                 break
     if len(data) != size or _sha256(bytes(data)) != digest:
@@ -200,13 +244,14 @@ def _download(client: Any, url: str, size: int, digest: str) -> bytes:
     return bytes(data)
 
 
-def _convert_plate(archive: bytes, pins: dict[str, Any], folder: Path, report: Progress) -> None:
+def _convert_plate(archive: bytes, pins: dict[str, Any], folder: Path, report: Progress, cancel: CancelToken) -> None:
     import tifffile
     from PIL import Image
 
     channels = pins["plate"]["channels"]
     with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
         for name, members in _plate_files(pins).items():
+            cancel.raise_if_cancelled()
             target = folder / name
             if target.is_file():
                 continue

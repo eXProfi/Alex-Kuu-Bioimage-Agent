@@ -160,11 +160,13 @@ from .domain.types import (
     QcFinding,
     QueueStats,
     QuickAnalysisPlan,
+    QuickExample,
     QuickFolderPage,
     QuickPreset,
     QuickTrialRequest,
     RegistryState,
     ReproduceReport,
+    RunEstimate,
     RunHistoryItem,
     RunManifest,
     RunPage,
@@ -199,6 +201,7 @@ from .domain.types import (
 )
 from .environment import environment_record
 from .events import EventBus
+from .examples import QuickExamples
 from .experiments import ExperimentAnalyzer, ExperimentHooks, focus_score
 from .filters import (
     MAX_SCATTER_POINTS,
@@ -231,7 +234,7 @@ from .pipeline import (
     resolve_plane,
 )
 from .projects import ExperimentStore, assign_fields, normalize_well, parse_layout_csv, plate_wells, well_from_name
-from .quick_presets import QUICK_PRESETS, quick_preset
+from .quick_presets import QUICK_PRESETS, estimate_quick_run, field_area, quick_preset
 from .registry import PRODUCTION_MODEL, ModelRegistry, model_metrics, promotion_gate, sha256_file
 from .settings import Settings
 from .store import (
@@ -609,6 +612,7 @@ class App:
             ),
         )
         self._fixture_lock = threading.Lock()
+        self._examples = QuickExamples(settings, self._fixture_lock)
         if watch_store:
             self._store.start_watcher()
             if settings.mlflow_uri:
@@ -633,6 +637,7 @@ class App:
         with self._watch_lock:
             for watcher in self._folder_watches.values():
                 watcher.stop()
+        self._examples.close()  # a running example download stops at its next block
         self._telemetry.close()
         self._batches.stop()  # no new items; the running item's job is cancelled by the job manager
         self._training.close()  # a running worker stops at its next batch and keeps its checkpoint
@@ -863,6 +868,10 @@ class App:
         """The versioned analysis presets (``bia.preset/1``) shared by Home and ``bia quick``."""
         return list(QUICK_PRESETS)
 
+    def quick_estimate(self, fields: int, area_px: int) -> RunEstimate:
+        """Compute time of a quick analysis of ``fields`` fields of ``area_px`` pixels, as ``bia quick --dry-run``."""
+        return estimate_quick_run(self.settings, fields, area_px, quick_params(self.settings))
+
     def browse_quick_folders(self, folder: str) -> QuickFolderPage:
         """Sub-folders of ``folder`` inside the data root, for the Home folder browser."""
         from .sources import quick_folder_page
@@ -875,6 +884,17 @@ class App:
         from .sources.locate import locate_folder
 
         return locate_folder(self.settings, request.name, request.files)
+
+    def quick_examples(self) -> list[QuickExample]:
+        """The Home example projects: data folder, download size, licence, readiness and preparation."""
+        return self._examples.list()
+
+    def prepare_quick_example(self, example_id: str) -> QuickExample:
+        """Write the synthetic example now, or start the background download of the BBBC013 plate."""
+        return self._examples.prepare(example_id)
+
+    def cancel_quick_example(self, example_id: str) -> QuickExample:
+        return self._examples.cancel(example_id)
 
     def scan_folder(self, folder: str) -> DetectionReport:
         """Preview local microscopy metadata without saving a project."""
@@ -3588,6 +3608,8 @@ def scan_folder(settings: Settings, folder: str) -> DetectionReport:
                 channels=_detected_channels(metadata),
                 pixel_size=metadata.pixel_size,
                 size_z=metadata.size_z,
+                size_y=metadata.size_y,
+                size_x=metadata.size_x,
             )
         )
         formats[metadata.format] = formats.get(metadata.format, 0) + 1
@@ -3643,6 +3665,11 @@ def detection_digest(report: DetectionReport) -> str:
     return hashlib.sha256(report.model_dump_json(by_alias=True).encode()).hexdigest()
 
 
+def quick_params(settings: Settings, diameter_px: float | None = None) -> SegmentationParams:
+    """Segmentation parameters of a quick analysis (the engine defaults on the configured device)."""
+    return SegmentationParams(device=settings.device, diameter_px=diameter_px)
+
+
 def _quick_analysis(
     settings: Settings,
     report: DetectionReport,
@@ -3661,7 +3688,7 @@ def _quick_analysis(
         z=None if best_focus else 0,
         best_focus=best_focus,
         preset=recipe,
-        params=SegmentationParams(device=settings.device, diameter_px=custom.diameter_px if custom else None),
+        params=quick_params(settings, custom.diameter_px if custom else None),
         ring_px=custom.ring_px if custom else 5,
         positive_threshold=custom.positive_threshold if custom else None,
     )
@@ -3721,6 +3748,7 @@ def plan_quick_analysis(
             params=analysis.params,
         ),
         analysis=analysis,
+        estimate=estimate_quick_run(settings, len(report.fields), field_area(report.fields), analysis.params),
     )
 
 

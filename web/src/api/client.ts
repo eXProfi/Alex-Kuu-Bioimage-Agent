@@ -38,6 +38,8 @@ import type {
   CiStatus,
   DeployInfo,
   DetectionReport,
+  QuickExample,
+  QuickExampleId,
   QuickPreset,
   QuickPresetId,
   CustomQuickSettings,
@@ -80,6 +82,7 @@ import type {
   QcFinding,
   RegistryState,
   ReproduceReport,
+  RunEstimate,
   RunHistoryItem,
   RunManifest,
   RunPage,
@@ -376,6 +379,11 @@ export const api = {
   },
   locateQuickFolder: (body: LocateFolderRequest) => request<LocatedFolder>('POST', '/api/quick/locate', { body }),
   quickPresets: (signal?: AbortSignal) => request<QuickPreset[]>('GET', '/api/quick/presets', { signal }),
+  quickEstimate: (fields: number, areaPx: number, signal?: AbortSignal) =>
+    request<RunEstimate>('GET', '/api/quick/estimate', { query: { fields, area_px: areaPx }, signal }),
+  quickExamples: (signal?: AbortSignal) => request<QuickExample[]>('GET', '/api/quick/examples', { signal }),
+  prepareQuickExample: (id: QuickExampleId) => request<QuickExample>('POST', `/api/quick/examples/${enc(id)}/prepare`),
+  cancelQuickExample: (id: QuickExampleId) => request<QuickExample>('POST', `/api/quick/examples/${enc(id)}/cancel`),
   quickFolders: (folder: string, signal?: AbortSignal) =>
     request<{ folder: string; parent: string | null; children: string[] }>('GET', '/api/quick/folders', { query: { folder }, signal }),
   watchStatus: (id: string, signal?: AbortSignal) =>

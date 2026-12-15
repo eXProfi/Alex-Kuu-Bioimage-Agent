@@ -2154,6 +2154,9 @@ export interface DetectedField {
   channels: DetectedChannel[];
   pixel_size?: PixelSize | null;
   size_z: number;
+  /** Plane height and width in level-0 pixels. */
+  size_y?: number | null;
+  size_x?: number | null;
   well?: string | null;
   field?: number | null;
   well_source?: 'metadata' | 'filename' | null;
@@ -2167,6 +2170,46 @@ export interface DetectionReport {
   fields: DetectedField[];
   skipped: { path: string; reason: string }[];
   warnings: { code: DetectionWarningCode; message: string }[];
+}
+
+/** Compute time of a quick analysis from earlier comparable runs of this store (`GET /api/quick/estimate`). */
+export interface RunEstimate {
+  fields: number;
+  /** Null when the store has no comparable succeeded run: no number is shown. */
+  seconds?: number | null;
+  per_field_seconds?: number | null;
+  runs: number;
+  engine: EngineName;
+  device?: 'cpu' | 'cuda' | null;
+}
+
+export type QuickExampleId = 'synthetic-plate' | 'bbbc013';
+
+export interface ExamplePreparation {
+  state: JobState;
+  stage?: 'write' | 'download' | 'convert' | null;
+  progress: number;
+  bytes_done: number;
+  bytes_total: number;
+  cancel_requested: boolean;
+  started_at: string;
+  finished_at?: string | null;
+  error?: ErrorPayload | null;
+}
+
+/** A Home example project (`GET /api/quick/examples`). */
+export interface QuickExample {
+  id: QuickExampleId;
+  folder: string;
+  layout_csv?: string | null;
+  network: boolean;
+  download_bytes: number;
+  licence: string;
+  source?: string | null;
+  citation?: string | null;
+  ready: boolean;
+  unavailable?: 'offline' | null;
+  preparation?: ExamplePreparation | null;
 }
 
 export type DetectionWarningCode =

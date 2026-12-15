@@ -2002,6 +2002,49 @@
       "positive": "How are positive cells classified?",
       "focus": "Which wells failed focus QC?",
       "export": "Can I export per-cell measurements?"
-    }
+    },
+    "noProjectsExamples": "No saved experiments yet. Start with an example project or scan your own folder.",
+    "estimate": {
+      "about": "about {{count, number}} min",
+      "basis": "from your recent runs on {{device}} (n = {{count, number}})",
+      "none": "No time estimate yet: no comparable finished runs in this store.",
+      "loading": "Estimating time…",
+      "devices": {
+        "cpu": "CPU",
+        "cuda": "GPU"
+      }
+    },
+    "examples": {
+      "title": "Example projects",
+      "toggle": "Examples",
+      "loading": "Loading example projects…",
+      "open": "Open example",
+      "create": "Create and open",
+      "download": "Download {{size}} and open",
+      "dataLabel": "Data",
+      "licenceLabel": "Licence",
+      "layoutLabel": "Layout CSV",
+      "present": "present in {{folder}}",
+      "downloadSize": "{{size}} download from the Broad Bioimage Benchmark Collection",
+      "offlineData": "generated on this computer, no download",
+      "generatedLicence": "synthetic, no licence restrictions",
+      "newTab": "opens in a new tab",
+      "progressLabel": "{{name}}: preparation progress",
+      "downloaded": "{{done}} of {{total}} downloaded",
+      "converting": "Converting the plate images to OME-TIFF…",
+      "cancelling": "Cancelling…",
+      "cancelled": "Download cancelled. Files that were already verified are kept.",
+      "preparing": "The example data is being prepared.",
+      "offline": "The server runs in offline mode, so nothing can be downloaded.",
+      "synthetic-plate": {
+        "title": "Synthetic 6-well plate",
+        "description": "Generated nuclei with a nuclear marker in 0 %, 30 % and 70 % of the cells (control, low, high). Works offline."
+      },
+      "bbbc013": {
+        "title": "BBBC013 drug plate",
+        "description": "96-well U2OS plate: FKHR-EGFP translocation under Wortmannin and LY294002 dose curves, nuclei stained with DRAQ."
+      }
+    },
+    "promptExamples": "No folder at hand? Open one of the example projects under Recent projects."
   }
 }

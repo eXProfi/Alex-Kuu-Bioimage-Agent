@@ -102,6 +102,34 @@
           "title": "Ref",
           "type": "string"
         },
+        "size_x": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Plane width in level-0 pixels",
+          "title": "Size X"
+        },
+        "size_y": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Plane height in level-0 pixels",
+          "title": "Size Y"
+        },
         "size_z": {
           "minimum": 1,
           "title": "Size Z",

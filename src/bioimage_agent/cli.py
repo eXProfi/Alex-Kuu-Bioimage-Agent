@@ -576,10 +576,24 @@ def _print_quick(plan: QuickAnalysisPlan) -> None:
     if plan.analysis.second_marker_channel is not None:
         typer.echo(f"  Compare with second marker channel {plan.analysis.second_marker_channel}.")
     typer.echo(f"  Aggregate {plan.metric} per well.")
+    estimate = plan.estimate
+    if estimate is not None and estimate.seconds is not None:
+        typer.echo(
+            f"  Estimated time: about {_minutes(estimate.seconds)} "
+            f"(median {estimate.per_field_seconds:g} s per field from your last {estimate.runs} runs "
+            f"on {'GPU' if estimate.device == 'cuda' else 'CPU'})."
+        )
+    else:
+        typer.echo("  Estimated time: no estimate yet (no comparable finished runs in this store).")
     if plan.metric == "positive_pct":
         typer.echo(
             "  Confirm the reference wells to use their 95th-percentile marker intensity as the positivity threshold."
         )
+
+
+def _minutes(seconds: float) -> str:
+    """Whole minutes, at least one: the precision of an estimate from earlier runs."""
+    return f"{max(1, round(seconds / 60))} min"
 
 
 def _print_quick_result(result: QuickAnalysisResult) -> None:
@@ -1129,10 +1143,22 @@ def batch(
 
 
 @cli.command("demo-data")
-def demo_data(json_out: JsonFlag = False) -> None:
+def demo_data(
+    plate: Annotated[
+        bool,
+        typer.Option(
+            "--plate",
+            help="Also write the synthetic 6-well example plate and its layout CSV; prints their data-root paths.",
+        ),
+    ] = False,
+    json_out: JsonFlag = False,
+) -> None:
     """Write the synthetic demo image (F2) into the data root and print its references."""
     with _embedded_app(json_out) as bia:
         refs = bia.ensure_demo_data()
+        if plate:
+            example = bia.prepare_quick_example("synthetic-plate")
+            refs = [*refs, example.folder, example.layout_csv or ""]
         _output(refs, json_out, lambda items: [typer.echo(ref) for ref in items])
 
 

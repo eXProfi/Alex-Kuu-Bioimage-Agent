@@ -21,7 +21,8 @@ service                ``store``, ``jobs``, ``batches``, ``events``,        leaf
                        ``pipeline``, ``paging``, ``filters``,               settings, root
                        ``environment``, ``edits``, ``launcher``,
                        ``agent``, ``projects``, ``experiments``, ``report``,
-                      ``registry``, ``training``
+                      ``registry``, ``training``, ``folder_watch``,
+                      ``examples``
 app                    ``app``                                              service, leaf, domain,
                                                                             settings, root
 interface              ``api``, ``mcp_server``, ``cli``, ``__main__``,      app, interface, domain,
@@ -97,6 +98,7 @@ LAYER_PARTS: dict[str, frozenset[str]] = {
             "registry",
             "training",
             "folder_watch",
+            "examples",
         }
     ),
     "app": frozenset({"app"}),

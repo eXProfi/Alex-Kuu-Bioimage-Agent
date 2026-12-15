@@ -3052,6 +3052,32 @@
             "title": "Ref",
             "type": "string"
           },
+          "size_x": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Plane width in level-0 pixels",
+            "title": "Size X"
+          },
+          "size_y": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Plane height in level-0 pixels",
+            "title": "Size Y"
+          },
           "size_z": {
             "minimum": 1.0,
             "title": "Size Z",
@@ -4206,6 +4232,96 @@
           }
         },
         "title": "EvaluateRequest",
+        "type": "object"
+      },
+      "ExamplePreparation": {
+        "additionalProperties": false,
+        "description": "Progress of the data preparation of a Home example (a download runs in the background).",
+        "properties": {
+          "bytes_done": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Bytes Done",
+            "type": "integer"
+          },
+          "bytes_total": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Bytes Total",
+            "type": "integer"
+          },
+          "cancel_requested": {
+            "default": false,
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "progress": {
+            "default": 0.0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Progress",
+            "type": "number"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "write",
+                  "download",
+                  "convert"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "started_at"
+        ],
+        "title": "ExamplePreparation",
         "type": "object"
       },
       "ExcludeWellsOp": {
@@ -9281,6 +9397,113 @@
         "title": "QueueStatus",
         "type": "object"
       },
+      "QuickExample": {
+        "additionalProperties": false,
+        "description": "An example project of the Home empty state: its data folder, source, size and licence.",
+        "properties": {
+          "citation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citation"
+          },
+          "download_bytes": {
+            "default": 0,
+            "description": "Bytes downloaded when the data is missing",
+            "minimum": 0.0,
+            "title": "Download Bytes",
+            "type": "integer"
+          },
+          "folder": {
+            "description": "Data-root folder Home scans once the data is ready",
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "enum": [
+              "synthetic-plate",
+              "bbbc013"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "layout_csv": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Data-root path of the example's layout CSV",
+            "title": "Layout Csv"
+          },
+          "licence": {
+            "title": "Licence",
+            "type": "string"
+          },
+          "network": {
+            "description": "Preparing the data downloads it",
+            "title": "Network",
+            "type": "boolean"
+          },
+          "preparation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExamplePreparation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest preparation of this process"
+          },
+          "ready": {
+            "description": "Every image and the layout CSV are present",
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "const": "offline",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why preparing is not possible now",
+            "title": "Unavailable"
+          }
+        },
+        "required": [
+          "id",
+          "folder",
+          "network",
+          "licence",
+          "ready"
+        ],
+        "title": "QuickExample",
+        "type": "object"
+      },
       "QuickFolderPage": {
         "additionalProperties": false,
         "properties": {
@@ -9607,6 +9830,82 @@
           "revision"
         ],
         "title": "RestoreOp",
+        "type": "object"
+      },
+      "RunEstimate": {
+        "additionalProperties": false,
+        "description": "Expected compute time of a quick analysis, measured from earlier runs of this store.\n\n``seconds`` is the median duration of the newest comparable succeeded runs\n(same engine, model and requested device; analysed plane area within a\nfactor of two of the detected fields) times ``fields``. Without comparable\nruns ``seconds`` and ``per_field_seconds`` are null: no number is invented.",
+        "properties": {
+          "device": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cpu",
+                  "cuda"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Device the basis runs used",
+            "title": "Device"
+          },
+          "engine": {
+            "default": "cellpose",
+            "enum": [
+              "cellpose",
+              "bioimageio",
+              "baseline"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "fields": {
+            "description": "Fields the plan segments",
+            "minimum": 0.0,
+            "title": "Fields",
+            "type": "integer"
+          },
+          "per_field_seconds": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median seconds per field of the basis",
+            "title": "Per Field Seconds"
+          },
+          "runs": {
+            "default": 0,
+            "description": "Comparable runs in the basis (newest first, at most 20)",
+            "minimum": 0.0,
+            "title": "Runs",
+            "type": "integer"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estimated total compute time; null = no basis",
+            "title": "Seconds"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "title": "RunEstimate",
         "type": "object"
       },
       "RunHistoryItem": {
@@ -16117,6 +16416,185 @@
           }
         },
         "summary": "Detect Folder",
+        "tags": [
+          "quick analysis"
+        ]
+      }
+    },
+    "/api/quick/estimate": {
+      "get": {
+        "description": "Compute time of `fields` fields of `area_px` pixels from earlier comparable runs (as `bia quick --dry-run`).",
+        "operationId": "quick_estimate_api_quick_estimate_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "required": true,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Fields",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "area_px",
+            "required": true,
+            "schema": {
+              "maximum": 1099511627776,
+              "minimum": 1,
+              "title": "Area Px",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEstimate"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Quick Estimate",
+        "tags": [
+          "quick analysis"
+        ]
+      }
+    },
+    "/api/quick/examples": {
+      "get": {
+        "description": "The Home example projects with their folder, download size, licence and preparation.",
+        "operationId": "quick_examples_api_quick_examples_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QuickExample"
+                  },
+                  "title": "Response Quick Examples Api Quick Examples Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Quick Examples",
+        "tags": [
+          "quick analysis"
+        ]
+      }
+    },
+    "/api/quick/examples/{example_id}/cancel": {
+      "post": {
+        "operationId": "cancel_quick_example_api_quick_examples__example_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "example_id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "title": "Example Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickExample"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Cancel Quick Example",
+        "tags": [
+          "quick analysis"
+        ]
+      }
+    },
+    "/api/quick/examples/{example_id}/prepare": {
+      "post": {
+        "description": "Write the synthetic example, or start the BBBC013 download; poll `GET /api/quick/examples`.",
+        "operationId": "prepare_quick_example_api_quick_examples__example_id__prepare_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "example_id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "title": "Example Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickExample"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPayload"
+                }
+              }
+            },
+            "description": "Structured error (ErrorPayload)"
+          }
+        },
+        "summary": "Prepare Quick Example",
         "tags": [
           "quick analysis"
         ]

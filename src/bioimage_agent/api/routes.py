@@ -81,11 +81,13 @@ from bioimage_agent.domain.types import (
     PruneReport,
     PruneRequest,
     QcFinding,
+    QuickExample,
     QuickFolderPage,
     QuickPreset,
     QuickTrialRequest,
     RegistryState,
     ReproduceReport,
+    RunEstimate,
     RunHistoryItem,
     RunManifest,
     RunPage,
@@ -845,6 +847,35 @@ async def locate_quick_folder(bia: BiaApp, request: Request) -> LocatedFolder:
 def quick_presets(bia: BiaApp) -> list[QuickPreset]:
     """The versioned analysis presets (`bia.preset/1`) Home and `bia quick` share."""
     return bia.quick_presets()
+
+
+@router.get("/api/quick/estimate", response_model=RunEstimate, tags=["quick analysis"])
+def quick_estimate(
+    bia: BiaApp,
+    fields: Annotated[int, Query(ge=1, le=BATCH_MAX_ITEMS)],
+    area_px: Annotated[int, Query(ge=1, le=1 << 40)],
+) -> RunEstimate:
+    """Compute time of `fields` fields of `area_px` pixels from earlier comparable runs (as `bia quick --dry-run`)."""
+    return bia.quick_estimate(fields, area_px)
+
+
+@router.get("/api/quick/examples", response_model=list[QuickExample], tags=["quick analysis"])
+def quick_examples(bia: BiaApp) -> list[QuickExample]:
+    """The Home example projects with their folder, download size, licence and preparation."""
+    return bia.quick_examples()
+
+
+@router.post(
+    "/api/quick/examples/{example_id}/prepare", status_code=202, response_model=QuickExample, tags=["quick analysis"]
+)
+def prepare_quick_example(bia: BiaApp, example_id: Annotated[str, PathParam(max_length=40)]) -> QuickExample:
+    """Write the synthetic example, or start the BBBC013 download; poll `GET /api/quick/examples`."""
+    return bia.prepare_quick_example(example_id)
+
+
+@router.post("/api/quick/examples/{example_id}/cancel", response_model=QuickExample, tags=["quick analysis"])
+def cancel_quick_example(bia: BiaApp, example_id: Annotated[str, PathParam(max_length=40)]) -> QuickExample:
+    return bia.cancel_quick_example(example_id)
 
 
 @router.get("/api/quick/folders", response_model=QuickFolderPage, tags=["quick analysis"])
