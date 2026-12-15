@@ -1,0 +1,45 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite it using the metadata in this file,
+  and cite the models and datasets you used as listed in THIRD_PARTY.md.
+type: software
+title: "Bioimage Agent Studio"
+abstract: >-
+  Reproducible nuclei segmentation, measurement and plate statistics on open
+  microscopy images (IDR, OME-Zarr, TIFF and vendor formats), driven from a
+  browser workstation, a command line and a product MCP server that an LLM
+  host can call. Every run is an immutable directory with OME-TIFF labels, a
+  measurement table, an overlay and a provenance manifest that reproduces to
+  an identical label hash.
+authors:
+  - given-names: Alex
+    family-names: Kuu
+version: 0.1.0
+license: MIT
+keywords:
+  - bioimage analysis
+  - nuclei segmentation
+  - Cellpose
+  - BioImage Model Zoo
+  - OME-Zarr
+  - Image Data Resource
+  - Model Context Protocol
+  - reproducibility
+references:
+  - type: article
+    title: "Cellpose: a generalist algorithm for cellular segmentation"
+    authors:
+      - family-names: Stringer
+        given-names: Carsen
+      - family-names: Wang
+        given-names: Tim
+      - family-names: Michaelos
+        given-names: Michalis
+      - family-names: Pachitariu
+        given-names: Marius
+    journal: Nature Methods
+    volume: 18
+    start: 100
+    end: 106
+    year: 2021
+    doi: 10.1038/s41592-020-01018-x

@@ -87,6 +87,7 @@ EXPECTED_TOOLS: Final = (
     "segment_batch",
     "compare_runs",
     "experiment_stats",
+    "models",
 )
 TEST_FAMILIES: Final = ("kruskal_dunn", "welch_games_howell")
 BATCH_TERMINAL: Final = frozenset({"succeeded", "partial", "failed", "cancelled"})
@@ -530,7 +531,7 @@ async def _transcript(
         listed = await client.list_tools()
         names = [tool.name for tool in listed.tools]
         step.summary = {"tools": names}
-        step.check("exactly the nine product tools", sorted(names) == sorted(EXPECTED_TOOLS), names)
+        step.check("exactly the ten product tools", sorted(names) == sorted(EXPECTED_TOOLS), names)
         step.check("object input schemas", all(tool.input_schema.get("type") == "object" for tool in listed.tools))
 
     if args.experiment:
