@@ -1521,7 +1521,11 @@ def classify_train(
     ],
     name: Annotated[str, typer.Option(help="Classifier name.")] = "classifier",
     features: Annotated[
-        str | None, typer.Option(help="Comma-separated measurement columns (default: size, shape and intensity).")
+        str | None,
+        typer.Option(
+            help="Comma-separated measurement columns or classifier descriptors "
+            "(default: size, shape, intensity and every descriptor)."
+        ),
     ] = None,
     json_out: JsonFlag = False,
 ) -> None:

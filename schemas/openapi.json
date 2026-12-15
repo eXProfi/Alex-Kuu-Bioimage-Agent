@@ -1821,7 +1821,7 @@
                 "type": "null"
               }
             ],
-            "description": "Measurement columns; default morphology+intensity",
+            "description": "Measurement columns or classifier descriptors; default: size, shape, intensity, descriptors",
             "title": "Features"
           },
           "name": {

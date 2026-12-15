@@ -2829,9 +2829,10 @@ class App:
         classes = list(request.classes)
         if len(set(classes)) != len(classes):
             raise BiaError(ErrorCode.INVALID_ARGUMENT, "Class names must be unique.", field="classes")
-        features = list(request.features or classifier.DEFAULT_FEATURES)
-        for name in features:
-            check_column(name, field="features", units_available=False)
+        features = [
+            name if name in classifier.DESCRIPTORS else check_column(name, field="features", units_available=False)
+            for name in (request.features or classifier.DEFAULT_FEATURES)
+        ]
         unique: dict[tuple[str, int], ClassifierExample] = {}
         for example in request.examples:
             if example.class_name not in classes:
@@ -2845,15 +2846,16 @@ class App:
         classifier.check_examples(classes, counts)
         rows: list[np.ndarray] = []
         for run_id in run_ids:
-            self._succeeded(run_id, field="examples")
-            table = self._table(run_id).set_index("label", drop=False)
+            manifest = self._succeeded(run_id, field="examples")
+            table = self._table(run_id)
             labels = [e.label for e in ordered if e.run_id == run_id]
-            missing = [label for label in labels if label not in table.index]
+            known = set(table["label"].tolist())
+            missing = [label for label in labels if label not in known]
             if missing:
                 raise BiaError(
                     ErrorCode.INVALID_ARGUMENT, f"Run {run_id} has no objects {missing[:5]}.", field="examples"
                 )
-            rows.append(classifier.feature_matrix(table.loc[labels], features))
+            rows.append(self._classifier_features(manifest, table, features, rows=labels))
         x = np.concatenate(rows)
         y = np.asarray([classes.index(e.class_name) for e in ordered], dtype=int)
         result = classifier.fit(x, y, classes, features)
@@ -2914,10 +2916,12 @@ class App:
         )
         results: list[ClassFractions] = []
         for run_id in dict.fromkeys(request.run_ids):
-            self._succeeded(run_id, field="run_ids")
+            manifest = self._succeeded(run_id, field="run_ids")
             table = self._table(run_id)
-            features = classifier.feature_matrix(table, version.features)
-            predicted = [int(v) for v in classifier.predict(model, features)] if len(table) else []
+            predicted: list[int] = []
+            if len(table):
+                features = self._classifier_features(manifest, table, version.features)
+                predicted = [int(v) for v in classifier.predict(model, features)]
             record = {
                 "classifier_id": version.classifier_id,
                 "name": version.name,
@@ -2934,6 +2938,27 @@ class App:
             replace_with_retry(partial, folder / f"{version.classifier_id}.json")
             results.append(_fractions(run_id, version.classifier_id, version.classes, predicted))
         return ClassifierApplyResult(classifier_id=version.classifier_id, runs=results)
+
+    def _classifier_features(
+        self, manifest: RunManifest, table: pd.DataFrame, features: Sequence[str], rows: Sequence[int] | None = None
+    ) -> np.ndarray:
+        """Classifier feature rows of a run; image descriptors re-read the run's analysed plane (SHA-256 checked)."""
+        if not classifier.needs_image(features):
+            return classifier.feature_matrix(table, features, rows=rows)
+        try:
+            plane = self._cached_plane(manifest)
+        except BiaError as exc:
+            needed = ", ".join(name for name in features if name in classifier.IMAGE_DESCRIPTORS)
+            raise BiaError(
+                exc.code,
+                f"Classifier features {needed} need the analysed image of run {manifest.run_id}: {exc.message}",
+                field="examples" if rows is not None else "run_ids",
+                recovery="Restore the original image, or train a classifier on measurement columns only "
+                "(features without " + needed + ").",
+            ) from exc
+        return classifier.feature_matrix(
+            table, features, rows=rows, labels=self._store.labels(manifest.run_id), plane=plane
+        )
 
     def class_fractions(self, run_ids: Sequence[str]) -> list[ClassFractions]:
         """Per-run class counts and fractions of the newest classifier applied to each run (Experiment tab)."""

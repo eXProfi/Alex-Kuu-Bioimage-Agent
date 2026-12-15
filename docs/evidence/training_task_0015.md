@@ -81,6 +81,76 @@ examples. F3 quality acceptance remains open.
 | merged | 3 | 5 | 1 |
 | fragment | 1 | 1 | 1 |
 
+### Cross-validated feature revision (2026-12-15)
+
+This attempt kept the frozen protocol: the same CSV (SHA-256 checked), the
+classes defined from ground truth, the stratified 30 % split with seed 0,
+and the 0.80 threshold. Model selection used only the 89 training examples
+(61 single, 20 merged and 8 fragment). The 38 held-out rows were removed
+before any feature was computed. Each configuration was scored with
+stratified 5-fold cross-validation repeated 10 times (seed 0). The score is
+mean accuracy ± standard error over the 50 folds. Always predicting
+`single` scores 0.685. The table summarizes all 52 configurations. Numbers
+in brackets are log entries.
+
+| Configuration (HGB unless noted) | CV accuracy |
+|---|---:|
+| Previous model: 12 measurement features, 200 iterations, learning rate 0.1, support-based leaf size [1] | 0.698 ± 0.011 |
+| One added candidate each: `touches_border`, run-relative size and intensity, extent and aspect, inscribed ratio, concavity depth, distance-transform cores, intensity peaks, intensity CV, rim ratio, contrast [2-11] | 0.694-0.725 |
+| Shape group / intensity group / all 13 candidates [12-14] | 0.709 / 0.703 / 0.744 |
+| Previous features with leaf 5 or 10, 50 iterations, learning rate 0.05, depth 3, L2 1.0, balanced weights and combinations [15-23] | 0.680-0.715 |
+| All candidates or subsets with leaf 10/15, learning rate 0.05/0.1, 50/100/200 iterations, depth 3, L2 1.0, balanced weights [24-42] | 0.728-0.760 |
+| Production code, 21 default features: previous boosting settings [47] | 0.740 ± 0.013 |
+| Production code, 21 default features: leaf 4 / 6 / 8 / 10, learning rate 0.05, 100 iterations [52, 44, 49, 51] | 0.761 / 0.744 / 0.744 / 0.758 |
+| Production code, 21 default features: leaf 10, learning rate 0.1, 50 iterations; support-based leaf with depth 3, L2 1.0 or 50 iterations [43, 48, 45, 46] | 0.744-0.760 |
+| **Chosen**: production code, 21 default features, support-based leaf, learning rate 0.05, 100 iterations [50] | **0.749 ± 0.014** |
+
+The features drove the cross-validation gain. Boosting settings moved scores
+within about one standard error. Distance-transform core counts and
+intensity peak counts added nothing: all candidates without them scored
+0.758 [41], against 0.756 with them [25]. Under the declared rule, the selected
+configuration is within one standard error of the best score (0.761 ± 0.014).
+It also makes the fewest changes to the previous model. It keeps the
+support-based leaf size and its rare-class regression test. The selection
+was recorded before the final evaluation.
+
+The classifier now uses `touches_border` and 8 descriptors in addition to
+the 12 previous measurement columns. The descriptors are
+`area_to_median`, `intensity_to_median`, `extent`, `inscribed_ratio`,
+`concavity_depth`, `intensity_cv`, `rim_ratio` and `contrast_ratio`. The
+classifier computes them during training and application from the run's
+measurement table, label image and SHA-256-checked analysis plane.
+`bia.measurements/1` is unchanged. Earlier runs can still be classified.
+Classifiers that use image descriptors report a clear error when the image
+cannot be read. Boosting uses 100 iterations at learning rate 0.05.
+
+The single final held-out evaluation used `bia classify train` with the
+frozen CSV on a copy of the F3 run store. It produced `clf_e889217cb69f`,
+which scored **28/38 (0.736842)** and **did not pass** the 0.80 threshold.
+That score is one fewer correct prediction than the previous 29/38. With 38
+held-out examples, one standard error is about 0.07. The two results are
+not statistically distinguishable. The cross-validation gain did not appear
+in this held-out sample. No second evaluation was run. F3 acceptance item 7
+remains open. Permutation importance on the held-out examples ranked
+`solidity`, `concavity_depth`, `max_intensity`, `rim_ratio` and
+`major_axis_px` first. Applying the classifier to two F3 runs measured
+before this change succeeded.
+
+The Studio W8 Playwright scenario (`web/e2e/training.spec.ts`, Chrome)
+passed in 3.4 minutes on a fresh 14-image F4 store. The clicked size
+classifier used the 21 default features and scored 6/6. Two earlier
+attempts stopped before the classifier step for environment reasons. In the
+first, CUDA PyTorch could not load its DLLs from the long venv path. In the
+second, the job-status request was reset while training was paused.
+Screenshots from this run stayed in scratch and did not replace the
+evidence images.
+
+| F3 actual class | Predicted single | Predicted merged | Predicted fragment |
+|---|---:|---:|---:|
+| single | 22 | 4 | 0 |
+| merged | 4 | 5 | 0 |
+| fragment | 1 | 1 | 1 |
+
 ## Combined Studio verification (2026-12-11)
 
 The complete W8 Chrome scenario passed with the 14-image F4 workspace
