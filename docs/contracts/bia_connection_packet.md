@@ -804,8 +804,21 @@ Object classifier (`bia.classifier/1` in `<runs_dir>/.classifiers/<id>/` beside
 `model.skops`): `App.train_classifier(ClassifierTrainRequest{name, classes
 (2-8), examples [{run_id, label, class_name}], features?})` needs ≥ 5 examples
 per class (`INVALID_ARGUMENT` field `examples`), fits a histogram gradient
-boosting classifier on 70 % of the examples per class (seed 0) and reports the
-held-out confusion matrix, accuracy and `passed` = accuracy ≥ 0.80 (frozen).
+boosting classifier (100 iterations, learning rate 0.05) on 70 % of the examples
+per class (seed 0) and reports the held-out confusion matrix, accuracy and
+`passed` = accuracy ≥ 0.80 (frozen). A feature is a `bia.measurements/1` column
+or a classifier descriptor computed when the classifier is trained or applied,
+so runs measured earlier need no new columns: `area_to_median` and
+`intensity_to_median` (the object's `area_px` and `mean_intensity` over the
+medians of the run's objects) and `extent` (area over bounding-box area) come
+from the table; `inscribed_ratio`, `concavity_depth`, `intensity_cv`,
+`rim_ratio` and `contrast_ratio` are measured on the label image and the raw
+analysed plane, which is re-read with its SHA-256 checked. When that plane
+cannot be read, training or applying such a classifier fails with the source
+error code, names the features and the run, and suggests measurement columns
+only. The default features are the 12 size, shape and intensity columns,
+`touches_border` and all 8 descriptors; an unknown name → `INVALID_ARGUMENT`
+field `features`.
 Files are written and read only in the skops format with the recorded SHA-256;
 a pickle or other file, a hash mismatch or an untrusted type → `MODEL_INVALID`.
 `apply_classifier(ClassifierApplyRequest{classifier_id, run_ids})` stores

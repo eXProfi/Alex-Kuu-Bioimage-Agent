@@ -1777,7 +1777,10 @@ class ClassifierTrainRequest(_Model):
     name: str = Field(min_length=1, max_length=60)
     classes: list[Annotated[str, Field(min_length=1, max_length=40)]] = Field(min_length=2, max_length=8)
     examples: list[ClassifierExample] = Field(min_length=1, max_length=5000)
-    features: list[str] | None = Field(default=None, description="Measurement columns; default morphology+intensity")
+    features: list[str] | None = Field(
+        default=None,
+        description="Measurement columns or classifier descriptors; default: size, shape, intensity, descriptors",
+    )
 
 
 class FeatureImportance(_Model):

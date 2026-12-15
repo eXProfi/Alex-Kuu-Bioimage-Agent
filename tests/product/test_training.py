@@ -346,6 +346,38 @@ def test_classifier_can_learn_separate_groups_in_a_rare_class() -> None:
     assert result.confusion == [[30, 0], [0, 3]]
 
 
+def test_classifier_descriptors_separate_merged_from_single_objects() -> None:
+    from bioimage_agent.measure import measure
+
+    yy, xx = np.mgrid[:80, :120]
+    labels = np.zeros((80, 120), dtype=np.int32)
+    labels[(yy - 20) ** 2 + (xx - 20) ** 2 <= 100] = 1  # single disc, radius 10
+    labels[(yy - 20) ** 2 + (xx - 60) ** 2 <= 100] = 2  # second single disc
+    labels[((yy - 55) ** 2 + (xx - 40) ** 2 <= 100) | ((yy - 55) ** 2 + (xx - 57) ** 2 <= 100)] = 3  # two merged
+    plane = np.full(labels.shape, 10.0)
+    plane[labels > 0] = 100.0
+    plane[(labels == 1) & ((yy - 20) ** 2 + (xx - 20) ** 2 >= 64)] = 50.0  # dim rim on object 1
+    table = measure(labels, plane, None)
+
+    names = list(classifier.DEFAULT_FEATURES)
+    x = classifier.feature_matrix(table, names, labels=labels, plane=plane)
+    got = {name: x[:, i] for i, name in enumerate(names)}
+
+    assert x.shape == (3, len(names)) and not np.isnan(x).any()
+    assert got["area_to_median"][1] == 1.0 and got["area_to_median"][2] > 1.5
+    assert got["concavity_depth"][2] > 2 * max(got["concavity_depth"][0], got["concavity_depth"][1], 0.01)
+    assert got["inscribed_ratio"][2] < 0.85 < got["inscribed_ratio"][1]
+    assert got["rim_ratio"][0] < 1.0 == got["rim_ratio"][1] and got["intensity_cv"][1] == 0.0
+    assert got["contrast_ratio"][1] == 10.0
+    assert 0.7 < got["extent"][1] < 0.8  # a disc fills pi/4 of its box
+    # rows= picks objects by label; medians still come from every object of the run.
+    picked = classifier.feature_matrix(table, names, rows=[3, 1], labels=labels, plane=plane)
+    assert np.array_equal(picked, x[[2, 0]])
+    assert not classifier.needs_image(classifier.MEASUREMENT_FEATURES)
+    plain = classifier.feature_matrix(table, [*classifier.MEASUREMENT_FEATURES, *classifier.TABLE_DESCRIPTORS])
+    assert plain.shape == (3, len(classifier.MEASUREMENT_FEATURES) + len(classifier.TABLE_DESCRIPTORS))
+
+
 def test_classifier_skops_round_trip_and_refusals(tmp_path: Path) -> None:
     model, path, digest = _fitted(tmp_path)
     loaded = classifier.load(path, digest)
@@ -582,6 +614,47 @@ def test_classifier_on_f2_objects_adds_the_class_column(trained: tuple[App, Sett
     assert page.classes is not None and page.classes.class_names == ["small", "large"]
     assert len(page.classes.values) == len(page.rows) and None not in page.classes.values
     assert app.class_fractions([run_id]) == [fractions]
+
+
+def test_classifier_image_descriptors_need_the_analysed_image(
+    trained: tuple[App, Settings, TrainingJob], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, _, _ = trained
+    run_id = segment(app, f"file:{PROJECT}/f2_s8.ome.tif")
+    table = app.measurements(run_id, columns=["label", "area_px"], limit=500)
+    rows = sorted(table.rows, key=lambda r: float(r[1] or 0))
+    half = len(rows) // 2
+    examples = [
+        ClassifierExample(run_id=run_id, label=int(r[0] or 0), class_name="small" if i < half else "large")
+        for i, r in enumerate(rows)
+    ]
+    unknown = ClassifierTrainRequest(name="x", classes=["small", "large"], examples=examples, features=["roundness"])
+    assert error_of(app.train_classifier, unknown).code is ErrorCode.INVALID_ARGUMENT
+    full = app.train_classifier(ClassifierTrainRequest(name="all", classes=["small", "large"], examples=examples))
+    assert full.features == list(classifier.DEFAULT_FEATURES)
+    plain = app.train_classifier(
+        ClassifierTrainRequest(
+            name="table", classes=["small", "large"], examples=examples, features=["AREA_PX", "area_to_median"]
+        )
+    )
+    assert plain.features == ["area_px", "area_to_median"]
+
+    def missing(manifest: Any) -> Any:
+        raise BiaError(ErrorCode.SOURCE_INVALID, "The source image is gone.", field="ref")
+
+    monkeypatch.setattr(app, "_cached_plane", missing)
+    refused = error_of(app.apply_classifier, ClassifierApplyRequest(classifier_id=full.classifier_id, run_ids=[run_id]))
+    assert refused.code is ErrorCode.SOURCE_INVALID and refused.field == "run_ids"
+    assert (
+        "inscribed_ratio" in refused.message
+        and run_id in refused.message
+        and "measurement columns" in (refused.recovery or "")
+    )
+    retrain = ClassifierTrainRequest(name="all", classes=["small", "large"], examples=examples)
+    assert error_of(app.train_classifier, retrain).field == "examples"
+    # Classifiers on measurement columns and table descriptors do not read the image.
+    applied = app.apply_classifier(ClassifierApplyRequest(classifier_id=plain.classifier_id, run_ids=[run_id]))
+    assert applied.runs[0].total == len(rows)
 
 
 # --------------------------------------------------------------------------- REST, CLI and MCP surfaces
