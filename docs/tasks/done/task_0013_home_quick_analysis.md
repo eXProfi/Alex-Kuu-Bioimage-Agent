@@ -1,7 +1,7 @@
 # task_0013 — Home: projects, quick analysis from a folder, watch folder and auto report
 
 ## Status
-active
+done
 
 ## Goal
 A scientist who is not an image-analysis expert drops an experiment folder on
@@ -127,7 +127,7 @@ third stack without measurable sharpness. Real Cellpose CPU completed both
 the trial and whole-plate batches with resolved Z values `0`, `2`, and
 `max`. In Chrome, a six-field synthetic plate reported `0,1,2,0,1,max`
 and displayed a warning for the projected field. Well and condition
-results remained available. The manual best-focus comparison in W6 remains open.
+results remained available. The manual best-focus comparison is recorded below.
 
 Home and CLI now use the same `bia.preset/1` catalog for
 `marker-positive`, `count-nuclei`, `nuclear-intensity`, and `cell-ring`.
@@ -190,7 +190,7 @@ the selected directory. Installed Chrome navigated to `f5/plate` and displayed
 96 fields. The folder endpoint returned 403 for a path outside the data root.
 Dragging a directory from the Studio folder list into the scan form invokes
 the same confined scanner. Chrome exercised this with all 96 F5 images.
-Drag and drop from the operating system file manager remains open.
+Drag and drop from the operating system file manager is delivered below.
 Before confirmation, Home lets the operator assign an unresolved well or
 correct a detected well. The server validates every override against the
 preview and the plate format. Chrome exercised a correction on F5 and
@@ -205,8 +205,43 @@ every detected field. The whole-plate Chrome proof used fixed Z=1 on six
 synthetic stacks and checked the resolved plane in all six run manifests.
 The pinned F5 acquisition contains 96 single-plane fields. Manual validation
 of focus on a multi-plane acquisition requires a separate annotated fixture.
-Full W6 acceptance remains open.
+Full W6 acceptance is recorded below.
 The read-only scanner
 skips OIR/VSI because the normal Bio-Formats reader can initialize Java
 and Maven; those formats stay available in the Experiment import.
+Closed 2026-12-15.
+- Best focus: fixture F6 (BBBC006, CC0) pins five 34-plane fields. Manual
+  sharpest planes were recorded before the product ran. The original
+  contrast-stretched score picked z=0 everywhere. The new score subtracts the
+  1st-percentile background, takes the square root and divides the LoG
+  variance by the squared mean. It chose planes within one of the manual
+  picks on all five fields
+  ([focus evidence](../../evidence/home_task_0013_focus.md)). Experiment QC
+  uses the same score; result versions were raised so cached results
+  recompute.
+- OS folder drop and Choose folder: the browser sends only the folder name
+  and its files' relative names and sizes. The server locates the unique
+  matching folder under the data root. It follows no links, opens no files,
+  and bounds the search (20,000 folders, depth 8, 5,000 files, 2 MiB).
+- Full W6 on F5 in Chrome
+  ([W6 evidence](../../evidence/home_task_0013_w6.md)):
+  - detection confirmed, with a channel override and its undo saved as
+    revisions;
+  - marker-positive on all 96 fields: 96 succeeded on CPU in about 53 min,
+    19,754 nuclei;
+  - Home medians equal Experiment REST for all 20 conditions;
+  - the HTML and PDF reports and the copied Methods text match REST.
+- Home rebuilt to the design regions. The empty state offers two example
+  projects: a synthetic 6-well plate made offline, and the BBBC013 plate
+  downloaded in the background with progress and cancel (live download 9.2 s,
+  96 fields detected).
+- Preset time estimates come from the median duration of comparable recent
+  runs, and no number is shown without such runs
+  ([examples evidence](../../evidence/home_task_0013_examples.md)).
+- The watch toggle stays in the Watch folder panel, not the drop zone,
+  because watching needs a confirmed experiment.
+- Gate after the merges: pytest 556 passed, 3 skipped for missing
+  environment (POSIX bash, F5 vendor samples), with 44 Home tests re-run after
+  the examples; vitest 238; lint, typecheck, build, catalogs, schemas and
+  architecture all pass.
 NO_PRIMARY_PROGRESS_CYCLES: 0
