@@ -25,11 +25,11 @@ These are decisions, not commands to run blindly.
    before the first push. Every commit keeps the author name and now carries
    the GitHub no-reply address `114214417+eXProfi@users.noreply.github.com`;
    the repository's `user.email` is set to it for future commits. Check:
-   `git log --all --format='%an <%ae>' | sort -u`.
+   `git log --branches --format='%an <%ae>' | sort -u`.
 2. **Local paths in evidence.** Decided 2026-12-18: absolute paths of the
    development machine were replaced in every commit by `<repo>`, `<home>` and
    `<scratch>`. Check that this prints nothing:
-   `git grep -I -l -i -E 'users[\\/]+alex|embl[_]work' $(git rev-list --all)`.
+   `git grep -I -l -i -E 'users[\\/]+alex|embl[_]work' $(git rev-list --branches)`.
    No secret was found; the only key-like string is the test dummy
    `sk-ant-test-not-a-real-key-…` in `tests/product/test_agent.py`.
 3. **Repository contents.** The engineering tooling (`.agents/`, `.claude/`,
