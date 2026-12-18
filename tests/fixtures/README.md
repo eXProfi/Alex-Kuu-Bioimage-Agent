@@ -91,12 +91,28 @@ the measured results are in the
   [the task_0012 evidence](../../docs/evidence/measurements_task_0012.md); a 512 px
   variant is checked in `tests/product/test_measurements_tab.py`.
 
-## F1: IDR image 6001240 (preferred, blocked)
+## F1: IDR image 6001240
 
 - Reference: `idr:6001240`; study idr0062A.
-- Preferred OME-Zarr URL:
-  `https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr`
-- Blocker recorded on 2026-12-09 from the development machine:
+- OME-Zarr URL (since 2026-12-18):
+  `https://livingobjects.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr`
+- Live record 2026-12-18 (`bia inspect` and `bia segment idr:6001240 --channel 0
+  --z mid --engine cellpose --json`, Windows CPU): NGFF 0.4 `czyx`, 2 channels
+  (`LaminB1`, `Dapi`), 236 × 275 × 271 at level 0 with levels 1 and 2 (about 2×
+  and 4×), uint16, pixel size 0.3603981534640209 µm in x and y and
+  0.5002025531914894 µm in z. Acceptance plane: t 0, c 0 (`LaminB1`), z 118
+  (mid), level 0, 275 × 271 px, array SHA-256
+  `7eadd3fa366d9b01c9129cab96a014af5f31d5a2b3ffb9a45fc1ea8f53c6cd6f`. Cellpose
+  `nuclei` finds 11 objects in 20.9 s of job time; `bia reproduce` gives the same
+  label SHA-256 `29c2c1c16746e0108eceded07ee4772885f08b1e21b1bd26730a62c937b0b8cf`.
+- Why the host changed: EMBL-EBI now serves the IDR bucket from
+  `livingobjects.ebi.ac.uk` under the same keys, and the IDR OME-NGFF sample
+  catalogue (`https://idr.github.io/ome-ngff-samples/`) links there. The former
+  host `uk1s3.embassy.ebi.ac.uk` (193.62.54.231) answers ping, but TCP 443 is
+  refused both from the development machine and from an independent network,
+  so the outage is on the server side, not local. It stays on the default
+  allow-list so saved `zarr:` references still validate.
+- History. Blocker recorded on 2026-12-09 from the development machine:
   `uk1s3.embassy.ebi.ac.uk:443` refuses the TCP connection (WinError 10061) and
   `idr.openmicroscopy.org` serves an expired TLS certificate. The OME mirror
   `https://minio-dev.openmicroscopy.org/idr/v0.4/idr0062A/6001240.zarr` also
@@ -110,7 +126,8 @@ the measured results are in the
   operating-system trust store and the IDR metadata API answers; the pixel
   host `uk1s3.embassy.ebi.ac.uk:443` still refuses TCP. Re-checked on
   2026-12-14 (task_0010 walkthrough): `bia inspect idr:6001240 --json` returns
-  `SOURCE_UNREACHABLE` "Could not reach uk1s3.embassy.ebi.ac.uk.".
+  `SOURCE_UNREACHABLE` "Could not reach uk1s3.embassy.ebi.ac.uk.". Resolved 2026-12-18 by
+  the host change above.
 - Licence, quoted from the IDR study annotations of project 801 (idr0062,
   `https://idr.openmicroscopy.org/webclient/api/annotations/?type=map&project=801`,
   read 2026-12-15): "License: CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",

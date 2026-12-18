@@ -30,7 +30,7 @@ env:
   F1_REF: idr:6001240
   # The hosts the IDR source reads (src/bioimage_agent/sources/idr.py).
   IDR_API: https://idr.openmicroscopy.org
-  IDR_ZARR: https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4
+  IDR_ZARR: https://livingobjects.ebi.ac.uk/idr/zarr/v0.4
 
 jobs:
   idr:

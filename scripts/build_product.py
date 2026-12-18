@@ -3,10 +3,11 @@
 ``build.bat`` (generated from ``docs/project-entrypoints.json``), ``build.sh``
 and CI call this script. It runs, in order and from the project root:
 
-1. ``uv sync --frozen --extra tracking --extra napari``
-                                             Python environment from ``uv.lock`` with the MLflow and
-                                             napari (Qt) extras, so the napari layer test runs locally;
-                                             CI installs ``--extra tracking`` only and skips that test
+1. ``uv sync --frozen --extra tracking --extra napari --extra microscope``
+                                             Python environment from ``uv.lock`` with the MLflow,
+                                             napari (Qt) and vendor-reader extras, so the napari layer
+                                             and Bio-Formats tests run locally; CI installs
+                                             ``--extra tracking`` only and skips or adapts them
 2. ``pnpm install --frozen-lockfile`` (web/)  web dependencies from ``pnpm-lock.yaml``
 3. ``node web/scripts/check-catalogs.mjs``    English and Russian catalogs parse and match
 4. ``ruff check ...``                         lint of the product sources and scripts
@@ -137,8 +138,8 @@ def plan(root: Path, uv: str, pnpm: str, node: str) -> list[Step]:
     tool = (uv, "run", "--frozen", "--no-sync")
     return [
         Step(
-            "Python environment (uv sync --frozen --extra tracking --extra napari)",
-            (uv, "sync", "--frozen", "--extra", "tracking", "--extra", "napari"),
+            "Python environment (uv sync --frozen --extra tracking --extra napari --extra microscope)",
+            (uv, "sync", "--frozen", "--extra", "tracking", "--extra", "napari", "--extra", "microscope"),
             root,
         ),
         Step("Web dependencies (pnpm install --frozen-lockfile)", (pnpm, "install", "--frozen-lockfile"), web),

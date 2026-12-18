@@ -85,4 +85,26 @@ VM RAM, then:
   backend works;
 - the kind Job via `deploy/overlays/kind`;
 - move this card to `done/`.
+Re-run 2026-12-18 (`docs/evidence/deploy_task_0008.md`, section 8). The
+owner freed the build cache, raised the VM to 16 GB RAM, and deferred a GPU
+run inside a container to a later version. Results:
+- `bioimage-agent:cpu` (2.32 GB) and `bioimage-agent:cuda` (6.99 GB, torch
+  2.15.0+cu132) are built.
+- The CUDA build had a defect and could never have succeeded: `.dockerignore`
+  dropped `docker/cuda/requirements-cu132.txt`. Fixed.
+- The Job's two containers (read-only, non-root, `--network none`) ran in
+  both images: F2 gives 36 objects with identical label SHA-256.
+- A privacy scan of both images found no personal data.
+- The gate's environment now includes the `microscope` extra, and the
+  Java-missing test also covers an install without it (as in CI).
+
+Still open:
+1. The live kind run waits for the owner's approval to download `kind` and
+   `kindest/node`.
+2. The CI jobs run on the first push (task_0003).
+3. The containerised GPU run is deferred to a later version.
+
+Retry signal: approval of the kind download, then the cluster run via
+`deploy/overlays/kind` (tag the fresh `cpu` image as `ci`), then move this
+card to `done/`.
 NO_PRIMARY_PROGRESS_CYCLES: 0

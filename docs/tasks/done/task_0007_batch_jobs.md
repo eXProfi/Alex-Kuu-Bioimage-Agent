@@ -1,7 +1,7 @@
 # task_0007 — Batch an IDR dataset with cancel and resume
 
 ## Status
-blocked
+done
 
 ## Goal
 Segment many images as one bounded job with per-item status, partial-failure
@@ -70,3 +70,15 @@ works). Owner: EMBL-EBI. Retry signal: TCP 443 accepted; then run
 experimentA datasets hold 3, 11, 3, 4 and 1 images, so pick another study),
 with one forbidden ref added, and record the summary here.
 NO_PRIMARY_PROGRESS_CYCLES: 0
+
+Unblocked and closed 2026-12-18 (`docs/evidence/batch_task_0007.md`, "Live
+re-run 2026-12-18"). The IDR pixel host moved to `livingobjects.ebi.ac.uk`,
+and the product now reads from it. Live run: `bia batch --dataset 7754`
+completes as `partial` with 2 runs (11 and 6 objects) and 9 structured
+`SOURCE_INVALID` items ("no public OME-Zarr"); the same idempotency key
+returns the same batch and runs nothing new. Acceptance deviation, recorded:
+the IDR object store holds OME-Zarr only for selected images (2 of 11 in
+dataset 7754, none in the other datasets probed), so no IDR dataset offers 20
+readable images. The 20-item, cancel and resume acceptance therefore stays
+proven on the pinned b20 set, and the IDR part on dataset 7754.
+

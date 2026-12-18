@@ -1,4 +1,4 @@
-# Allow-list build context for docker/Dockerfile.cpu: only the files the image
+# Allow-list build context for docker/Dockerfile.cpu and docker/Dockerfile.cuda: only the files the image
 # is built from are sent to the builder. Everything else (agent state, caches,
 # local environments, run stores, design assets, secrets) stays out.
 *
@@ -11,6 +11,8 @@
 !LICENSE.*
 !src/
 !web/
+# The CUDA layer lock that docker/Dockerfile.cuda installs (unused by the CPU image).
+!docker/cuda/requirements-cu132.txt
 
 # Build outputs and caches inside the allowed directories.
 **/__pycache__/

@@ -1090,11 +1090,26 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return args
 
 
+def redact_local_paths(text: str, roots: Sequence[tuple[str, str]]) -> str:
+    """``text`` with each local root (plain, forward-slash and JSON-escaped spellings) replaced by its label.
+
+    The transcript is published as evidence; absolute paths would reveal the user name and
+    folder layout of the machine that ran it. Byte sizes in the report stay as measured.
+    """
+    for root, label in roots:
+        for spelling in {root, root.replace("\\", "/"), root.replace("\\", "\\\\")}:
+            if len(spelling) > 3:
+                text = text.replace(spelling, label)
+    return text
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     report = anyio.run(run, args)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    text = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+    roots = [(str(Path.cwd().resolve()), "<repo>"), (str(Path.home()), "<home>")]
+    args.out.write_text(redact_local_paths(text, roots), encoding="utf-8")
     for step in report["steps"]:
         largest = max((e["response_bytes"] for e in step["exchanges"]), default=0)
         print(

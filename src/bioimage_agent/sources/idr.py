@@ -16,7 +16,9 @@ from .ngff import text
 from .refs import ParsedRef, allowed_host
 
 _API = "https://idr.openmicroscopy.org"
-_ZARR = "https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4"
+# EMBL-EBI moved the IDR object store from uk1s3.embassy.ebi.ac.uk (TCP 443 refused since
+# December 2026) to livingobjects.ebi.ac.uk under the same bucket paths.
+_ZARR = "https://livingobjects.ebi.ac.uk/idr/zarr/v0.4"
 _STUDY = re.compile(r"\b(idr[0-9]{4})([a-z])?(?![a-z0-9])", re.IGNORECASE)
 _LETTER = re.compile(r"\b(?:experiment|screen)[ _/-]*([a-z])(?![a-z0-9])", re.IGNORECASE)
 

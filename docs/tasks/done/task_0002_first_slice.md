@@ -3,7 +3,7 @@
 Design task: implementation
 
 ## Status
-blocked
+done
 
 ## Goal
 Deliver the first real vertical slice: in the Studio Overview a scientist opens
@@ -167,7 +167,7 @@ Evidence (2026-12-09, Windows 10, 8 torch threads, CPU only):
 | 3 | `bia segment` on the F1-S reference with `--t 0 --channel 1 --z mid --level 2 --engine cellpose`: 167 objects, 36 s wall (segment 26.8 s, fetch 1.3 s) on 512 × 583 px; five artifacts present; manifest validates against `schemas/run.schema.json`. |
 | 4 | `tifffile`: labels (512, 583) uint16, OME PhysicalSizeX/Y 0.5799687709 µm = manifest; `pandas`: 167 rows × 28 columns; `area_um2 == area_px × px.x × px.y` exactly for 167/167 rows; artifact SHA-256 values match the manifest. |
 | 5 | `bia reproduce`: identical label SHA-256 for F1-S (`f1066c9e…e4e5f`) and F2 Cellpose (`19321f9a…fa6c`). |
-| 6 | `run.bat --no-browser --port 8766` from `…\Проект с пробелами\` (junction to the project) with cwd `<home>`: ready in 4 s, `/` 200, status names that path's interpreter. Browser opening after readiness: `test_cli.py` drives a real server with a recorded `webbrowser.open`. Screenshots `docs/evidence/images_task_0002_en.png` and `_ru.png` (1920 × 1080 viewport, F1-S run) viewed; deviations below. Engineering toggle and Ctrl+K: e2e test passes. |
+| 6 | `run.bat --no-browser --port 8766` from `…\Проект с пробелами\` (junction to the project) with the user's home folder as the working directory: ready in 4 s, `/` 200, status names that path's interpreter. Browser opening after readiness: `test_cli.py` drives a real server with a recorded `webbrowser.open`. Screenshots `docs/evidence/images_task_0002_en.png` and `_ru.png` (1920 × 1080 viewport, F1-S run) viewed; deviations below. Engineering toggle and Ctrl+K: e2e test passes. |
 | 7 | e2e: object click highlights inspector and table row; `2` toggles labels; arrow keys move Z; axe-core: no serious or critical violations in en and ru. |
 | 8 | e2e: Run segmentation twice → first job shows stage progress and succeeds, Cancel on the second ends it `cancelled`. |
 | 9 | `scripts/mcp_smoke.py` against the absolute `run-mcp.bat` (bridged to the running server) → `docs/evidence/mcp_smoke_task_0002.json`, and against `docker run -i --rm bioimage-agent:cpu mcp --transport stdio` → `docs/evidence/mcp_smoke_task_0002_docker.json`: 14/14 steps each; initialize 650 B, tools/list 5269 B, overview ≤ 3584 B, filtered measurements 8942 B, overlay ≤ 414 KB; `INVALID_ARGUMENT`, `SOURCE_FORBIDDEN`, path escape and a cancelled job recorded; 167 objects in both. e2e: a foreign client's `initialize` appears in the MCP Console without reload. |
@@ -206,3 +206,24 @@ not applied to requests, misleading `bia segment --no-wait` removed, CLI start
 path, third-party warnings in CLI output, HTTP client log noise.
 
 NO_PRIMARY_PROGRESS_CYCLES: 0
+
+Unblocked and closed 2026-12-18. The cause was a host move, not the local
+network: EMBL-EBI now serves the IDR bucket from `livingobjects.ebi.ac.uk`
+under the same keys, while `uk1s3.embassy.ebi.ac.uk` refuses TCP 443 from an
+independent network too. The IDR source now resolves to
+`https://livingobjects.ebi.ac.uk/idr/zarr/v0.4/{study}/{id}.zarr` (the old
+host stays on the allow-list so saved `zarr:` references still validate).
+Live results on F1, Windows CPU:
+- Item 1: URL, level 0, plane t 0 / c 0 / z 118, array SHA-256
+  `7eadd3fa…c6cd6f` and the CC BY 4.0 licence are recorded in
+  `tests/fixtures/README.md`.
+- Item 2: `bia inspect idr:6001240 --json` gives `czyx`, channels `LaminB1`
+  and `Dapi`, 236 × 275 × 271 with three levels, 0.3604 µm × 0.5002 µm z, as
+  in the NGFF metadata the IDR viewer uses.
+- Item 3: `bia segment idr:6001240 --channel 0 --z mid --engine cellpose
+  --json` succeeds with 11 objects; the job takes 20.9 s (Cellpose 20.1 s) on
+  275 × 271 px, and the manifest validates against `schemas/run.schema.json`.
+- Item 4: the labels are (275, 271) uint16 with OME pixel size 0.3604 µm; the
+  CSV has 11 rows, and `area_um2 == area_px × pixel_area` holds for 11/11.
+- Item 5: `bia reproduce` gives the identical label SHA-256 `29c2c1c1…b8cf`.
+

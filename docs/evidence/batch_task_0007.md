@@ -164,13 +164,43 @@ EMBL-EBI S3 endpoint (refused from this network). Summary:
 `batch_task_0007_idr7754_summary.json`; Studio view:
 `batch_task_0007_idr_unreachable.png`.
 
-**Remaining external gate.** A 20-image batch whose pixels come from IDR (the
-card's literal "20-image batch from one IDR dataset") cannot run here: every
-pixel read is refused by `uk1s3.embassy.ebi.ac.uk`. Owner: network path to
+**Former external gate (resolved 2026-12-18, see the live re-run below).** A
+20-image batch whose pixels come from IDR (the card's literal "20-image batch
+from one IDR dataset") could not run here: every pixel read was refused by
+`uk1s3.embassy.ebi.ac.uk`. Owner: network path to
 EMBL-EBI S3. Retry signal: the TCP probe above connects; then
 `bia batch --dataset 7754` (11 images) or `--query idr-dataset:<id>` on a
 dataset with ≥ 20 images. idr0062 experimentA has no dataset with 20 images
 (3/11/3/4/1), so the 20-image acceptance uses the pinned BBBC039 b20 set.
+
+### Live re-run 2026-12-18 on the new EMBL-EBI host
+
+EMBL-EBI now serves the IDR bucket from `livingobjects.ebi.ac.uk` under the
+same keys; `uk1s3.embassy.ebi.ac.uk` still refuses TCP 443, also from an
+independent network, so the outage was on the server side (details in the
+[fixture register](../../tests/fixtures/README.md#f1-idr-image-6001240)). With
+the product pointed at the new host:
+
+```
+$ bia batch --dataset 7754 --engine cellpose --idempotency-key live-idr7754-20261218 --json   (36 s, exit 3)
+batch_20261218T173519Z_a6a56218: state partial, 11 items: 2 succeeded, 9 failed
+idr:6001240  succeeded  11 objects  16.4 s
+idr:6001247  succeeded   6 objects   1.1 s
+idr:6001241 … 6001250 (9 items)  failed  SOURCE_INVALID "IDR image has no public OME-Zarr; use a zarr: URL"
+```
+
+The same command again (same key, 7 s) returns the same batch ID with the
+same counts; the two succeeded items keep their run IDs and no new run is
+written. Summary: `batch_task_0007_idr7754_live_summary.json`.
+
+**What IDR holds.** The IDR object store carries OME-Zarr only for selected
+images, not whole datasets: 2 of the 11 images of dataset 7754 answer at
+`v0.4/idr0062A/<id>.zarr`, and none of the first images of datasets 6664
+(idr0052A, 3 images), 6651 (idr0052B, 5) and 15101 (idr0101A, 4). The IDR
+OME-NGFF sample catalogue lists at most three images per study. No IDR dataset
+therefore offers 20 images with public pixels, so the card's 20-image part
+stays proven on the pinned b20 set (section 1), and the IDR part is proven
+live above: listing, per-item structured errors, completion and resume.
 
 ## 4. Studio: Batch & Jobs upper half against `panel_batch_deploy_v1.png`
 
@@ -235,7 +265,8 @@ listed with their `t c z y x` shape; volumetric segmentation is not attempted.
 ## Files
 
 `batch_task_0007_b20_summary.json`, `batch_task_0007_b20_summary.csv`,
-`batch_task_0007_idr7754_summary.json`, `mcp_smoke_task_0007.json`,
+`batch_task_0007_idr7754_summary.json`, `batch_task_0007_idr7754_live_summary.json`,
+`mcp_smoke_task_0007.json`,
 `batch_task_0007_studio.png`, `batch_task_0007_studio_ru.png`,
 `batch_task_0007_idr_unreachable.png`, `batch_task_0007_walk_running.png`,
 `batch_task_0007_walk_cancelled.png`, `batch_task_0007_walk_resumed.png`.

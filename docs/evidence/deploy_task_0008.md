@@ -16,7 +16,7 @@ here.
 
 | Card acceptance | Result | Proof |
 |---|---|---|
-| CUDA image segments F1 in ≤ 5 s on the RTX 3090 (hypothesis) | **Partly met.** In a warm process the F1-S acceptance plane (level 2, 512 × 583) takes 2.2 s per job (Cellpose 1.5 s). A fresh process needs 27–34 s, because CUDA initialisation and model loading dominate. The CUDA *image* itself was not built here (see "Not provable here"); the timing uses the same pinned versions (Windows wheels) as the image's Linux layer, not the image's own manylinux files. | Section 1, `deploy_task_0008_gpu_timing.json` |
+| CUDA image segments F1 in ≤ 5 s on the RTX 3090 (hypothesis) | **Partly met.** In a warm process the F1-S acceptance plane (level 2, 512 × 583) takes 2.2 s per job (Cellpose 1.5 s). A fresh process needs 27–34 s, because CUDA initialisation and model loading dominate. The timing uses the same pinned versions (Windows wheels) as the image's Linux layer. The CUDA *image* was built on 2026-12-18 and segments F2 on the CPU with labels identical to the CPU image; a GPU run inside a container is deferred to a later version by owner decision (Docker Desktop has no GPU backend here). | Sections 1 and 8, `deploy_task_0008_gpu_timing.json` |
 | kind in CI runs the Kubernetes Job; the job log shows a succeeded run | **Wired, not run here.** The CI job `kubernetes` exists, and its log check was exercised on a real pod-equivalent log. A kind cluster cannot run on this machine's Docker VM, and the workflow has never run on GitHub (the project has no GitHub remote). The Job's container contract was proven by running the same command under the same security settings in Docker. | Section 2 |
 | `apptainer build` from the CPU image gives a SIF that runs `bia segment` on F2 | **Met.** A 755 MB SIF was built from `bioimage-agent:cpu`; `segment` on F2 succeeded with 36 objects. | Section 3 |
 | sbatch script syntax-checked | **Met.** `bash -n` returns 0, and shellcheck v0.11.0 reports no findings. | Section 4 |
@@ -301,7 +301,77 @@ The prune walk checks the results against the API:
 - After Delete, the parent and the child remain and every other old run is
   gone.
 
+## 8. Live image builds (2026-12-18)
+
+The owner freed 28.7 GB of Docker build cache and raised the Docker Desktop VM
+to 16 GB RAM (14 CPUs, Hyper-V backend, engine 24.0.5). The owner also
+decided that a containerised GPU run (a GPU backend for Docker, the server
+variant) is deferred to a later version.
+
+### Builds
+
+| Image | Command | Result |
+|---|---|---|
+| `bioimage-agent:cpu` | `docker build -f docker/Dockerfile.cpu -t bioimage-agent:cpu .` | built, 2.32 GB (dependency layers cached: 118 s) |
+| `bioimage-agent:cuda` | `docker build -f docker/Dockerfile.cuda -t bioimage-agent:cuda .` | built, 6.99 GB, 627 s from a cold cache; torch 2.15.0+cu132, `torch.version.cuda` 13.2 |
+
+**Defect found and fixed.** The CUDA build had never run, and it could not
+succeed: `.dockerignore` allow-lists only `src/`, `web/` and the project files,
+so `COPY docker/cuda/requirements-cu132.txt` failed with "not found". The
+allow-list now includes that lock file; the CPU image does not copy it.
+
+**Disk.** The CUDA build needs about 22 GB at its peak (the uv wheel cache,
+the CUDA virtual environment in the build stage and its copy in the runtime
+stage). The VM disk is 63 GB and shares space with other projects' images
+and volumes. A first attempt ran out of space. After this project's stale
+images and its own build cache were removed, the build passed and never had
+less than 9 GB free. The disk cannot grow at present: the VM disk file is on
+a host drive with 18 GB free.
+
+### The Job's containers in both images
+
+The same pod-equivalent run as in section 2, with each image and its own
+named volumes: `--read-only`, `--user 10001:10001`, `--cap-drop ALL`,
+`--security-opt no-new-privileges`, `--network none`, tmpfs for `/tmp`,
+`/home/bia` and `/models`, and the Job environment with `BIA_OFFLINE=true`
+and `BIA_DEVICE=auto`.
+
+| Image | init `demo-data` | `segment file:demo/f2_synthetic.ome.tif --engine cellpose` | Labels SHA-256 |
+|---|---|---|---|
+| `cpu` | exit 0 | exit 0 in 32 s, succeeded, 36 objects, torch 2.15.0+cpu | `099f3227ffa3cf80…` |
+| `cuda` | exit 0 | exit 0 in 32 s, succeeded, 36 objects, torch 2.15.0+cu132 on the CPU (no GPU in the VM) | `099f3227ffa3cf80…` |
+
+Both images give the same labels byte for byte. The count equals the native,
+SIF and earlier image runs on F2.
+
+### Privacy scan of both images
+
+Published images must not carry personal data. For both images, the image
+metadata (`docker image inspect`), the layer history (`docker history
+--no-trunc`) and the whole file system (every text file except `/proc`,
+`/sys` and `/dev`) were searched case-insensitively for the development
+machine's user-profile path, its workspace folder names, the clean-desk
+scratch folder, the owner's personal e-mail address and the owner's account
+name. Metadata: 0 hits. History: 0 hits. File system: one file in each image,
+`pygments/lexers/apdlexer.py`, where the ANSYS keyword `EXPROFILE` matches
+the account name case-insensitively. That is a false positive. The build
+context allow-list keeps agent state, caches and local paths out of the
+images.
+
+### Still open
+
+- The kind cluster run needs the `kind` binary and the `kindest/node` image,
+  two downloads from the official kubernetes-sigs release. They wait for the
+  owner's approval. The Job's containers are proven above.
+- The CI `docker` and `kubernetes` jobs run on the first GitHub push (task_0003
+  and task_0010 publication gate).
+- A GPU run inside a container is deferred to a later version (owner decision,
+  2026-12-18).
+
 ## Not provable here (external reasons)
+
+As recorded on 2026-12-10. Section 8 resolves the CUDA build and the
+`Dockerfile.cpu` rebuild.
 
 - **CUDA image build** (`docker build -f docker/Dockerfile.cuda`). The Docker
   Desktop VM has a 63 GB disk with 2.2 GB free, and its build cache holds

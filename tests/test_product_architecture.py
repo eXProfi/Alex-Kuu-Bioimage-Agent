@@ -132,7 +132,7 @@ class BuildProductTests(unittest.TestCase):
     def test_plan_matches_contract(self):
         steps = bp.plan(PROJECT, "uv", "pnpm", "node")
         rendered = [" ".join(s.argv) for s in steps]
-        self.assertEqual(rendered[0], "uv sync --frozen --extra tracking --extra napari")
+        self.assertEqual(rendered[0], "uv sync --frozen --extra tracking --extra napari --extra microscope")
         self.assertEqual(rendered[1], "pnpm install --frozen-lockfile")
         self.assertEqual(steps[1].cwd, PROJECT / "web")
         self.assertTrue(rendered[2].endswith("check-catalogs.mjs"))

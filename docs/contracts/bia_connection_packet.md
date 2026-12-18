@@ -94,7 +94,8 @@ fsspec HTTP; TIFF/OME-TIFF via tifffile (OME `PhysicalSizeX/Y/Z` with units,
 series 0, pyramid levels from `series.levels`); PNG via Pillow (single level,
 no pixel size; RGB treated as 3 channels). IDR resolution: IDR JSON API
 `https://idr.openmicroscopy.org/api/v0/m/images/<id>/` → project/screen name →
-`https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/<idrNNNNX>/<id>.zarr`; cache the
+`https://livingobjects.ebi.ac.uk/idr/zarr/v0.4/<idrNNNNX>/<id>.zarr` (moved from
+`uk1s3.embassy.ebi.ac.uk` on 2026-12-18); cache the
 mapping and metadata JSON under `<cache_dir>/sources/`. Remote reads time out
 (10 s connect, 60 s total per chunk) → `SOURCE_UNREACHABLE`. Size limits:
 plane larger than `max_plane_side` on any axis or `h*w*4 > max_plane_bytes`

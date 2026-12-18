@@ -18,10 +18,13 @@ from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEFAULT_ALLOWED_HOSTS: tuple[str, ...] = (
-    # IDR public OME-Zarr (EMBL-EBI Embassy S3) and the IDR web API used to resolve image IDs.
+    # IDR public OME-Zarr (EMBL-EBI object store) and the IDR web API used to resolve image IDs.
+    # livingobjects.ebi.ac.uk serves the IDR bucket now; the former Embassy S3 host stays
+    # allowed so `zarr:` references saved with it still validate.
+    "livingobjects.ebi.ac.uk",
     "uk1s3.embassy.ebi.ac.uk",
     "idr.openmicroscopy.org",
-    # Allen Cell public OME-Zarr bucket: the documented F1 substitute while IDR is unreachable.
+    # Allen Cell public OME-Zarr bucket: the documented F1-S substitute.
     "allencell.s3.amazonaws.com",
 )
 

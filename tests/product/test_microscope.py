@@ -9,6 +9,7 @@ needs a process whose environment has no Java at all.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -167,7 +168,11 @@ def test_missing_java_is_reader_unavailable_and_other_formats_continue(tmp_path:
     result = _run(home, refs, env)
     oir = result["file:nojava/sample.oir"]
     assert oir["error"] == "READER_UNAVAILABLE"
-    assert "Java" in oir["message"] and "JAVA_HOME" in (oir["recovery"] or "")
+    if importlib.util.find_spec("bioio_bioformats") is None:
+        # Without the `microscope` extra (CI's test job) the reader itself is reported missing.
+        assert "not installed" in oir["message"]
+    else:
+        assert "Java" in oir["message"] and "JAVA_HOME" in (oir["recovery"] or "")
     if have_native:
         for ref in native:
             assert "error" not in result[ref], result[ref]

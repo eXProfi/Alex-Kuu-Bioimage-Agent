@@ -297,6 +297,6 @@ def test_idr_study_from_the_webclient_image_record(settings: Settings, monkeypat
 
     monkeypatch.setattr(idr, "get_json", fake_get_json)
     url, details = resolve_idr(parse_ref("idr:6001240"), settings.model_copy(update={"offline": False}))
-    assert url == "https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr"
+    assert url == "https://livingobjects.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr"
     assert details["study"] == "idr0062A" and details["name"] == "B1_C1.tif"
     assert requested == list(responses)

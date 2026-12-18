@@ -12,8 +12,9 @@ abstract: >-
   measurement table, an overlay and a provenance manifest that reproduces to
   an identical label hash.
 authors:
-  - given-names: Alex
-    family-names: Kuu
+  - given-names: Oleksii
+    family-names: Akhrimenko
+    alias: Alex Kuu
 version: 0.1.0
 license: MIT
 keywords:

@@ -77,7 +77,7 @@ label hash.
 | **Containers and deployment** | CPU image with baked, SHA-256-pinned Cellpose weights and the bioimage.io model `affable-shark`; CUDA image; Kubernetes Job with a kind overlay; Apptainer definition and SLURM script; GitHub Actions CI with in-container smoke tests and an SBOM |
 
 The Images workspace on the substitute F1 image
-([task_0002 evidence](docs/tasks/active/task_0002_first_slice.md#result)):
+([task_0002 evidence](docs/tasks/done/task_0002_first_slice.md#result)):
 
 <img src="docs/evidence/images_task_0002_en.png" width="900" alt="Images workspace of the Studio with a Cellpose run on the Allen Cell field">
 
@@ -213,7 +213,7 @@ run.bat
 ```
 
 `build.bat` runs [`scripts/build_product.py`](scripts/build_product.py):
-`uv sync --frozen --extra tracking --extra napari`, `pnpm install
+`uv sync --frozen --extra tracking --extra napari --extra microscope`, `pnpm install
 --frozen-lockfile`, the English/Russian catalog check, `ruff check`, `ruff
 format --check`, ESLint, `pytest`, `vitest` and the web build into `web/dist`.
 The first failing step stops the build with its exit code. `run.bat` starts
@@ -255,8 +255,10 @@ sbatch --export=ALL,BIA_REF=file:demo/f2_synthetic.ome.tif,BIA_DEMO_DATA=1,BIA_S
 Both images use the volumes `/runs`, `/data` and `/models`. The CUDA image adds
 the hash-locked PyTorch 2.15.0+cu132 layer
 (`docker/cuda/requirements-cu132.txt`, checked against `uv.lock` by
-`scripts/lock_cuda_layer.py --check`). The CUDA image has not been built yet
-(see [Limitations](#limitations-and-open-owner-gates)).
+`scripts/lock_cuda_layer.py --check`). Both images were built on 2026-12-18
+(CPU 2.32 GB, CUDA 6.99 GB). Without a GPU, they segment F2 offline to the
+same labels byte for byte
+([deploy evidence](docs/evidence/deploy_task_0008.md#8-live-image-builds-2026-12-18)).
 
 ## Connect an MCP host
 
@@ -326,7 +328,7 @@ file.
 **First vertical slice on a real OME-Zarr image (F1-S).** Cellpose found 167
 nuclei in 36 s on CPU. tifffile read the labels and pandas read 167 rows × 28
 columns, with `area_um2 = area_px × pixel area` exactly for every row
-([task_0002 card](docs/tasks/active/task_0002_first_slice.md#result)). Claude
+([task_0002 card](docs/tasks/done/task_0002_first_slice.md#result)). Claude
 Code, as MCP host over `run-mcp.bat`, answered "167 nuclei larger than 30 µm²,
 71 larger than 200 µm² off the border". Plain pandas recomputed both numbers
 ([NL session](docs/evidence/nl_session_task_0002.md)). The walkthrough of this
@@ -416,26 +418,25 @@ outcome card. The release notes are in
 
 ## Limitations and open owner gates
 
-- **IDR pixel data is unreachable from the development network.**
-  `uk1s3.embassy.ebi.ac.uk:443` refuses TCP; on 2026-12-14 `bia inspect
-  idr:6001240` still returned `SOURCE_UNREACHABLE`. The IDR metadata API
-  works. The IDR source implements NGFF 0.4 and stays the default example,
-  but every F1 result above uses the documented substitute F1-S
-  ([fixture register](tests/fixtures/README.md)). The IDR batch of task_0007
-  waits for the same host.
+- **Most F1 results use the substitute F1-S.** Until 2026-12-18 the IDR pixel
+  host `uk1s3.embassy.ebi.ac.uk` refused connections. EMBL-EBI now serves the
+  same bucket from `livingobjects.ebi.ac.uk`, and the product reads from it.
+  The live IDR results are recorded in the
+  [fixture register](tests/fixtures/README.md#f1-idr-image-6001240): image
+  6001240, 11 nuclei, reproducible label hash. The earlier screenshots and
+  timings stay on F1-S. IDR publishes OME-Zarr only for selected images (2
+  of 11 in dataset 7754); the other images return `SOURCE_INVALID` "no public
+  OME-Zarr".
 - **GitHub CI has never run.** The workflows exist, and the commands of each
   job were executed locally. The project has no GitHub repository yet, so the
   first green run, its artifacts and the GHCR images need the owner's approval
   ([owner checklist](docs/release/OWNER_PUBLISH_CHECKLIST.md)).
-- **The local CPU image predates later cards.** The `bioimage-agent:cpu` image
-  on the development machine was built on 2026-12-10, before tasks 0005–0015.
-  It segments correctly but exposes only 6 of the 10 MCP tools and none of the
-  newer tabs. Rebuilding it needs more disk than the 2.2 GB free in the
-  Docker VM.
-- **No CUDA image and no containerised GPU run.** Docker Desktop on the
-  development machine has no GPU backend and too little VM disk. The GPU
-  timings above used the same pinned PyTorch build natively. The kind
-  Kubernetes Job is wired into CI but has not run.
+- **No containerised GPU run yet.** The CUDA image builds and runs on the
+  CPU, but Docker Desktop on the development machine has no GPU backend. A GPU
+  run inside a container is planned for a later version; the GPU timings above
+  used the same pinned PyTorch build natively. The kind Kubernetes Job is
+  wired into CI and its containers were run under the Job's security settings
+  in Docker, but no cluster has run it yet.
 - **Paid provider not called.** The Anthropic provider of the Assistant is
   tested only against recorded reply shapes. A live call needs the owner's
   key and approval.

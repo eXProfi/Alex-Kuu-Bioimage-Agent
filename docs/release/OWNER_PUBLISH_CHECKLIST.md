@@ -21,22 +21,17 @@ IMAGE=ghcr.io/$(echo "$OWNER/$REPO" | tr '[:upper:]' '[:lower:]')   # what the C
 
 These are decisions, not commands to run blindly.
 
-1. **Commit author identity.** All 27 commits carry the same author name and a
-   personal e-mail address (`git log --format='%an <%ae>' | sort -u`). Pushing
-   publishes both. Choose one:
-   - accept it;
-   - or rewrite the history before the first push with a mailmap
-     (`git filter-repo --mailmap my.mailmap`, a separate tool; this rewrites
-     every commit ID and needs the owner's decision);
-   - and for future commits use the GitHub no-reply address
-     (`git config user.email <id>+<login>@users.noreply.github.com`).
-2. **Local paths in evidence.** Eight evidence JSON files and one task card
-   contain absolute Windows paths of the development machine, which show the
-   Windows user name and the folder layout:
-   `git grep -l -i -E 'C:(\\\\|\\|/)Users|f:(\\\\|\\|/)workspace'`. No secret was
-   found; the only key-like string is the test dummy
-   `sk-ant-test-not-a-real-key-…` in `tests/product/test_agent.py`. Keep the
-   paths, or redact them in a commit before the push.
+1. **Commit author identity.** Decided 2026-12-18: the history was rewritten
+   before the first push. Every commit keeps the author name and now carries
+   the GitHub no-reply address `114214417+eXProfi@users.noreply.github.com`;
+   the repository's `user.email` is set to it for future commits. Check:
+   `git log --all --format='%an <%ae>' | sort -u`.
+2. **Local paths in evidence.** Decided 2026-12-18: absolute paths of the
+   development machine were replaced in every commit by `<repo>`, `<home>` and
+   `<scratch>`. Check that this prints nothing:
+   `git grep -I -l -i -E 'users[\\/]+alex|embl[_]work' $(git rev-list --all)`.
+   No secret was found; the only key-like string is the test dummy
+   `sk-ant-test-not-a-real-key-…` in `tests/product/test_agent.py`.
 3. **Repository contents.** The engineering tooling (`.agents/`, `.claude/`,
    `rules/`, `tools/deepseek-worker/` with its wheel, `third_party/caveman/`)
    becomes public too. Its licences are listed in
@@ -44,12 +39,10 @@ These are decisions, not commands to run blindly.
 4. **README placeholders.** Once the repository name is fixed, replace
    `OWNER` in the README's clone URL and image name, then commit:
    `sed -i -e "s#github.com/OWNER/Alex-Kuu-Bioimage-Agent#github.com/$OWNER/$REPO#" -e "s#ghcr.io/OWNER/alex-kuu-bioimage-agent#$IMAGE#" README.md`.
-5. **Optional local rebuild.** The local `bioimage-agent:cpu` image predates
-   tasks 0005–0015. Rebuilding it, and building the CUDA image, needs at least
-   15 GB free in the Docker VM. `docker builder prune` would reclaim about
-   21 GB of build cache, but it also removes other projects' caches, so that
-   is the owner's decision. CI builds the published image from the tag either
-   way.
+5. **Local images.** Rebuilt on 2026-12-18 (`bioimage-agent:cpu`,
+   `bioimage-agent:cuda`); see the
+   [task_0008 evidence](../evidence/deploy_task_0008.md). CI builds the
+   published images from the tag either way.
 
 ## 1. Create the repository — **requires owner approval**
 
