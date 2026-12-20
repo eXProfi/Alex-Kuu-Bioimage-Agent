@@ -160,6 +160,22 @@
       "title": "Held Out",
       "type": "integer"
     },
+    "held_out_examples": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/ClassifierExample"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The separate held-out set the metrics were computed on; null when a stratified share of the examples was held out",
+      "title": "Held Out Examples"
+    },
     "name": {
       "title": "Name",
       "type": "string"

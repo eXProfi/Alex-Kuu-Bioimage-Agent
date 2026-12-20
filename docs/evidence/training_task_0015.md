@@ -151,6 +151,171 @@ evidence images.
 | merged | 4 | 5 | 0 |
 | fragment | 1 | 1 | 1 |
 
+### New frozen protocol: larger example set split by image (2026-12-20)
+
+The project owner chose a larger labelled example set with a newly frozen
+protocol. This section was written and committed before the one held-out
+evaluation it describes. The classes, the labelling rule and the threshold
+are unchanged: `single`, `merged` and `fragment` as defined in the frozen
+thresholds above, and held-out accuracy ≥ **0.80**
+(`CLASSIFIER_ACCURACY_THRESHOLD`). The 38-example F3 check above is
+superseded and is not run again.
+
+**Pools, split by image.** The two pools share no image.
+
+| Pool | Ground-truth set | Images | Pin file (SHA-256) |
+|---|---|---:|---|
+| Building: example and model selection only | `f3b`: every name of BBBC039 `metadata/training.txt` (100) and `metadata/validation.txt` (50), then names 1-10 of `metadata/test.txt` (the F3 images) | 160 | `src/bioimage_agent/groundtruth/f3b_bbbc039.json` (`c3810ad0a74b0425e2be69b804fead4334e8b6401a4d686e921698631b15ec56`) |
+| Held-out: the final evaluation only | `f3h`: names 11-50 of `metadata/test.txt` (11-30 are the b20 images) | 40 | `src/bioimage_agent/groundtruth/f3h_bbbc039.json` (`ee1c7ca0fd90579423692e91538b098d4ac8ee194b9ac067e2a8b941735d59ab`) |
+
+The pins of the 10 F3 names and the 20 b20 names equal the earlier pin files.
+`bia fixtures fetch f3b` and `bia fixtures fetch f3h` verified all 400 files
+(about 148 MB). Every image was segmented through the product with Cellpose
+3.1.1.3 `nuclei` and its default parameters on the CPU (`bia eval --gt f3b
+--engine cellpose --segment-missing`, then the same for `f3h`). The two
+evaluations supplied the run of each image. Their segmentation F1@0.5 is
+0.952 (f3b) and 0.954 (f3h).
+
+**Labels.** `scripts/classifier_examples.py build` labels every Cellpose
+object from the ground-truth instance mask. An object is `merged` when it
+covers at least two ground-truth nuclei by at least 50 % of each nucleus's
+area (checked first). Otherwise it is `single` when one nucleus has IoU ≥ 0.5
+with it, and `fragment` when neither holds.
+
+**Original 127-object rule.** It can be established only in part. The
+builder of the old CSV was never committed, and no classifier record of it
+survives. On the 10 F3 images this labelling yields exactly 29 `merged` and
+11 `fragment` objects, the counts of the old CSV. So the old CSV held every
+`merged` and `fragment` object. How its 87 `single` objects were drawn from
+about 1,000 is not recorded. The `single` sampling below is therefore newly
+defined.
+
+**Selection rule**, applied unchanged to both pools before any training.
+Per image, it takes every `merged` and `fragment` object. It adds
+min(singles, 2 × (merged + fragment)) `single` objects, drawn without
+replacement. The generator is NumPy `default_rng`, seeded with the first 8
+bytes of SHA-256(`"0:<image name>"`). The `single` share is at most 2/3, below
+the required 0.685.
+
+| Pool | Images with examples | Detected single / merged / fragment | Selected single / merged / fragment | Examples | Majority baseline |
+|---|---:|---|---|---:|---:|
+| Building (f3b) | 140 of 160 | 17,166 / 308 / 180 | 976 / 308 / 180 | 1,464 | 0.6667 |
+| Held-out (f3h) | 33 of 40 | 4,155 / 69 / 39 | 216 / 69 / 39 | 324 | 0.6667 |
+
+Images without a `merged` or `fragment` object contribute no example.
+Example files (`run_id,label,class,image`; the run IDs belong to the run
+store that produced them; committed byte for byte):
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| [`training_task_0015_examples_f3b.csv`](training_task_0015_examples_f3b.csv) | 138,179 | `e542acbc48fd6008912fb9f0653d9861cca4f7bca7156cc143d10f1c84e5601d` |
+| [`training_task_0015_examples_f3h.csv`](training_task_0015_examples_f3h.csv) | 30,591 | `ef3140948f1219f8339be0306868866892e5f8fcc4cc142a803ee6d288799020` |
+
+**What `merged` means here.** This was measured on the building pool only,
+on 129 `merged` objects of its first 60 images. The smaller covered nucleus
+has a median area of 31 px. The object's best IoU with one nucleus has a
+median of 0.87. In 124 of the 129 objects, the small nucleus touches the
+large one. Most `merged` objects are one well-segmented nucleus plus a
+small adjacent annotated object, about 5 % of the object's area. This
+sets a ceiling for any object classifier under this labelling rule.
+
+**Model selection.** Only the 1,464 building examples were used. The method
+is `StratifiedGroupKFold` with 5 folds and image groups, repeated with
+seeds 0-9 (50 folds). The score is mean accuracy ± standard error over the
+folds. Features come from the product's own feature path. Declared rule:
+take the best mean. Among configurations within one standard error of it,
+take the one with the fewest changes to the classifier as it stood when
+selection began. A change is a feature added or removed, or a boosting
+setting changed; a tie goes to the higher mean.
+
+That starting classifier was 21 features, 100 iterations, learning rate
+0.05 and the support-based leaf size. Eleven candidate image descriptors
+were added to the product for this selection, in four exploratory rounds
+(39 scorings): opening loss, opened parts, protrusion ratio and protrusion
+count at an opening of 0.35 equivalent radii; opening loss and protrusion
+ratio at 0.5 radii; concavity count; intensity peaks; bright-spot ratio; dim
+share; and neighbour contact. The definitive grid below rescored every
+configuration in one run with the final code. Exploratory scores of the same
+configuration were identical. The two exploratory "every candidate" rows,
+with 5 and 8 candidates, scored 0.7757 and 0.7857. Reproduce it with
+`python scripts/classifier_examples.py cv <repo>/docs/evidence/training_task_0015_examples_f3b.csv`
+against a store that holds the runs.
+
+| # | Configuration (changes to the starting classifier) | Changes | CV accuracy |
+|---:|---|---:|---:|
+| 1 | starting classifier (production on 2026-12-20) | 0 | 0.7528 ± 0.0032 |
+| 2 | + opening_loss | 1 | 0.7735 ± 0.0027 |
+| 3 | + opened_parts | 1 | 0.7528 ± 0.0032 |
+| 4 | + defect_count | 1 | 0.7610 ± 0.0027 |
+| 5 | + peak_count | 1 | 0.7534 ± 0.0025 |
+| 6 | + bright_spot_ratio | 1 | 0.7499 ± 0.0027 |
+| 7 | + neighbour_contact | 1 | 0.7558 ± 0.0027 |
+| 8 | + protrusion_ratio | 1 | 0.7828 ± 0.0025 |
+| 9 | + opening_loss_wide | 1 | 0.7506 ± 0.0027 |
+| 10 | + protrusion_ratio_wide | 1 | 0.7547 ± 0.0025 |
+| 11 | + protrusion_count | 1 | 0.7770 ± 0.0027 |
+| 12 | + dim_share | 1 | 0.7538 ± 0.0028 |
+| 13 | + opening and concavity candidates | 3 | 0.7751 ± 0.0029 |
+| 14 | + intensity candidates | 2 | 0.7498 ± 0.0026 |
+| 15 | + every candidate | 11 | 0.7877 ± 0.0026 |
+| 16 | + neighbour contact and opening candidates | 4 | 0.7774 ± 0.0029 |
+| 17 | + opening_loss, defect_count | 2 | 0.7751 ± 0.0029 |
+| 18 | + opening_loss, opening_loss_wide, protrusion_ratio | 3 | 0.7794 ± 0.0026 |
+| 19 | + protrusion_ratio, protrusion_ratio_wide | 2 | 0.7828 ± 0.0024 |
+| 20 | + protrusion_ratio, protrusion_count | 2 | 0.7803 ± 0.0026 |
+| 21 | + protrusion_ratio, dim_share | 2 | 0.7814 ± 0.0027 |
+| 22 | + protrusion_ratio, opening_loss | 2 | 0.7782 ± 0.0025 |
+| 23 | + protrusion_ratio, defect_count | 2 | 0.7872 ± 0.0027 |
+| 24 | + protrusion and opening family | 5 | 0.7816 ± 0.0025 |
+| 25 | + four candidates (opening_loss, protrusion_ratio, defect_count, neighbour_contact) | 4 | 0.7856 ± 0.0027 |
+| 26 | + four candidates, 200 iterations | 5 | 0.7846 ± 0.0027 |
+| 27 | + four candidates, leaf 40 | 5 | 0.7823 ± 0.0027 |
+| 28 | + four candidates, learning rate 0.1 | 5 | 0.7851 ± 0.0026 |
+| 29 | + every candidate, 200 iterations | 12 | 0.7888 ± 0.0031 |
+| 30 | + every candidate, leaf 40 | 12 | 0.7866 ± 0.0026 |
+| 31 | **+ every candidate, learning rate 0.1 (chosen)** | 12 | 0.7903 ± 0.0025 |
+| 32 | + four candidates, protrusion_count | 5 | 0.7861 ± 0.0031 |
+| 33 | + four candidates, dim_share | 5 | 0.7831 ± 0.0028 |
+| 34 | measurement features only | 8 | 0.7258 ± 0.0032 |
+| 35 | measurement and table descriptors | 5 | 0.7435 ± 0.0033 |
+| 36 | learning rate 0.1 | 1 | 0.7495 ± 0.0027 |
+| 37 | 200 iterations | 1 | 0.7526 ± 0.0029 |
+| 38 | 300 iterations | 1 | 0.7489 ± 0.0029 |
+| 39 | 200 iterations, learning rate 0.1 | 2 | 0.7493 ± 0.0025 |
+| 40 | leaf 10 | 1 | 0.7500 ± 0.0028 |
+| 41 | leaf 40 | 1 | 0.7530 ± 0.0026 |
+| 42 | max depth 4 | 1 | 0.7517 ± 0.0028 |
+| 43 | L2 1.0 | 1 | 0.7511 ± 0.0029 |
+| 44 | balanced class weights | 1 | 0.7503 ± 0.0034 |
+| 45 | max leaf nodes 15 | 1 | 0.7531 ± 0.0026 |
+
+The best mean is 0.7903 ± 0.0025 (#31), so the one-standard-error band
+starts at 0.7878. Only #29 (0.7888) and #31 are inside it, both with 12
+changes. The tie goes to #31. The narrowest feature sets, #23 (0.7872) and
+#15 (0.7877), miss the band. The chosen configuration is now production.
+`DEFAULT_FEATURES` holds the 32 features: 12 measurement columns,
+`touches_border`, 3 table descriptors and 16 image descriptors. Boosting
+uses 100 iterations at **learning rate 0.1** with the support-based leaf
+size. The script's `current production code` line scores the product code
+itself at 0.7903 ± 0.0025, identical to #31.
+
+**Expectation, written before the evaluation.** The cross-validated estimate,
+0.790, is below 0.80. With 324 held-out examples one standard error is about
+0.023, so a pass is possible but not expected.
+
+**The one held-out evaluation** goes through the product path. It trains on
+every building example and scores the held-out set with the `--held-out`
+option added for this protocol (`ClassifierTrainRequest.held_out_examples`;
+the runs of the two sets must differ):
+
+    bia classify train <repo>/docs/evidence/training_task_0015_examples_f3b.csv \
+        --held-out <repo>/docs/evidence/training_task_0015_examples_f3h.csv --name f3-split --json
+
+It passes when held-out accuracy ≥ 0.80, which needs at least 260 of the 324
+examples. The report gives the count, a Wilson 95 % interval, per-class
+recall and the confusion matrix. There is no retuning and no second
+evaluation.
+
 ## Combined Studio verification (2026-12-11)
 
 The complete W8 Chrome scenario passed with the 14-image F4 workspace

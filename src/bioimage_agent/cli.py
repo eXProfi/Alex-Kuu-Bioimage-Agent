@@ -1525,7 +1525,8 @@ def _print_classifier(version: ClassifierVersion) -> None:
     verdict = "passed" if version.passed else "below the threshold"
     typer.echo(f"{version.classifier_id} {version.name!r}: classes {', '.join(version.classes)}")
     counts = ", ".join(f"{k} {v}" for k, v in version.examples_per_class.items())
-    typer.echo(f"examples: {counts}; held out {version.held_out}")
+    split = "separate held-out set" if version.held_out_examples else "stratified share of the examples"
+    typer.echo(f"examples: {counts}; held out {version.held_out} ({split})")
     typer.echo(f"held-out accuracy {version.accuracy:.3f} (threshold {version.threshold:g}): {verdict}")
     typer.echo("confusion (rows true, columns predicted):")
     rows = [(name, *row) for name, row in zip(version.classes, version.confusion, strict=True)]
@@ -1553,17 +1554,33 @@ def classify_train(
             "(default: size, shape, intensity and every descriptor)."
         ),
     ] = None,
+    held_out: Annotated[
+        Path | None,
+        typer.Option(
+            "--held-out",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="CSV (run_id,label,class) of a separate held-out set from other runs: train on every "
+            "example and score on these instead of holding out 30 % of the examples.",
+        ),
+    ] = None,
     json_out: JsonFlag = False,
 ) -> None:
     """Train a classifier from at least 5 example objects per class; reports the held-out confusion matrix."""
     with _embedded_app(json_out) as bia:
         classes, rows = _read_examples(examples)
+        held_rows: list[dict[str, Any]] | None = None
+        if held_out is not None:
+            held_classes, held_rows = _read_examples(held_out)
+            classes += [c for c in held_classes if c not in classes]
         request = ClassifierTrainRequest.model_validate(
             {
                 "name": name,
                 "classes": classes,
                 "examples": rows,
                 "features": [f.strip() for f in features.split(",") if f.strip()] if features else None,
+                "held_out_examples": held_rows,
             }
         )
         _output(bia.train_classifier(request, client="cli"), json_out, _print_classifier)

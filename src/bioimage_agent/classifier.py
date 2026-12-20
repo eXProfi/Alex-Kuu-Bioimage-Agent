@@ -3,7 +3,9 @@
 Training (:func:`fit`) holds out a stratified share of the clicked examples
 (:data:`HELD_OUT_FRACTION`, at least one per class, fixed seed), fits scikit-learn's
 ``HistGradientBoostingClassifier`` on the rest and reports the confusion matrix,
-accuracy and permutation feature importance on the held-out examples. The
+accuracy and permutation feature importance on the held-out examples. A
+separately chosen held-out set (examples from other runs) replaces that share:
+the model then trains on every example and is scored on the given set. The
 evaluated model is the one stored, so the reported accuracy is the stored
 model's. Fewer than :data:`~bioimage_agent.domain.types.CLASSIFIER_MIN_EXAMPLES`
 examples in any class is refused with the class named.
@@ -12,9 +14,11 @@ Features. A feature is a measurement column or one of :data:`DESCRIPTORS`.
 :data:`TABLE_DESCRIPTORS` come from the run's measurement table: area and mean
 intensity relative to the run's median object, and the bounding-box extent.
 :data:`IMAGE_DESCRIPTORS` are measured on the run's label image and raw analysis
-plane: inscribed-disc ratio, concavity depth, intensity variation, rim ratio and
-contrast to the surrounding background. They separate merged and fragmented
-objects from single ones better than size alone. They are computed when a
+plane: inscribed-disc ratio, concavity depth, intensity variation, rim ratio,
+contrast to the surrounding background, the parts a morphological opening
+removes (small attached lobes), concavity count, intensity peaks, dim share and
+contact with neighbouring objects. They separate merged and fragmented objects
+from single ones better than size alone. They are computed when a
 classifier is trained or applied, so runs measured before them classify too;
 image descriptors need the run's analysed image. :data:`DEFAULT_FEATURES`
 combines the measurement features and every descriptor.
@@ -68,14 +72,26 @@ IMAGE_DESCRIPTORS: dict[str, str] = {
     "intensity_cv": "standard deviation of the object's raw intensities divided by their mean",
     "rim_ratio": "mean raw intensity of the object's one-pixel inner rim divided by the object's mean",
     "contrast_ratio": "object mean divided by the mean of the background within two pixels around it",
+    "opening_loss": "share of the object's area removed by an opening with a disc of 0.35 equivalent radii",
+    "opened_parts": "number of parts left after that opening",
+    "defect_count": "number of concavities (convex hull minus object) at least 2 pixels deep",
+    "peak_count": "number of local intensity maxima above the object's mean (Gaussian sigma 1.5, 3 pixels apart)",
+    "bright_spot_ratio": "highest smoothed intensity (Gaussian sigma 1.5) divided by the object's median intensity",
+    "neighbour_contact": "share of the two-pixel ring around the object that belongs to other objects",
+    "protrusion_ratio": "area of the largest part removed by that opening divided by the object's area",
+    "opening_loss_wide": "share of the object's area removed by an opening with a disc of 0.5 equivalent radii",
+    "protrusion_ratio_wide": "area of the largest part removed by the wider opening divided by the object's area",
+    "protrusion_count": "number of parts of at least 4 pixels removed by the 0.35-radius opening",
+    "dim_share": "share of the object's pixels below 0.75 times its median raw intensity",
 }
 DESCRIPTORS: dict[str, str] = {**TABLE_DESCRIPTORS, **IMAGE_DESCRIPTORS}
 DEFAULT_FEATURES: tuple[str, ...] = (*MEASUREMENT_FEATURES, *DESCRIPTORS)
 HELD_OUT_FRACTION = 0.3
 SEED = 0
-# Boosting schedule chosen by stratified cross-validation inside the F3 training share (task_0015 evidence).
+# Boosting schedule and default features chosen by image-grouped cross-validation on the f3b building
+# set (task_0015 evidence, 2026-12-20).
 MAX_ITER = 100
-LEARNING_RATE = 0.05
+LEARNING_RATE = 0.1
 # Types a classifier file may contain besides skops' always-trusted builtins and NumPy arrays.
 TRUSTED_TYPES: frozenset[str] = frozenset({"sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor"})
 
@@ -100,30 +116,52 @@ def check_examples(classes: Sequence[str], counts: dict[str, int]) -> None:
         )
 
 
-def fit(features: np.ndarray, labels: np.ndarray, classes: Sequence[str], feature_names: Sequence[str]) -> FitResult:
-    """Fit on a stratified training share and score on the held-out share (``labels`` are class indices)."""
+def build_model(train_labels: np.ndarray) -> Any:
+    """The unfitted production classifier for these training labels (class indices)."""
     from sklearn.ensemble import HistGradientBoostingClassifier
-    from sklearn.inspection import permutation_importance
 
+    # The rarest training class needs enough examples for more than one leaf.
+    smallest_class = int(np.bincount(train_labels).min())
+    return HistGradientBoostingClassifier(
+        max_iter=MAX_ITER,
+        learning_rate=LEARNING_RATE,
+        min_samples_leaf=max(1, min(20, len(train_labels) // 10, smallest_class // 3)),
+        early_stopping=False,
+        random_state=SEED,
+    )
+
+
+def stratified_held_out(labels: np.ndarray, n_classes: int) -> np.ndarray:
+    """Boolean mask of the stratified held-out share: :data:`HELD_OUT_FRACTION` of each class, at least one."""
     rng = np.random.default_rng(SEED)
     held: list[int] = []
-    for index in range(len(classes)):
+    for index in range(n_classes):
         members = np.flatnonzero(labels == index)
         rng.shuffle(members)
         take = max(1, round(HELD_OUT_FRACTION * len(members)))
         held.extend(int(m) for m in members[:take])
     test = np.zeros(len(labels), dtype=bool)
     test[held] = True
+    return test
+
+
+def fit(
+    features: np.ndarray,
+    labels: np.ndarray,
+    classes: Sequence[str],
+    feature_names: Sequence[str],
+    held_out: np.ndarray | None = None,
+) -> FitResult:
+    """Fit on the training rows and score on the held-out rows (``labels`` are class indices).
+
+    ``held_out`` marks the rows of a separately chosen held-out set; without it a
+    stratified share is held out (:func:`stratified_held_out`).
+    """
+    from sklearn.inspection import permutation_importance
+
+    test = stratified_held_out(labels, len(classes)) if held_out is None else np.asarray(held_out, dtype=bool)
     train_x, train_y = features[~test], labels[~test]
-    # The rarest training class needs enough examples for more than one leaf.
-    smallest_class = int(np.bincount(train_y).min())
-    model = HistGradientBoostingClassifier(
-        max_iter=MAX_ITER,
-        learning_rate=LEARNING_RATE,
-        min_samples_leaf=max(1, min(20, len(train_y) // 10, smallest_class // 3)),
-        early_stopping=False,
-        random_state=SEED,
-    )
+    model = build_model(train_y)
     model.fit(train_x, train_y)
     predicted = model.predict(features[test])
     truth = labels[test]
@@ -220,7 +258,7 @@ def feature_matrix(
     if needs_image(names):
         if labels is None or plane is None:
             raise ValueError("image descriptors need the label image and the analysis plane")
-        image = _image_descriptors(picked, labels, plane)
+        image = _image_descriptors(picked, labels, plane, set(names))
     for name in names:
         if name in IMAGE_DESCRIPTORS:
             columns.append(image[name])
@@ -248,10 +286,20 @@ def _table_descriptor(name: str, table: Any, picked: Any) -> np.ndarray:
     return _ratio(picked[column].to_numpy(), median if median > 0 else float("nan"))
 
 
-def _image_descriptors(picked: Any, labels: np.ndarray, plane: np.ndarray) -> dict[str, np.ndarray]:
-    """Per-object shape and intensity descriptors measured in a padded crop around each bounding box."""
+_OPENING = frozenset({"opening_loss", "opened_parts", "protrusion_ratio", "protrusion_count"})
+_WIDE_OPENING = frozenset({"opening_loss_wide", "protrusion_ratio_wide"})
+_PEAKS = frozenset({"peak_count", "bright_spot_ratio"})
+
+
+def _image_descriptors(picked: Any, labels: np.ndarray, plane: np.ndarray, wanted: set[str]) -> dict[str, np.ndarray]:
+    """Per-object shape and intensity descriptors measured in a padded crop around each bounding box.
+
+    The opening, wide-opening, concavity-count and intensity-peak groups are computed only when
+    one of their descriptors is ``wanted``; the others stay NaN.
+    """
     from scipy import ndimage as ndi
-    from skimage.morphology import convex_hull_image
+    from skimage.feature import peak_local_max
+    from skimage.morphology import convex_hull_image, disk
 
     if labels.shape != plane.shape:
         raise ValueError("the label image and the analysis plane differ in shape")
@@ -275,7 +323,9 @@ def _image_descriptors(picked: Any, labels: np.ndarray, plane: np.ndarray) -> di
         inside = values[obj]
         mean = float(inside.mean())
         rim = obj & ~ndi.binary_erosion(obj)
-        ring = ndi.binary_dilation(obj, iterations=2) & ~obj & (crop == 0)
+        around = ndi.binary_dilation(obj, iterations=2) & ~obj
+        ring = around & (crop == 0)
+        out["neighbour_contact"][i] = float(np.count_nonzero(around & (crop != 0))) / max(1, int(around.sum()))
         ring_mean = float(values[ring].mean()) if ring.any() else float("nan")
         out["inscribed_ratio"][i] = inscribed / radius
         out["concavity_depth"][i] = depth / (2.0 * radius)
@@ -284,6 +334,36 @@ def _image_descriptors(picked: Any, labels: np.ndarray, plane: np.ndarray) -> di
             out["rim_ratio"][i] = float(values[rim].mean()) / mean
         if ring_mean > 0:
             out["contrast_ratio"][i] = mean / ring_mean
+        if wanted & _OPENING:
+            opened = ndi.binary_opening(obj, structure=disk(max(1, round(0.35 * radius))))
+            out["opening_loss"][i] = 1.0 - float(opened.sum()) / area
+            out["opened_parts"][i] = float(ndi.label(opened)[1])
+            removed, pieces = ndi.label(obj & ~opened)
+            sizes = np.bincount(removed.ravel())[1:]
+            out["protrusion_ratio"][i] = float(sizes.max()) / area if pieces else 0.0
+            out["protrusion_count"][i] = float(np.sum(sizes >= 4))
+        if wanted & _WIDE_OPENING:
+            wide = ndi.binary_opening(obj, structure=disk(max(1, round(0.5 * radius))))
+            out["opening_loss_wide"][i] = 1.0 - float(wide.sum()) / area
+            removed_wide, pieces_wide = ndi.label(obj & ~wide)
+            out["protrusion_ratio_wide"][i] = (
+                float(np.bincount(removed_wide.ravel())[1:].max()) / area if pieces_wide else 0.0
+            )
+        if "defect_count" in wanted:
+            out["defect_count"][i] = 0.0
+            if defect.any():
+                hull_depth = ndi.distance_transform_edt(np.pad(hull, 1))[1:-1, 1:-1]
+                parts, count = ndi.label(defect)
+                deepest = ndi.maximum(hull_depth, parts, index=np.arange(1, count + 1))
+                out["defect_count"][i] = float(np.sum(np.asarray(deepest) >= 2.0))
+        median = float(np.median(inside))
+        if wanted & _PEAKS:
+            smooth = ndi.gaussian_filter(values, 1.5)
+            peaks = peak_local_max(smooth, min_distance=3, labels=obj.astype(np.int32), threshold_abs=mean)
+            out["peak_count"][i] = float(len(peaks))
+            if median > 0:
+                out["bright_spot_ratio"][i] = float(smooth[obj].max()) / median
+        out["dim_share"][i] = float(np.mean(inside < 0.75 * median))
     return out
 
 

@@ -23,3 +23,5 @@ third_party/caveman/** -text
 .agents/skills/caveman/SKILL.md -text
 docs/contracts/*.schema.json -text
 tools/deepseek-worker/** -text
+# Classifier example sets: the SHA-256 recorded in the training evidence covers these exact bytes.
+docs/evidence/training_task_0015_examples_*.csv -text

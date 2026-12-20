@@ -346,6 +346,19 @@ def test_classifier_can_learn_separate_groups_in_a_rare_class() -> None:
     assert result.confusion == [[30, 0], [0, 3]]
 
 
+def test_classifier_scores_a_given_held_out_set_and_trains_on_the_rest() -> None:
+    rng = np.random.default_rng(1)
+    x = np.concatenate([rng.normal(0, 1, (30, 2)), rng.normal(6, 1, (30, 2))])
+    y = np.asarray([0] * 30 + [1] * 30)
+    held = np.zeros(60, dtype=bool)
+    held[[0, 1, 2, 30, 31]] = True
+
+    result = classifier.fit(x, y, ["a", "b"], ["u", "v"], held_out=held)
+
+    assert result.held_out == 5 and result.confusion == [[3, 0], [0, 2]] and result.accuracy == 1.0
+    assert classifier.stratified_held_out(y, 2).sum() == 18  # the default split is unchanged: 30 % per class
+
+
 def test_classifier_descriptors_separate_merged_from_single_objects() -> None:
     from bioimage_agent.measure import measure
 
@@ -376,6 +389,34 @@ def test_classifier_descriptors_separate_merged_from_single_objects() -> None:
     assert not classifier.needs_image(classifier.MEASUREMENT_FEATURES)
     plain = classifier.feature_matrix(table, [*classifier.MEASUREMENT_FEATURES, *classifier.TABLE_DESCRIPTORS])
     assert plain.shape == (3, len(classifier.MEASUREMENT_FEATURES) + len(classifier.TABLE_DESCRIPTORS))
+
+
+_FIRST_IMAGE_DESCRIPTORS = ("inscribed_ratio", "concavity_depth", "intensity_cv", "rim_ratio", "contrast_ratio")
+
+
+def test_classifier_protrusion_and_contact_descriptors() -> None:
+    from bioimage_agent.measure import measure
+
+    yy, xx = np.mgrid[:60, :120]
+    labels = np.zeros((60, 120), dtype=np.int32)
+    labels[(yy - 30) ** 2 + (xx - 20) ** 2 <= 144] = 1  # plain disc, radius 12
+    labels[((yy - 30) ** 2 + (xx - 60) ** 2 <= 144) | ((yy - 30) ** 2 + (xx - 74) ** 2 <= 9)] = 2  # with a blob
+    labels[(yy - 30) ** 2 + (xx - 88) ** 2 <= 100] = 3  # touches the blob of object 2
+    plane = np.where(labels > 0, 100.0, 10.0)
+    plane[28:33, 18:23] = 300.0  # one bright spot in object 1
+    table = measure(labels, plane, None)
+    names = [name for name in classifier.IMAGE_DESCRIPTORS if name not in _FIRST_IMAGE_DESCRIPTORS]
+    x = classifier.feature_matrix(table, names, labels=labels, plane=plane)
+    got = {name: x[:, i] for i, name in enumerate(names)}
+
+    assert got["protrusion_ratio"][0] < 0.01 < got["protrusion_ratio"][1] < 0.1
+    assert got["opening_loss"][1] > got["opening_loss"][0] and got["protrusion_count"][1] >= 1
+    assert got["defect_count"][0] == 0 and got["defect_count"][1] >= 1
+    assert got["neighbour_contact"][0] == 0 and got["neighbour_contact"][2] > 0
+    assert got["dim_share"][1] == 0 and got["peak_count"][0] == 1 and got["bright_spot_ratio"][0] > 1.5
+    # Groups that are not asked for are not computed.
+    only = classifier.feature_matrix(table, ["protrusion_ratio"], labels=labels, plane=plane)
+    assert np.array_equal(only[:, 0], got["protrusion_ratio"])
 
 
 def test_classifier_skops_round_trip_and_refusals(tmp_path: Path) -> None:
@@ -655,6 +696,65 @@ def test_classifier_image_descriptors_need_the_analysed_image(
     # Classifiers on measurement columns and table descriptors do not read the image.
     applied = app.apply_classifier(ClassifierApplyRequest(classifier_id=plain.classifier_id, run_ids=[run_id]))
     assert applied.runs[0].total == len(rows)
+
+
+def _size_examples(app: App, run_id: str) -> list[ClassifierExample]:
+    table = app.measurements(run_id, columns=["label", "area_px"], limit=500)
+    rows = sorted(table.rows, key=lambda r: float(r[1] or 0))
+    half = len(rows) // 2
+    return [
+        ClassifierExample(run_id=run_id, label=int(r[0] or 0), class_name="small" if i < half else "large")
+        for i, r in enumerate(rows)
+    ]
+
+
+def test_classifier_with_a_separate_held_out_set(trained: tuple[App, Settings, TrainingJob], tmp_path: Path) -> None:
+    app, settings, _ = trained
+    train_run = segment(app, f"file:{PROJECT}/f2_s8.ome.tif")
+    held_run = segment(app, f"file:{PROJECT}/f2_s9.ome.tif")
+    examples, held = _size_examples(app, train_run), _size_examples(app, held_run)
+    features = ["area_px", "area_to_median"]
+
+    version = app.train_classifier(
+        ClassifierTrainRequest(
+            name="split", classes=["small", "large"], examples=examples, held_out_examples=held, features=features
+        )
+    )
+    assert version.held_out == len(held) == sum(map(sum, version.confusion))
+    assert version.held_out_examples == held and version.examples == examples
+    assert sum(version.examples_per_class.values()) == len(examples)
+    assert app.classifier_version(version.classifier_id) == version
+    default = app.train_classifier(
+        ClassifierTrainRequest(name="share", classes=["small", "large"], examples=examples, features=features)
+    )
+    assert default.held_out_examples is None and default.held_out < len(examples)
+
+    same_run = ClassifierTrainRequest(
+        name="leak", classes=["small", "large"], examples=examples[1:], held_out_examples=examples[:1]
+    )
+    refused = error_of(app.train_classifier, same_run)
+    assert refused.code is ErrorCode.INVALID_ARGUMENT and refused.field == "held_out_examples"
+    assert train_run in refused.message
+    other_class = [held[0].model_copy(update={"class_name": "huge"})]
+    bad = ClassifierTrainRequest(name="x", classes=["small", "large"], examples=examples, held_out_examples=other_class)
+    assert error_of(app.train_classifier, bad).field == "held_out_examples"
+    with pytest.raises(ValueError):
+        ClassifierTrainRequest(name="x", classes=["small", "large"], examples=examples, held_out_examples=[])
+
+    def write(path: Path, items: list[ClassifierExample]) -> Path:
+        lines = ["run_id,label,class,image"] + [f"{e.run_id},{e.label},{e.class_name},x" for e in items]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return path
+
+    env = {"BIA_HOME": str(settings.home)}
+    args = ["classify", "train", str(write(tmp_path / "train.csv", examples)), "--name", "cli-split"]
+    args += ["--features", ",".join(features), "--held-out", str(write(tmp_path / "held.csv", held))]
+    result = runner.invoke(cli, [*args, "--json"], env=env)
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.stdout)
+    assert payload["held_out"] == len(held) and len(payload["held_out_examples"]) == len(held)
+    human = runner.invoke(cli, args, env=env)
+    assert human.exit_code == 0 and "separate held-out set" in human.stdout
 
 
 # --------------------------------------------------------------------------- REST, CLI and MCP surfaces

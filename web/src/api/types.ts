@@ -2077,6 +2077,8 @@ export interface ClassifierTrainRequest {
   examples: ClassifierExample[];
   /** Measurement columns; default morphology+intensity */
   features?: string[] | null;
+  /** Separate held-out set from other runs: train on every example, score on these */
+  held_out_examples?: ClassifierExample[] | null;
 }
 
 export interface FeatureImportance {
@@ -2096,6 +2098,8 @@ export interface ClassifierVersion {
   examples: ClassifierExample[];
   examples_per_class: Record<string, number>;
   held_out: number;
+  /** The separate held-out set the metrics were computed on; null for a stratified share */
+  held_out_examples?: ClassifierExample[] | null;
   /** Rows = true class, columns = predicted class (held-out) */
   confusion: number[][];
   accuracy: number;

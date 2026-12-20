@@ -1781,6 +1781,13 @@ class ClassifierTrainRequest(_Model):
         default=None,
         description="Measurement columns or classifier descriptors; default: size, shape, intensity, descriptors",
     )
+    held_out_examples: list[ClassifierExample] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=5000,
+        description="Separate held-out set from other runs: train on every example, score on these; "
+        "default: hold out a stratified share of the examples",
+    )
 
 
 class FeatureImportance(_Model):
@@ -1801,6 +1808,11 @@ class ClassifierVersion(_Model):
     examples: list[ClassifierExample]
     examples_per_class: dict[str, int]
     held_out: int = Field(ge=0)
+    held_out_examples: list[ClassifierExample] | None = Field(
+        default=None,
+        description="The separate held-out set the metrics were computed on; "
+        "null when a stratified share of the examples was held out",
+    )
     confusion: list[list[int]] = Field(description="Rows = true class, columns = predicted class (held-out)")
     accuracy: float = Field(ge=0, le=1)
     threshold: float = Field(ge=0, le=1, description="Accuracy threshold frozen at activation")

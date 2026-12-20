@@ -1,4 +1,7 @@
-"""Annotated ground-truth sets (F3 for evaluation, b20 for the batch proof, F4 for training) and their pinned download.
+"""Annotated ground-truth sets and their pinned download.
+
+F3 is the evaluation set, b20 the batch proof, F4 the training set, and f3b and
+f3h the building and held-out sets of the object classifier (task_0015).
 
 A set is defined by a committed JSON pin file next to this module: the source
 archives, licence, citation and, for every image and mask, the ZIP member name,
@@ -59,6 +62,8 @@ GROUND_TRUTH_SETS: Final[dict[str, str]] = {
     "f3": "f3_bbbc039.json",
     "b20": "b20_bbbc039.json",
     "f4": "f4_bbbc038.json",
+    "f3b": "f3b_bbbc039.json",
+    "f3h": "f3h_bbbc039.json",
 }
 IMAGES_DIR: Final = "images"
 MASKS_DIR: Final = "ground_truth"

@@ -2866,32 +2866,28 @@ class App:
             name if name in classifier.DESCRIPTORS else check_column(name, field="features", units_available=False)
             for name in (request.features or classifier.DEFAULT_FEATURES)
         ]
-        unique: dict[tuple[str, int], ClassifierExample] = {}
-        for example in request.examples:
-            if example.class_name not in classes:
-                raise BiaError(
-                    ErrorCode.INVALID_ARGUMENT, f"Example class {example.class_name!r} is not listed.", field="examples"
-                )
-            unique[(example.run_id, example.label)] = example  # the last click on an object wins
-        run_ids = sorted({e.run_id for e in unique.values()})
-        ordered = [e for run_id in run_ids for e in unique.values() if e.run_id == run_id]
+        ordered = _unique_examples(request.examples, classes, field="examples")
         counts = {name: sum(1 for e in ordered if e.class_name == name) for name in classes}
         classifier.check_examples(classes, counts)
-        rows: list[np.ndarray] = []
-        for run_id in run_ids:
-            manifest = self._succeeded(run_id, field="examples")
-            table = self._table(run_id)
-            labels = [e.label for e in ordered if e.run_id == run_id]
-            known = set(table["label"].tolist())
-            missing = [label for label in labels if label not in known]
-            if missing:
+        held: list[ClassifierExample] = []
+        if request.held_out_examples is not None:
+            held = _unique_examples(request.held_out_examples, classes, field="held_out_examples")
+            shared = sorted({e.run_id for e in ordered} & {e.run_id for e in held})
+            if shared:
                 raise BiaError(
-                    ErrorCode.INVALID_ARGUMENT, f"Run {run_id} has no objects {missing[:5]}.", field="examples"
+                    ErrorCode.INVALID_ARGUMENT,
+                    "Held-out examples must come from runs without training examples; "
+                    f"shared: {', '.join(shared[:5])}.",
+                    field="held_out_examples",
+                    recovery="Split the examples by image: keep every object of a run on one side.",
                 )
-            rows.append(self._classifier_features(manifest, table, features, rows=labels))
-        x = np.concatenate(rows)
-        y = np.asarray([classes.index(e.class_name) for e in ordered], dtype=int)
-        result = classifier.fit(x, y, classes, features)
+        x = np.concatenate(
+            [self._example_features(ordered, features, field="examples")]
+            + ([self._example_features(held, features, field="held_out_examples")] if held else [])
+        )
+        y = np.asarray([classes.index(e.class_name) for e in [*ordered, *held]], dtype=int)
+        mask = np.arange(len(y)) >= len(ordered) if held else None
+        result = classifier.fit(x, y, classes, features, held_out=mask)
         classifier_id = f"clf_{secrets.token_hex(6)}"
         directory = self._store.root / CLASSIFIERS_DIR / classifier_id
         directory.mkdir(parents=True)
@@ -2907,6 +2903,7 @@ class App:
             examples=ordered,
             examples_per_class=counts,
             held_out=result.held_out,
+            held_out_examples=held or None,
             confusion=result.confusion,
             accuracy=result.accuracy,
             threshold=CLASSIFIER_ACCURACY_THRESHOLD,
@@ -2971,6 +2968,22 @@ class App:
             replace_with_retry(partial, folder / f"{version.classifier_id}.json")
             results.append(_fractions(run_id, version.classifier_id, version.classes, predicted))
         return ClassifierApplyResult(classifier_id=version.classifier_id, runs=results)
+
+    def _example_features(
+        self, examples: Sequence[ClassifierExample], features: Sequence[str], *, field: str
+    ) -> np.ndarray:
+        """Feature rows of ``examples`` (grouped by run, as :func:`_unique_examples` orders them)."""
+        rows: list[np.ndarray] = []
+        for run_id in dict.fromkeys(e.run_id for e in examples):
+            manifest = self._succeeded(run_id, field=field)
+            table = self._table(run_id)
+            labels = [e.label for e in examples if e.run_id == run_id]
+            known = set(table["label"].tolist())
+            missing = [label for label in labels if label not in known]
+            if missing:
+                raise BiaError(ErrorCode.INVALID_ARGUMENT, f"Run {run_id} has no objects {missing[:5]}.", field=field)
+            rows.append(self._classifier_features(manifest, table, features, rows=labels))
+        return np.concatenate(rows)
 
     def _classifier_features(
         self, manifest: RunManifest, table: pd.DataFrame, features: Sequence[str], rows: Sequence[int] | None = None
@@ -3852,6 +3865,21 @@ def _describe_version(version: ModelVersion) -> str:
     if version.version == BASE_VERSION:
         return version.base_model
     return f"{version.version}: fine-tuned from {version.base_version} ({version.base_model})"
+
+
+def _unique_examples(
+    examples: Sequence[ClassifierExample], classes: Sequence[str], *, field: str
+) -> list[ClassifierExample]:
+    """Examples with listed classes, one per object (the last click wins), grouped by run in run-ID order."""
+    unique: dict[tuple[str, int], ClassifierExample] = {}
+    for example in examples:
+        if example.class_name not in classes:
+            raise BiaError(
+                ErrorCode.INVALID_ARGUMENT, f"Example class {example.class_name!r} is not listed.", field=field
+            )
+        unique[(example.run_id, example.label)] = example
+    run_ids = sorted({e.run_id for e in unique.values()})
+    return [e for run_id in run_ids for e in unique.values() if e.run_id == run_id]
 
 
 def _fractions(run_id: str, classifier_id: str, class_names: Sequence[str], classes: Sequence[int]) -> ClassFractions:

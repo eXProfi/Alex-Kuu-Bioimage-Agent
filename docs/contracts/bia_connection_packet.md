@@ -846,22 +846,29 @@ reasons (signals ≥ 0.3).
 
 Object classifier (`bia.classifier/1` in `<runs_dir>/.classifiers/<id>/` beside
 `model.skops`): `App.train_classifier(ClassifierTrainRequest{name, classes
-(2-8), examples [{run_id, label, class_name}], features?})` needs ≥ 5 examples
-per class (`INVALID_ARGUMENT` field `examples`), fits a histogram gradient
-boosting classifier (100 iterations, learning rate 0.05) on 70 % of the examples
-per class (seed 0) and reports the held-out confusion matrix, accuracy and
-`passed` = accuracy ≥ 0.80 (frozen). A feature is a `bia.measurements/1` column
+(2-8), examples [{run_id, label, class_name}], features?, held_out_examples?})`
+needs ≥ 5 examples per class (`INVALID_ARGUMENT` field `examples`), fits a
+histogram gradient boosting classifier (100 iterations, learning rate 0.1) on
+70 % of the examples per class (seed 0) and reports the held-out confusion
+matrix, accuracy and `passed` = accuracy ≥ 0.80 (frozen). With
+`held_out_examples` (a separate set, 1-5000 objects, whose runs hold no training
+example, else `INVALID_ARGUMENT` field `held_out_examples`) it fits on every
+example and scores that set; `ClassifierVersion.held_out_examples` records it
+(null for the stratified share). A feature is a `bia.measurements/1` column
 or a classifier descriptor computed when the classifier is trained or applied,
 so runs measured earlier need no new columns: `area_to_median` and
 `intensity_to_median` (the object's `area_px` and `mean_intensity` over the
 medians of the run's objects) and `extent` (area over bounding-box area) come
 from the table; `inscribed_ratio`, `concavity_depth`, `intensity_cv`,
-`rim_ratio` and `contrast_ratio` are measured on the label image and the raw
-analysed plane, which is re-read with its SHA-256 checked. When that plane
+`rim_ratio`, `contrast_ratio`, `opening_loss`, `opened_parts`,
+`protrusion_ratio`, `protrusion_count` (opening with a disc of 0.35 equivalent
+radii), `opening_loss_wide`, `protrusion_ratio_wide` (0.5 radii),
+`defect_count`, `peak_count`, `bright_spot_ratio`, `dim_share` and
+`neighbour_contact` are measured on the label image and the raw analysed plane, which is re-read with its SHA-256 checked. When that plane
 cannot be read, training or applying such a classifier fails with the source
 error code, names the features and the run, and suggests measurement columns
 only. The default features are the 12 size, shape and intensity columns,
-`touches_border` and all 8 descriptors; an unknown name → `INVALID_ARGUMENT`
+`touches_border` and all 19 descriptors; an unknown name → `INVALID_ARGUMENT`
 field `features`.
 Files are written and read only in the skops format with the recorded SHA-256;
 a pickle or other file, a hash mismatch or an untrusted type → `MODEL_INVALID`.
@@ -1168,7 +1175,7 @@ registered, else the job error's exit code) ·
 `bia models registry` · `bia models show VERSION` · `bia models promote VERSION [--expected-revision N]` ·
 `bia models reject VERSION [--expected-revision N]` · `bia models rollback [--expected-revision N]`
 (default: the current revision; a stale one exits 3 `REVISION_CONFLICT`) · `bia models export VERSION` ·
-`bia classify train EXAMPLES.csv [--name NAME] [--features COL,...]` (CSV `run_id,label,class`) ·
+`bia classify train EXAMPLES.csv [--name NAME] [--features COL,...] [--held-out HELD_OUT.csv]` (CSV `run_id,label,class`) ·
 `bia classify list` · `bia classify apply CLASSIFIER_ID RUN_ID...`. `bia show` adds a `class` column
 when a classifier was applied to the run.
 

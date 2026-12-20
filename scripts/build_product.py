@@ -66,6 +66,7 @@ LINT_PATHS = (
     "scripts/export_schemas.py",
     "scripts/mcp_smoke.py",
     "scripts/make_dense_fixture.py",
+    "scripts/classifier_examples.py",
 )
 
 INSTALL_HINTS = {
