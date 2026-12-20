@@ -316,6 +316,47 @@ examples. The report gives the count, a Wilson 95 % interval, per-class
 recall and the confusion matrix. There is no retuning and no second
 evaluation.
 
+### Held-out result of the image-split protocol (2026-12-20)
+
+The one evaluation ran after the freeze commit `958a9b2`, exactly as
+written above. It used the committed CSVs, whose SHA-256 values match, and
+the store that holds the 200 runs. It produced `clf_a3386ceab089`
+(`model.skops`, 2,217,118 bytes, SHA-256 `b99b78ce1dd8…`, scikit-learn 1.10.0,
+skops 0.16.0). It trained on all 1,464 building examples and scored the 324
+held-out examples.
+
+**256 of 324 correct: accuracy 0.7901.** The Wilson 95 % interval is
+0.743-0.831. The threshold of 0.80 needs 260, so the check **did not pass**,
+four correct predictions short. The majority-class baseline of the held-out
+set is 0.667. The held-out accuracy matches the cross-validated estimate of
+0.790 ± 0.003. Per-class recall: `single` 193/216 = 0.894, `merged`
+42/69 = 0.609 and `fragment` 21/39 = 0.538.
+
+| Held-out actual class | Predicted single | Predicted merged | Predicted fragment |
+|---|---:|---:|---:|
+| single | 193 | 15 | 8 |
+| merged | 25 | 42 | 2 |
+| fragment | 16 | 2 | 21 |
+
+The CLI orders classes by their first appearance in the CSV (`merged`,
+`single`, `fragment`); the table above is reordered. Permutation importance
+on the held-out set ranked `protrusion_ratio` (0.257) and `defect_count`
+(0.241) first, then `contrast_ratio`, `concavity_depth`, `touches_border`
+and `solidity`. There was no retuning and no second evaluation.
+
+The failure is a measured ceiling, not noise around a passing model.
+Cross-validation and the held-out set agree at 0.79. Most `merged` errors
+are a nucleus plus a small adjacent annotated object (see above), and
+they are predicted `single`. Acceptance item 7 stays open.
+
+Applying the classifier still works end to end. `bia classify apply
+clf_a3386ceab089` on held-out run `run_20261220T130020Z_66a53347` (94
+objects) gave 9 `merged`, 84 `single` and 1 `fragment` (9.6 %, 89.4 %,
+1.1 %). `bia show` listed the `class` column of the f3-split classifier.
+The REST routes behind the Measurements and Experiment tabs returned the
+same classifier's class column (`GET /api/runs/{run}/measurements`) and
+the same counts and fractions (`GET /api/class-fractions`).
+
 ## Combined Studio verification (2026-12-11)
 
 The complete W8 Chrome scenario passed with the 14-image F4 workspace

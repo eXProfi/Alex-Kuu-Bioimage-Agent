@@ -440,11 +440,14 @@ outcome card. The release notes are in
 - **Paid provider not called.** The Anthropic provider of the Assistant is
   tested only against recorded reply shapes. A live call needs the owner's
   key and approval.
-- **Open quality items.** The frozen F3 object-classifier gate is not met.
-  The cross-validated feature revision raised training-split accuracy from
-  0.698 to 0.749, but its single held-out evaluation scored 28/38 = 0.737,
-  below 0.80. Closing the gate needs more labelled examples, which is a
-  protocol decision ([training evidence](docs/evidence/training_task_0015.md)).
+- **Open quality items.** The object-classifier gate (held-out accuracy
+  ≥ 0.80) is not met. Under a larger protocol, frozen before evaluation, the
+  BBBC039 images were split into 160 building and 40 held-out images. The
+  classifier scored 256/324 = 0.790 on the held-out examples (Wilson 95 %
+  0.743-0.831), in line with its cross-validated 0.790. Most errors are
+  `merged` objects whose second nucleus is a tiny adjacent annotation.
+  Changing the labelling rule or threshold is an owner decision
+  ([training evidence](docs/evidence/training_task_0015.md)).
   Cellpose's size model estimates different diameters on GPU and CPU (49.3
   against 65.0 px at F1-S level 0), so reproducing a run on another device
   needs a fixed diameter ([deploy evidence](docs/evidence/deploy_task_0008.md)).

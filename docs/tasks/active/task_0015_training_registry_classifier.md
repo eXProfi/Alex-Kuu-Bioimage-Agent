@@ -126,4 +126,34 @@ See [Training evidence](../../evidence/training_task_0015.md) for the frozen
 protocol, the CV log summary, the confusion matrices and the recorded GPU
 model gate results.
 
+2026-12-20 image-split protocol, the owner's choice of a larger labelled set.
+Building pool `f3b` (160 BBBC039 images: training and validation splits plus
+F3) and held-out pool `f3h` (test images 11-50), pinned and documented as
+fixtures. One selection rule applied to both pools: every `merged` and
+`fragment` object plus a seeded sample of at most twice as many `single`
+objects per image. That gave 1,464 building examples (976/308/180) and 324
+held-out examples (216/69/39; majority baseline 0.667). Image-grouped 5-fold
+CV, repeated 10 times on the building pool, scored 45 configurations. It
+chose 11 new image descriptors (protrusions after an opening, concavity
+count and others) and learning rate 0.1. CV accuracy rose from 0.753 to
+0.790 ± 0.003. The protocol was committed in `958a9b2` before the
+evaluation. `bia classify train` with the new `--held-out` option
+(additive `held_out_examples` in `bia.classifier/1`) ran the one held-out
+evaluation. It scored **256/324 = 0.790** (Wilson 95 % 0.743-0.831), four
+correct short of the 260 that 0.80 needs. Recall: single 0.894, merged
+0.609, fragment 0.538. Applying the classifier still fills the Measurements
+class column and the Experiment class fractions.
+
+Blocked 2026-12-20. Cause: under the frozen labelling rule, both CV and
+the held-out set measure about 0.79. Most `merged` objects are one
+well-segmented nucleus plus a small adjacent annotated object, with a
+median of 31 px and about 5 % of the object. They are hard to tell apart
+from `single` by object features. More examples of the same kind are not
+expected to close the gap. Attempts: the 38-example F3 check (29/38, 28/38)
+and the image-split protocol above. Owner: the project owner decides
+whether the classifier acceptance changes. Options include a labelling rule
+that ignores tiny second nuclei, or another threshold or example set,
+followed by a new freeze and one evaluation. Retry signal: an approved
+change to the classes, labelling rule or threshold.
+
 NO_PRIMARY_PROGRESS_CYCLES: 0
