@@ -14,7 +14,7 @@ Every number below was read from a real run, the REST API or the MCP traffic log
 | Item | Value |
 |---|---|
 | Provider | `ollama` (`BIA_AGENT_PROVIDER=ollama`), endpoint `http://127.0.0.1:11434`, local |
-| Model | `gemma4-e4b-variant:q8-local` (`BIA_AGENT_MODEL`): gemma4 family, 7.5 B parameters, Q8_0 GGUF, llama.cpp runner |
+| Model | `gemma4-e4b-variant:q8-local` (`BIA_AGENT_MODEL`): gemma4 family, 7.5 B parameters, Q8_0 GGUF, llama.cpp runner. The local tag of this community variant of Gemma 4 E4B was neutralised for publication in this file, the transcripts and the screenshots |
 | Decoding | temperature 0, seed 0, `num_ctx` 32768, `num_predict` 1024 |
 | Cost | **0 USD**: the model runs locally. The transcript records `cost_usd: 0.0` and the token counts. |
 | Rejected | `qwen2.5:3b` (also installed). It chained tools wrongly: it invented a `job_id`, passed a filter to `segment`, and one generation ran into the 300 s read timeout. The 1024-token `num_predict` cap and the prompt rules "segment has no filter argument" and "use only IDs a tool returned" came out of these runs. |

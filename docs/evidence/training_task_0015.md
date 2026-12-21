@@ -318,7 +318,7 @@ evaluation.
 
 ### Held-out result of the image-split protocol (2026-12-20)
 
-The one evaluation ran after the freeze commit `d740c51` (`958a9b2` before the
+The one evaluation ran after the freeze commit `aa47b0b` (`958a9b2` before the
 history was redacted for publication), exactly as
 written above. It used the committed CSVs, whose SHA-256 values match, and
 the store that holds the 200 runs. It produced `clf_a3386ceab089`
