@@ -318,7 +318,8 @@ evaluation.
 
 ### Held-out result of the image-split protocol (2026-12-20)
 
-The one evaluation ran after the freeze commit `958a9b2`, exactly as
+The one evaluation ran after the freeze commit `d740c51` (`958a9b2` before the
+history was redacted for publication), exactly as
 written above. It used the committed CSVs, whose SHA-256 values match, and
 the store that holds the 200 runs. It produced `clf_a3386ceab089`
 (`model.skops`, 2,217,118 bytes, SHA-256 `b99b78ce1dd8…`, scikit-learn 1.10.0,

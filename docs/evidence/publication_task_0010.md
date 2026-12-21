@@ -20,6 +20,10 @@ durable outputs are this page,
 
 The clone has no `.venv` and no `web/dist`, like a fresh checkout from GitHub.
 
+Commit IDs in this file were recorded before the history was rewritten for
+publication (author identity, local paths, redacted screenshots), so they
+no longer resolve; the dates and subjects identify the commits.
+
 ## 2. Docker demo with the existing CPU image
 
 **Image identity.** `bioimage-agent:cpu`, ID `dbfeebdf0e54`, 2.18 GB, created

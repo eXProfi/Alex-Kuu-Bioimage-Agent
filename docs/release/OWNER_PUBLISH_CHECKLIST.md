@@ -36,9 +36,10 @@ These are decisions, not commands to run blindly.
    `rules/`, `tools/deepseek-worker/` with its wheel, `third_party/caveman/`)
    becomes public too. Its licences are listed in
    [THIRD_PARTY.md](../../THIRD_PARTY.md#repository-tooling-not-part-of-the-product).
-4. **README placeholders.** Once the repository name is fixed, replace
-   `OWNER` in the README's clone URL and image name, then commit:
-   `sed -i -e "s#github.com/OWNER/Alex-Kuu-Bioimage-Agent#github.com/$OWNER/$REPO#" -e "s#ghcr.io/OWNER/alex-kuu-bioimage-agent#$IMAGE#" README.md`.
+4. **README placeholders.** Done 2026-12-21: the README names
+   `github.com/eXProfi/Alex-Kuu-Bioimage-Agent` and
+   `ghcr.io/exprofi/alex-kuu-bioimage-agent`. Check that
+   `grep -n 'OWNER/' README.md` prints nothing.
 5. **Local images.** Rebuilt on 2026-12-18 (`bioimage-agent:cpu`,
    `bioimage-agent:cuda`); see the
    [task_0008 evidence](../evidence/deploy_task_0008.md). CI builds the

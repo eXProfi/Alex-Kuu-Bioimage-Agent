@@ -136,7 +136,8 @@ held-out examples (216/69/39; majority baseline 0.667). Image-grouped 5-fold
 CV, repeated 10 times on the building pool, scored 45 configurations. It
 chose 11 new image descriptors (protrusions after an opening, concavity
 count and others) and learning rate 0.1. CV accuracy rose from 0.753 to
-0.790 ± 0.003. The protocol was committed in `958a9b2` before the
+0.790 ± 0.003. The protocol was committed in `d740c51` (`958a9b2` before the
+history was redacted for publication) before the
 evaluation. `bia classify train` with the new `--held-out` option
 (additive `held_out_examples` in `bia.classifier/1`) ran the one held-out
 evaluation. It scored **256/324 = 0.790** (Wilson 95 % 0.743-0.831), four
