@@ -492,6 +492,10 @@ def test_open_in_napari_refusals(make_app, bia_settings: Settings, monkeypatch: 
 
 
 def test_open_in_napari_starts_the_viewer_command(make_app, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Build the app and its run before faking Windows: `launcher.sys` is the global
+    # `sys` module, and on Linux `shutil.which` breaks once `sys.platform` says win32.
+    app = make_app()
+    run = segment(app)
     monkeypatch.setattr(launcher, "napari_installed", lambda: ("0.10.0", None))
     monkeypatch.setattr(launcher.sys, "platform", "win32")
     started: list[dict[str, Any]] = []
@@ -512,8 +516,6 @@ def test_open_in_napari_starts_the_viewer_command(make_app, monkeypatch: pytest.
     monkeypatch.setattr(launcher.subprocess, "Popen", popen)
     monkeypatch.setattr(launcher.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200, raising=False)
     monkeypatch.setattr(launcher.subprocess, "CREATE_NO_WINDOW", 0x8000000, raising=False)
-    app = make_app()
-    run = segment(app)
     result = app.open_in_napari(run.run_id)
     assert result.pid == 4321 and result.command[-3:] == ["bioimage_agent", "view", run.run_id]
     env = started[0]["env"]
