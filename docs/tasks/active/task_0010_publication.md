@@ -67,4 +67,19 @@ release and the optional Zenodo DOI. Decisions needed before the first push:
 Retry signal: the owner's approval. Then follow
 `docs/release/OWNER_PUBLISH_CHECKLIST.md` and record the CI run, the release
 URL and the link check against the tag.
+2026-12-21, published with the owner's approval. Before the first push, the
+history of `main` was rewritten once more: 13 evidence screenshots that showed
+local paths or the local model tag were redacted, and the tag was neutralised
+in the text evidence. The public repository
+https://github.com/eXProfi/Alex-Kuu-Bioimage-Agent got a rewritten README with
+9 screenshots and 7 animated clips of the running Studio (`docs/media/`), topics
+and Discussions. The CI run on the tag `v0.1.0` passed every job and
+published `ghcr.io/exprofi/alex-kuu-bioimage-agent:0.1.0` and `:latest`
+(manifest `sha256:3700971bc62991a925741da5a787f4109edd50922b4f0c439a85eb9c92d06651`).
+The release https://github.com/eXProfi/Alex-Kuu-Bioimage-Agent/releases/tag/v0.1.0
+attaches a 2-minute Studio tour (MP4), the F1-S overlay and the CycloneDX SBOM.
+Still open: GHCR creates the package as private, so the owner must make it
+public. After that, the clean-machine walkthrough with the published image can
+run and close this card.
+
 NO_PRIMARY_PROGRESS_CYCLES: 0
