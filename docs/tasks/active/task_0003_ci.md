@@ -91,4 +91,6 @@ download`, push one commit with a ruff violation, confirm red, revert, add the
 README badge. Not verifiable locally: actionlint and act (no tool installs),
 `type=gha` cache, Playwright-managed Chromium, anchore SBOM output (local
 `docker scout` 0.20 cannot write CycloneDX).
+2026-12-21: the owner approved publication and the repository is public. The first CI run failed one Linux-only test (`test_open_in_napari_starts_the_viewer_command` faked `sys.platform` before the app was built); the test was fixed and the [second run](https://github.com/eXProfi/Alex-Kuu-Bioimage-Agent/actions/runs/50702778141) passed `lint`, `web`, `test` (ubuntu-latest, windows-latest), `docker` and `kubernetes`, with the artifacts `bia-run-f2`, `mcp-smoke`, `sbom`, `overview-screenshot` and `kind-job-log`. Still open: the deliberately red run, which needs a separate owner approval to push a temporary branch.
+
 NO_PRIMARY_PROGRESS_CYCLES: 0

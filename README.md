@@ -289,7 +289,7 @@ but has not run yet.
 | Data sources | IDR (`idr:<image id>`, OME-Zarr from `livingobjects.ebi.ac.uk`; IDR publishes OME-Zarr only for selected images), other allow-listed HTTPS OME-Zarr hosts (default: the IDR hosts and `allencell.s3.amazonaws.com`), local files under `BIA_DATA_ROOT` |
 | Segmentation models | Cellpose 3.1.1.3 `nuclei` (weights pinned by SHA-256), the BioImage Model Zoo model `affable-shark` 1.2 through bioimageio.core 0.12, a deterministic Otsu-watershed baseline; fine-tuned Cellpose versions from the registry, exported as validated bioimage.io packages |
 | Tools | napari 0.10 (`bia view`, Open in napari; labels edited in napari come back as child runs), MLflow 3.18 (extra `tracking`), tifffile for the OME-TIFF labels, pandas and R for the CSV tables (all tested); Fiji and Excel are expected to open the same files, not tested |
-| Deployment | Docker CPU image (tested, 2.32 GB) and CUDA image (built, 6.99 GB); Kubernetes Job with a kind overlay (containers run under the Job's security settings in Docker; no cluster run yet); Apptainer SIF (tested, segmented F2) and a SLURM script (checked); GitHub Actions CI (defined, not yet run) |
+| Deployment | Docker CPU image (tested, 2.32 GB) and CUDA image (built, 6.99 GB); Kubernetes Job with a kind overlay (ran in a kind cluster in [CI](https://github.com/eXProfi/Alex-Kuu-Bioimage-Agent/actions/runs/50702778141): Job succeeded, 36 objects on F2); Apptainer SIF (tested, segmented F2) and a SLURM script (checked); GitHub Actions CI (defined, not yet run) |
 | MCP clients | Tested: Claude Code as the host over stdio, the official MCP Python SDK client over stdio, Docker stdio and streamable HTTP, the built-in Assistant with a local Ollama model, and plain JSON-RPC over HTTP from the Playwright suites. The Claude Desktop configuration below is documented but was not executed. Any other MCP client that speaks stdio or streamable HTTP should work; it has not been tested |
 | Browsers | Chrome and Chromium (Playwright suites, axe-core accessibility checks); other modern browsers are expected to work, not tested |
 | Languages | English and Russian user interface |
@@ -640,7 +640,8 @@ is claimed.
   directly from object storage.
 - **Plugin SDK.** A documented contract for third-party engines, readers and
   measurements.
-- **First public CI run and published images** with the v0.1.0 release.
+- **Published CUDA image.** The CPU image is published with v0.1.0; the
+  CUDA image is built and checked locally only.
 
 ## Looking for collaborators
 
@@ -674,15 +675,15 @@ for ideas, datasets and pilots.
   screenshots and timings stay on F1-S. IDR publishes OME-Zarr only for
   selected images (2 of 11 in dataset 7754); the other images return
   `SOURCE_INVALID` "no public OME-Zarr".
-- **GitHub CI has never run.** The workflows exist, and the commands of each
-  job were executed locally. The first green run, its artifacts and the GHCR
-  images come with the publication
-  ([owner checklist](docs/release/OWNER_PUBLISH_CHECKLIST.md)).
+- **CI is new.** The first public CI runs were on 2026-12-21. The first run
+  failed one Linux-only test (a test bug, fixed); the
+  [second run](https://github.com/eXProfi/Alex-Kuu-Bioimage-Agent/actions/runs/50702778141) passed `lint`, `web`, `test` on Ubuntu and Windows,
+  `docker` and `kubernetes`. A deliberately red check run is still open.
 - **No containerised GPU run yet.** The CUDA image builds and runs on the
   CPU, but Docker Desktop on the development machine has no GPU backend. The
-  GPU timings above used the same pinned PyTorch build natively. The kind
-  Kubernetes Job is wired into CI and its containers were run under the Job's
-  security settings in Docker, but no cluster has run it yet.
+  GPU timings above used the same pinned PyTorch build natively. The
+  Kubernetes Job ran in a kind cluster in [CI](https://github.com/eXProfi/Alex-Kuu-Bioimage-Agent/actions/runs/50702778141) on 2026-12-21 (Job
+  succeeded, 36 objects on F2), without a GPU.
 - **Paid provider not called.** The Anthropic provider of the built-in
   Assistant is tested only against recorded reply shapes; the Assistant was
   proven with a local Ollama model.

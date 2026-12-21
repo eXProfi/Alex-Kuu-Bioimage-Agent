@@ -107,4 +107,6 @@ Still open:
 Retry signal: approval of the kind download, then the cluster run via
 `deploy/overlays/kind` (tag the fresh `cpu` image as `ci`), then move this
 card to `done/`.
+2026-12-21: the Kubernetes Job ran in a kind cluster in the public [CI run](https://github.com/eXProfi/Alex-Kuu-Bioimage-Agent/actions/runs/50702778141): `job succeeded`, 36 objects on F2, log artifact `kind-job-log`. No local kind download was needed. Still open: the containerised GPU run, deferred by the owner to a later version.
+
 NO_PRIMARY_PROGRESS_CYCLES: 0
