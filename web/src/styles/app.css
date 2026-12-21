@@ -5870,7 +5870,8 @@ mark.uncited {
   list-style: none;
 }
 
-.legend-item {
+/* Scoped to the Experiment legend: the shared .legend-item above stays inline elsewhere. */
+.legend-list .legend-item {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -5886,7 +5887,7 @@ mark.uncited {
   cursor: pointer;
 }
 
-.legend-item.static {
+.legend-list .legend-item.static {
   cursor: default;
 }
 
@@ -5897,7 +5898,7 @@ mark.uncited {
   column-gap: 6px;
 }
 
-.legend-item.active {
+.legend-list .legend-item.active {
   border-color: var(--cyan);
   background: var(--cyan-a12);
 }
