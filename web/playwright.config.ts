@@ -8,6 +8,8 @@
  * BIA_E2E_OUTPUT Playwright output directory, default test-results.
  * BIA_E2E_CHANNEL optional installed browser channel (`chrome`, `msedge`); without it
  *                Playwright's own Chromium build is used.
+ * BIA_E2E_SHOWCASE=1 runs only with e2e/showcase.spec.ts in scope (README media, see
+ *                scripts/make_showcase_media.py); every other run ignores that file.
  *
  * Install Playwright's Chromium once with `pnpm exec playwright install chromium`,
  * or set BIA_E2E_CHANNEL to run against an installed Chrome or Edge.
@@ -17,6 +19,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
+  // README media (scripts/make_showcase_media.py), never part of the acceptance run.
+  testIgnore: process.env.BIA_E2E_SHOWCASE === '1' ? [] : ['**/showcase.spec.ts'],
   fullyParallel: false,
   workers: 1,
   retries: 0,
