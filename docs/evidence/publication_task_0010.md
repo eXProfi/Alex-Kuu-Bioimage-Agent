@@ -194,3 +194,23 @@ Placeholder URLs inside fenced code blocks of the owner checklist (`$OWNER`,
 - The largest tracked blobs are the seven design concepts of 2.0–2.2 MB each.
   The repository has 45 MB of objects, with no large binaries other than the
   deepseek-worker wheel.
+
+## Published CPU image
+
+On 2026-12-21 Docker Desktop 24.0.5 pulled all 11 layers of
+`ghcr.io/exprofi/alex-kuu-bioimage-agent:0.1.0` using an empty Docker
+configuration. The manifest digest matched the release
+(`sha256:3700971bc62991a925741da5a787f4109edd50922b4f0c439a85eb9c92d06651`).
+Each test ran in a fresh disposable container on the existing workstation
+without host data mounts, using the full image name.
+
+| Input | Run | Objects | Median area (µm²) | Mean area (µm²) |
+|---|---|---:|---:|---:|
+| F2, offline synthetic demo | `run_20261221T080420Z_bb0b33b6` | 36 | 35.88 | 40.99 |
+| F1, live `idr:6001240` | `run_20261221T080442Z_7877865b` | 11 | 89.49 | 88.42 |
+
+The [tag workflow](https://github.com/eXProfi/Alex-Kuu-Bioimage-Agent/actions/runs/50703671298)
+passed. GitHub listed the F2, MCP, SBOM, kind and screenshot artifacts as
+unexpired. The revised [Studio tour](https://github.com/eXProfi/Alex-Kuu-Bioimage-Agent/releases/download/v0.1.0/bioimage-agent-studio-tour.mp4)
+starts the training segment at worker startup and focuses the replay on
+label comparison. The downloaded MP4 matched the uploaded file by SHA-256.

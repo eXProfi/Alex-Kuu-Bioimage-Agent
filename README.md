@@ -249,15 +249,13 @@ waits for the job and reads filtered measurements. Every call appears live in
 the MCP Console with its latency, byte size and the CLI command that does the
 same.
 
-<img src="docs/media/clip_reproduce.webp" width="960" alt="Runs & Provenance: the agent's run is selected and Reproduce replays it; the label SHA-256 hashes are identical">
+<img src="docs/media/clip_reproduce.webp" width="960" alt="Runs & Provenance: Reproduce replays the agent's run; the label SHA-256 hashes are identical">
 
 The agent's run in Runs & Provenance: **Reproduce** fetches the same plane
 again, runs the same model with the same parameters and compares the label
 SHA-256.
 
-<img src="docs/media/provenance.png" width="960" alt="Runs & Provenance: run history, lineage graph, the manifest diff of a parameter child run, the reproducibility check and the environment">
-
-Run history, lineage graph and manifest diff of the parameter child run.
+[View the full run history, lineage graph and manifest diff](docs/media/provenance.png).
 
 <img src="docs/media/evaluation.png" width="960" alt="Evaluation tab: F1 against IoU threshold for Cellpose and the baseline on BBBC039, metrics at IoU 0.5, per-image F1 and an error overlay">
 
@@ -343,21 +341,27 @@ models pull` fetches and self-tests the bioimage.io model.
 
 ### Docker (CPU, offline, no GPU or API key)
 
-The CPU image `ghcr.io/exprofi/alex-kuu-bioimage-agent` appears with the
-v0.1.0 release. Until then, build it locally (about 2.2 GB; the build
-downloads and SHA-256-checks the Cellpose weights and the bioimage.io model)
-and segment the synthetic demo image without network:
+Pull the public CPU image without signing in. The local tag keeps the
+remaining Docker examples short.
 
 ```sh
-docker build -f docker/Dockerfile.cpu -t bioimage-agent:cpu .
+docker pull ghcr.io/exprofi/alex-kuu-bioimage-agent:0.1.0
+docker tag ghcr.io/exprofi/alex-kuu-bioimage-agent:0.1.0 bioimage-agent:cpu
 docker run --rm --network none --entrypoint sh bioimage-agent:cpu \
   -c "bia demo-data && bia segment file:demo/f2_synthetic.ome.tif --engine cellpose"
 ```
 
-The output ends with `objects: 36` and `area_um2: median 35.88  mean 40.99`
-([walkthrough](docs/evidence/publication_task_0010.md#2-docker-demo-with-the-existing-cpu-image)).
-After the release, use `ghcr.io/exprofi/alex-kuu-bioimage-agent:0.1.0`
-instead of `bioimage-agent:cpu` and skip the build.
+The offline demo finds 36 objects with a median area of 35.88 µm² and a
+mean of 40.99 µm². With network access, try the public IDR example.
+It finds 11 nuclei in the default plane.
+
+```sh
+docker run --rm bioimage-agent:cpu segment idr:6001240 --engine cellpose
+```
+
+See the [published image results](docs/evidence/publication_task_0010.md#published-cpu-image).
+To build from source, replace the pull and tag commands with
+`docker build -f docker/Dockerfile.cpu -t bioimage-agent:cpu .`.
 
 The Studio in the container:
 

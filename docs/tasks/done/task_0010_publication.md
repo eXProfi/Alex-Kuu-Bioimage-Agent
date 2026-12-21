@@ -1,7 +1,7 @@
 # task_0010 — Publish the portfolio case study
 
 ## Status
-blocked
+done
 
 ## Goal
 Make the project publicly reviewable in ten minutes: repository, README case
@@ -78,8 +78,8 @@ published `ghcr.io/exprofi/alex-kuu-bioimage-agent:0.1.0` and `:latest`
 (manifest `sha256:3700971bc62991a925741da5a787f4109edd50922b4f0c439a85eb9c92d06651`).
 The release https://github.com/eXProfi/Alex-Kuu-Bioimage-Agent/releases/tag/v0.1.0
 attaches a 2-minute Studio tour (MP4), the F1-S overlay and the CycloneDX SBOM.
-Still open: GHCR creates the package as private, so the owner must make it
-public. After that, the clean-machine walkthrough with the published image can
-run and close this card.
+2026-12-21. Anonymous pull succeeded. Fresh containers reproduced the
+documented F2 and F1 counts of 36 and 11. See the
+[release verification](../../evidence/publication_task_0010.md#published-cpu-image).
 
 NO_PRIMARY_PROGRESS_CYCLES: 0
